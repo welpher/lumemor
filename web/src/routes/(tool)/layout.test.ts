@@ -128,7 +128,10 @@ test('the tool bar wears the same brand block as the content shell (40/28)', () 
 	expect(brand?.getAttribute('href')).toBe('/timeline');
 	expect(brand?.getAttribute('aria-label')).toBe('lumemor');
 	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__mark')];
-	expect(marks.map((mark) => mark.getAttribute('src'))).toEqual(['/brand/mark-color.svg', '/brand/mark-cream.svg']);
+	expect(marks.map((mark) => mark.getAttribute('src'))).toEqual([
+		'/brand/mark-color.svg',
+		'/brand/mark-color-dark.svg'
+	]);
 	expect(marks.every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true);
 	const word = document.body.querySelector<HTMLElement>('a.topbar-brand .brand__word');
 	expect(word?.textContent?.trim()).toBe('lumemor');

@@ -7,10 +7,13 @@
 	// final, so pinning it here would freeze an undecided face). Both
 	// shells wear it: the content shell's topbar and the tool shell's.
 	//
-	// The mark flips with the theme (mark-color on paper, mark-cream on
-	// night -- the card ground is the bar's own surface). Decorative:
-	// alt="" + aria-hidden, the link's accessible name is the product
-	// name. The block is the way home (/timeline).
+	// The mark stays COLOUR in both themes: the night face runs the same
+	// six petals with the pupil turned cream, because a theme switch must
+	// change only the pupil, never the identity. The single-colour cream
+	// mark is the photo/print asset, not the bar's.
+	//
+	// Decorative: alt="" + aria-hidden, the link's accessible name is the
+	// product name. The block is the way home (/timeline).
 	import { _ } from 'svelte-i18n';
 
 	type Props = {
@@ -36,7 +39,7 @@
 	/>
 	<img
 		class="brand__mark hidden dark:block h-10 w-10"
-		src="/brand/mark-cream.svg"
+		src="/brand/mark-color-dark.svg"
 		alt=""
 		aria-hidden="true"
 		width="40"

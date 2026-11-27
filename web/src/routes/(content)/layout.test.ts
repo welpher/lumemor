@@ -236,14 +236,16 @@ test('the top bar brand is the 40px mark beside the 28px lowercase wordmark (bra
 	expect(brand?.getAttribute('href')).toBe('/timeline');
 	expect(brand?.getAttribute('aria-label')).toBe('lumemor');
 
-	// Two decorative marks (light and dark): the colour file on paper,
-	// the cream file on night, both at 40x40. Decorative -- the link's
-	// name carries the product, the images never add a second one.
+	// Two decorative marks (light and dark), both at 40x40: the night face
+	// is the SAME colour mark with the pupil turned cream, never the
+	// single-colour cream asset (a theme switch changes only the pupil).
+	// Decorative -- the link's name carries the product, the images never
+	// add a second one.
 	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__mark')];
 	expect(marks).toHaveLength(2);
 	expect(marks[0]?.getAttribute('src')).toBe('/brand/mark-color.svg');
 	expect(marks[0]?.className).toContain('dark:hidden');
-	expect(marks[1]?.getAttribute('src')).toBe('/brand/mark-cream.svg');
+	expect(marks[1]?.getAttribute('src')).toBe('/brand/mark-color-dark.svg');
 	expect(marks[1]?.className).toContain('dark:block');
 	for (const mark of marks) {
 		expect(mark.className).toContain('h-10');
