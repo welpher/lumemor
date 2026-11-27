@@ -35,9 +35,13 @@
 //     rework: the permanent delete lives on the trash page alone).
 // 10. The trash view shows the retention countdown of the asset
 //     trashed through the viewer's action bar, and restores it.
-// 11. The interface-debt surfaces (the 2026-11-09 block): the
-//     drawer carries no settings door (the account dropdown is its
-//     only home), `?` opens the keyboard cheat sheet
+// 11. The shell's navigation and the interface-debt surfaces (the
+//     2026-11-09 block, extended by the 2026-11-27 rail pin): at
+//     >= 1280 the icon rail carries the sections (the hamburger
+//     retires) and its open panel rides over the wall without
+//     reflowing it; below 1280 the rail leaves and the drawer is
+//     exactly what it was (no settings door either way -- the account
+//     dropdown is the only home), `?` opens the keyboard cheat sheet
 //     and `/` focuses the search box, and dropping the network
 //     raises the offline strip until the browser's own SSE retry
 //     recovers.
@@ -138,7 +142,18 @@ function batchBar(page: Page) {
 }
 
 /** Open the navigation drawer and follow one of its links. */
-async function navigateViaDrawer(page: Page, linkName: string): Promise<void> {
+/** Open the shell's navigation and follow one section link. The
+ *  affordance is breakpoint-owned (web IA §1): at >= 1280 the icon rail
+ *  is the navigation (the hamburger is hidden there), below it the
+ *  drawer is. The story runs at the 1280 default viewport, so the rail
+ *  path is the one it walks; the drawer path is exercised by scene 11's
+ *  narrow side. */
+async function navigateViaShell(page: Page, linkName: string): Promise<void> {
+	const rail = page.locator('.shell-rail');
+	if (await rail.isVisible()) {
+		await rail.getByRole('link', { name: linkName, exact: true }).click();
+		return;
+	}
 	await page.getByRole('button', { name: 'Open navigation' }).click();
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
@@ -494,11 +509,11 @@ test.describe('the signed-in scenes', () => {
 		await expect(page.getByText('Archived 1 photo.')).toBeVisible();
 		await expect(tile(page, PHOTO_A_NAME)).toHaveCount(0);
 
-		// The navigation drawer's Archive entry opens the archived
-		// view (the timeline's toolbar link is gone -- the drawer
-		// owns the entry, beside favorites and trash): the tile lives
-		// there now.
-		await navigateViaDrawer(page, 'Archive');
+		// The shell navigation's Archive entry opens the archived view
+		// (the timeline's toolbar link is gone -- the navigation owns the
+		// entry, beside favorites and trash; at this viewport that is the
+		// rail): the tile lives there now.
+		await navigateViaShell(page, 'Archive');
 		await expect(page).toHaveURL(/\/archived$/);
 		await expect(page).toHaveTitle('Archive · lumemor');
 		// The converged page bar: the title with its count on the
@@ -533,7 +548,7 @@ test.describe('the signed-in scenes', () => {
 
 		// Back on the timeline (through the drawer's navigation), the
 		// unarchived tile is back with the other two.
-		await navigateViaDrawer(page, 'Timeline');
+		await navigateViaShell(page, 'Timeline');
 		await expect(page).toHaveURL(/\/timeline$/);
 		await expect(tile(page, PHOTO_A_NAME)).toBeVisible();
 		await expect(tile(page, PHOTO_B_NAME)).toBeVisible();
@@ -559,7 +574,7 @@ test.describe('the signed-in scenes', () => {
 		await expect(tile(page, PHOTO_B_NAME)).toHaveCount(0);
 
 		// The trash page's recovery card carries the permanent delete.
-		await navigateViaDrawer(page, 'Trash');
+		await navigateViaShell(page, 'Trash');
 		await expect(page).toHaveURL(/\/trash$/);
 		await expect(page.getByRole('heading', { level: 1, name: /^Trash \d+ photos?$/ })).toBeVisible();
 		await page.getByRole('button', { name: 'Delete permanently', exact: true }).click();
@@ -575,7 +590,7 @@ test.describe('the signed-in scenes', () => {
 		// survivors remain on the timeline.
 		await expect(tile(page, PHOTO_B_NAME)).toHaveCount(0);
 		await expect(page.getByText('The trash is empty', { exact: true })).toBeVisible();
-		await navigateViaDrawer(page, 'Timeline');
+		await navigateViaShell(page, 'Timeline');
 		await expect(page).toHaveURL(/\/timeline$/);
 		await expect(tile(page, PHOTO_A_NAME)).toBeVisible();
 		await expect(tile(page, LIVE_PHOTO_NAME)).toBeVisible();
@@ -600,7 +615,7 @@ test.describe('the signed-in scenes', () => {
 		// The drawer's Trash entry opens the trash view: the trashed
 		// asset's recovery tile carries the retention countdown (the
 		// default retention is 30 days).
-		await navigateViaDrawer(page, 'Trash');
+		await navigateViaShell(page, 'Trash');
 		await expect(page).toHaveURL(/\/trash$/);
 		await expect(page.getByRole('heading', { level: 1, name: /^Trash \d+ photos?$/ })).toBeVisible();
 		await expect(tile(page, PHOTO_A_NAME)).toBeVisible();
@@ -613,26 +628,59 @@ test.describe('the signed-in scenes', () => {
 		await expect(page.getByText('The trash is empty', { exact: true })).toBeVisible();
 
 		// The restored tile is back on the timeline.
-		await navigateViaDrawer(page, 'Timeline');
+		await navigateViaShell(page, 'Timeline');
 		await expect(tile(page, PHOTO_A_NAME)).toBeVisible();
 		await expect(tile(page, LIVE_PHOTO_NAME)).toBeVisible();
 	});
 
-	test('scene 11: the interface-debt surfaces — the drawer has no settings door, `?` opens the sheet, the offline strip rises', async ({
+	test('scene 11: the shell navigation — the rail at >= 1280, the drawer below it, `?`, and the offline strip', async ({
 		page
 	}) => {
 		await page.goto('/timeline');
 		await expect(tile(page, PHOTO_A_NAME)).toBeVisible();
 
-		// The drawer (the single-home rule): the content
-		// sections carry NO settings entry for any role -- the
-		// account dropdown is settings' ONLY home.
-		await page.getByRole('button', { name: 'Open navigation' }).click();
+		// THE WIDE SIDE (the default 1280 viewport): the icon rail is the
+		// navigation -- the hamburger is gone -- and it carries the same
+		// eight sections plus this administrator's management door.
+		const rail = page.locator('.shell-rail');
+		await expect(rail).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Open navigation' })).toBeHidden();
+		await expect(rail.getByRole('link')).toHaveCount(9);
+		await expect(rail.locator('a[href="/timeline"]')).toHaveAttribute('aria-current', 'page');
+
+		// The open state rides OVER the wall: labels arrive, the panel
+		// grows to 240px, and the scroll column's width never moves (no
+		// column reflow behind the panel).
+		const mainWidth = () => page.evaluate(() => document.querySelector('main.shell-main')?.clientWidth ?? 0);
+		const columnBefore = await mainWidth();
+		await expect(rail.locator('.rail__label').first()).toBeHidden();
+		await rail.hover();
+		await expect(rail.locator('.rail__label').first()).toBeVisible();
+		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(240);
+		expect(await mainWidth()).toBe(columnBefore);
+		// The panel's bottom edge is the frame's: its divider and the
+		// management door are reachable without scrolling the panel.
+		await expect(rail.getByRole('link', { name: 'Admin panel', exact: true })).toBeVisible();
+
+		// Move the pointer off: the panel returns to its 56px rest.
+		await page.mouse.move(600, 400);
+		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(56);
+
+		// THE NARROW SIDE: below 1280 the rail leaves the layout and the
+		// drawer is exactly what it was -- the two are never both visible.
+		// The single-home rule holds here too: no settings entry for any
+		// role (the account dropdown is settings' ONLY home).
+		await page.setViewportSize({ width: 1024, height: 720 });
+		await expect(rail).toBeHidden();
+		const hamburger = page.getByRole('button', { name: 'Open navigation' });
+		await expect(hamburger).toBeVisible();
+		await hamburger.click();
 		const drawer = page.getByRole('navigation', { name: 'Navigation' });
 		await expect(drawer).toBeVisible();
 		await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(drawer).toHaveCount(0);
+		await page.setViewportSize({ width: 1280, height: 720 });
 
 		// The account dropdown carries the settings link instead --
 		// the single entry the pin leaves in place.
