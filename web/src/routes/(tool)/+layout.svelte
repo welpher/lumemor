@@ -22,6 +22,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import OfflineStrip from '$lib/events/OfflineStrip.svelte';
 	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
+	import Brand from '$lib/components/Brand.svelte';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import type { LayoutProps } from './$types';
 
@@ -65,7 +66,7 @@
 	     routes without a subscriber the store reads 'closed' (nothing
 	     live, nothing lost), so the strip simply never rises there. -->
 	<OfflineStrip />
-	<header class="tool-topbar flex items-center gap-3 px-4 py-2 border-b border-border bg-card">
+	<header class="tool-topbar flex items-center gap-3 px-4 py-2.5 min-h-[66px] border-b border-border bg-card">
 		<button
 			class="tool-topbar__back inline-flex items-center justify-center w-9 h-9 rounded-control bg-transparent text-text cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-accent-soft"
 			type="button"
@@ -74,7 +75,11 @@
 		>
 			<ChevronLeft size={22} />
 		</button>
-		<span class="tool-topbar__brand font-display font-bold text-[20px] text-text">{$_('app_name')}</span>
+		<!-- The same brand block as the content shell (40px mark + 28px
+		     wordmark, brand §7.1): the two shells are one product, so the
+		     tool bar is never a shorter, plainer grade of the content bar.
+		     The back mark stays -- it is this shell's own door. -->
+		<Brand />
 	</header>
 	<!-- The `?` shortcut sheet: the same shared Modal the
 	     content shell mounts, one instance per shell. -->

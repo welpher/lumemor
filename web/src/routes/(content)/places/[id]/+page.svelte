@@ -141,8 +141,8 @@
 <section class="place-detail w-full" style:--wall-sticky-offset="53px">
 	<!-- THE CONTEXTUAL BAR: back + the city, the country and the
 	     count. The right side is EMPTY by decision -- a place has no
-	     actions. The shell's own topbar hides while this route is
-	     active (the content shell's route rule). -->
+	     actions. The shell's own topbar (and the icon rail) hides while
+	     this route is active (the content shell's route rule). -->
 	<header
 		class="place-bar sticky top-0 z-(--z-sticky-bar) flex items-center gap-2 px-4 py-2 bg-card border-b border-border"
 	>

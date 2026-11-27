@@ -8,9 +8,9 @@
 	//
 	// THE CONTEXT BAR (the same skeleton as the album and
 	// memory details): sticky, 53px tall, back + the icon action
-	// cluster on the right, and the shell's own topbar and drawer do
-	// not render while this route is active (the content shell's
-	// route rule). The three detail pages now agree.
+	// cluster on the right, and the shell's own topbar, icon rail and
+	// drawer do not render while this route is active (the content
+	// shell's route rule). The three detail pages now agree.
 	//
 	// THE PROFILE ROW: the 72px round avatar, the name at
 	// 22px display with the rename pencil beside it, and the meta

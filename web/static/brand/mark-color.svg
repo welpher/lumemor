@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="lumemor mark">
+  <g>
+    <path d="M60 12 A48 48 0 0 1 101.6 36 L77 48 A18 18 0 0 0 60 42 Z" fill="#E8443A"/>
+    <path d="M60 12 A48 48 0 0 1 101.6 36 L77 48 A18 18 0 0 0 60 42 Z" fill="#F28C28" transform="rotate(60 60 60)"/>
+    <path d="M60 12 A48 48 0 0 1 101.6 36 L77 48 A18 18 0 0 0 60 42 Z" fill="#F5C518" transform="rotate(120 60 60)"/>
+    <path d="M60 12 A48 48 0 0 1 101.6 36 L77 48 A18 18 0 0 0 60 42 Z" fill="#4CAF50" transform="rotate(180 60 60)"/>
+    <path d="M60 12 A48 48 0 0 1 101.6 36 L77 48 A18 18 0 0 0 60 42 Z" fill="#2F7DE1" transform="rotate(240 60 60)"/>
+    <path d="M60 12 A48 48 0 0 1 101.6 36 L77 48 A18 18 0 0 0 60 42 Z" fill="#E85FA4" transform="rotate(300 60 60)"/>
+  </g>
+  <circle cx="60" cy="60" r="15" fill="#1B2A5B"/>
+</svg>

@@ -18,6 +18,10 @@
 	// with the memory wall's own route (the manual memories'
 	// landing); the section no longer sits disabled.
 	//
+	// THE LIST AND THE ROLE GATE ARE SHARED (navigation.ts): the
+	// wide-screen icon rail renders the same entries, so the drawer
+	// keeps no copy of its own -- see that module for the source.
+	//
 	// THE LEADING ICONS: every item LEADS with its lucide icon
 	// (24-grid, 2px round caps, currentColor -- the brand's icon
 	// language); the icons are decorative (aria-hidden), the
@@ -25,52 +29,15 @@
 	// label it leads.
 	import { _ } from 'svelte-i18n';
 	import { sessionRole } from '$lib/auth/session.svelte';
+	import { adminNavItem, contentNavItems, type NavItem } from './navigation';
 	import { navItemIdle, navItemIsCurrent, navItemSelected } from './selectedState';
-	import Images from '@lucide/svelte/icons/images';
-	import BookImage from '@lucide/svelte/icons/book-image';
-	import Users from '@lucide/svelte/icons/users';
-	import MapPin from '@lucide/svelte/icons/map-pin';
-	import Sparkles from '@lucide/svelte/icons/sparkles';
-	import Star from '@lucide/svelte/icons/star';
-	import Archive from '@lucide/svelte/icons/archive';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import Shield from '@lucide/svelte/icons/shield';
-	import type { Component } from 'svelte';
 
-	type DrawerItem = {
-		labelKey: string;
-		href: string;
-		/** Disabled items are future-scope placeholders, not hidden: the
-		 * content sections stay visible in a disabled state. */
-		disabled: boolean;
-		/** The leading icon component (decorative, aria-hidden). */
-		icon: Component;
-		/** The route family the item owns, when it is not simply its href
-		 * (the admin door links to its landing but lights up for every
-		 * management route). */
-		section?: string;
-	};
-
-	const items: readonly DrawerItem[] = [
-		{ labelKey: 'nav_timeline', href: '/timeline', disabled: false, icon: Images },
-		{ labelKey: 'nav_albums', href: '/albums', disabled: false, icon: BookImage },
-		{ labelKey: 'nav_people', href: '/people', disabled: false, icon: Users },
-		{ labelKey: 'nav_places', href: '/places', disabled: false, icon: MapPin },
-		{ labelKey: 'nav_memories', href: '/memories', disabled: false, icon: Sparkles },
-		{ labelKey: 'nav_favorites', href: '/favorites', disabled: false, icon: Star },
-		{ labelKey: 'nav_archived', href: '/archived', disabled: false, icon: Archive },
-		{ labelKey: 'nav_trash', href: '/trash', disabled: false, icon: Trash2 }
-	];
+	const items: readonly NavItem[] = contentNavItems;
 
 	// The admin panel's entry (the tool shell's door): an
-	// administrator's session renders it, every other role does not.
-	// The landing is the users page -- the first live management
-	// section; /admin itself has no index route.
-	const adminEntry = $derived(
-		sessionRole() === 'admin'
-			? { labelKey: 'nav_admin', href: '/admin/users', section: '/admin', icon: Shield }
-			: null
-	);
+	// administrator's session renders it, every other role does not
+	// (the shared role gate in navigation.ts).
+	const adminEntry = $derived(adminNavItem(sessionRole()));
 
 	type Props = {
 		/** Open state; bind it from the shell, the drawer closes itself. */

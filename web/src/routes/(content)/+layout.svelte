@@ -29,6 +29,8 @@
 	import { enqueueUploadFiles, UPLOAD_ACCEPT } from '$lib/upload/queue.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Drawer from '$lib/components/Drawer.svelte';
+	import Brand from '$lib/components/Brand.svelte';
+	import Rail from '$lib/components/Rail.svelte';
 	import UploadOverlay from '$lib/upload/UploadOverlay.svelte';
 	import OfflineStrip from '$lib/events/OfflineStrip.svelte';
 	import ShortcutsDialog from '$lib/components/ShortcutsDialog.svelte';
@@ -59,6 +61,14 @@
 			page.route.id === '/(content)/places/[id]' ||
 			page.route.id === '/(content)/search'
 	);
+
+	// THE ICON RAIL'S SCOPE (web IA §1, the 2026-11-27 rail pin): the
+	// rail belongs to the pages the shell's own topbar serves. The four
+	// own-chrome routes (album/person/place detail, search -- each with
+	// its contextual bar) and the viewer (an immersive fixed stage) never
+	// render it; every other content route does. The route test is the
+	// same one the topbar uses, plus the viewer's exclusion.
+	const railActive = $derived(!ownChromeActive && page.route.id !== '/(content)/a/[id]');
 
 	let drawerOpen = $state(false);
 	let accountMenuOpen = $state(false);
@@ -187,6 +197,26 @@
 	// the shell's organ (one instance per shell, like the drawer).
 	let shortcutsOpen = $state(false);
 
+	// THE TWO NAVIGATION FACES NEVER STAND TOGETHER (web IA §1): the drawer
+	// is the narrow side's menu, the rail the wide side's. The breakpoint
+	// utilities flip the affordances, but a window resized ACROSS the
+	// 1280 step while the drawer stands would leave the open panel beside
+	// the rail -- so the crossing closes the drawer. The query is the
+	// same 80rem step as the `xl` utilities.
+	$effect(() => {
+		if (typeof window.matchMedia !== 'function') {
+			return;
+		}
+		const wide = window.matchMedia('(min-width: 80rem)');
+		const closeOnWide = (event: MediaQueryListEvent): void => {
+			if (event.matches) {
+				drawerOpen = false;
+			}
+		};
+		wide.addEventListener('change', closeOnWide);
+		return () => wide.removeEventListener('change', closeOnWide);
+	});
+
 	// Sign out: revoke the session, clear the store, land on the
 	// login page. The SessionGuard watcher reacts to the same store
 	// flip and may race this goto; both navigations target /login
@@ -215,9 +245,16 @@
 	     only on a dropped connection. -->
 	<OfflineStrip />
 	{#if !ownChromeActive}
-		<header class="shell-topbar flex items-center gap-3 px-4 py-2 border-b border-border bg-card">
+		<!-- The bar carries the brand (40px mark + 28px wordmark, brand
+		     §7.1): its height is a decision, 66px, pinned by min-h so the
+		     inherited line box never decides it (py-2.5 + the 40px mark +
+		     the 1px border lands just under the pin). The hamburger is the
+		     NARROW-screen menu: at >= 1280 the icon rail takes its place,
+		     and the two are never visible together (the same `xl` step
+		     flips both). -->
+		<header class="shell-topbar flex items-center gap-3 px-4 py-2.5 min-h-[66px] border-b border-border bg-card">
 			<button
-				class="topbar-icon inline-flex items-center justify-center w-9 h-9 rounded-control bg-transparent text-text cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-accent-soft"
+				class="topbar-icon xl:hidden inline-flex items-center justify-center w-9 h-9 rounded-control bg-transparent text-text cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-accent-soft"
 				type="button"
 				aria-label={$_('nav_open_menu')}
 				aria-expanded={drawerOpen}
@@ -225,9 +262,9 @@
 			>
 				<Menu size={22} />
 			</button>
-			<!-- Wordmark: Nunito 700 in the text color (Navy 900 light,
-			     Cream dark), per the brand tokens. -->
-			<span class="topbar-brand font-display font-bold text-[20px] text-text">{$_('app_name')}</span>
+			<!-- The brand block: the mark flips with the theme, the wordmark
+			     stays copy (lowercase, brand §7.1). It is the way home. -->
+			<Brand />
 			<!-- Push the search box away from the brand; the upload and
 			     account marks stay pinned to the right end. The leading
 			     magnifier is decorative (the field's own aria-label names
@@ -320,21 +357,29 @@
 	<!-- The `?` shortcut sheet: the shared Modal over the
 	     shell, listing every binding the app actually carries. -->
 	<ShortcutsDialog bind:open={shortcutsOpen} />
-	<!-- The frame's one scroll container: the sticky month/day
-	     headers, the scrubber tracking and the batch bar all answer
-	     to THIS element now (see the pages' capture-phase scroll
-	     listeners). tabindex -1 keeps the scroll root out of the tab
-	     order while staying focusable (the navigation focus rule
-	     above keeps the browser's keyboard scrolling on it); the
-	     outline suppression keeps that focus visually silent. -->
-	<main
-		bind:this={main}
-		id="shell-main"
-		tabindex="-1"
-		class="shell-main flex-1 min-h-0 overflow-y-auto p-0 focus-visible:outline-none"
-	>
-		{@render children()}
-	</main>
+	<!-- THE BODY ROW: the wide-screen icon rail (a normal-flow 56px
+	     column) and the one scroll container share the frame's remaining
+	     height. The rail's WRAPPER owns its 56px and the panel grows
+	     absolutely OVER <main>, so the wall keeps its width stable while
+	     the panel is open -- no column reflow. The rail is not rendered
+	     at all on the own-chrome and viewer routes (railActive).
+	     tabindex -1 keeps the scroll root out of the tab order while
+	     staying focusable (the navigation focus rule above keeps the
+	     browser's keyboard scrolling on it); the outline suppression
+	     keeps that focus visually silent. -->
+	<div class="shell-body flex flex-1 min-h-0">
+		{#if railActive}
+			<Rail currentPath={page.url.pathname} />
+		{/if}
+		<main
+			bind:this={main}
+			id="shell-main"
+			tabindex="-1"
+			class="shell-main flex-1 min-h-0 overflow-y-auto p-0 focus-visible:outline-none"
+		>
+			{@render children()}
+		</main>
+	</div>
 </div>
 <UploadOverlay />
 
