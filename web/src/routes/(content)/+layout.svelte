@@ -197,6 +197,26 @@
 	// the shell's organ (one instance per shell, like the drawer).
 	let shortcutsOpen = $state(false);
 
+	// THE TWO NAVIGATION FACES NEVER STAND TOGETHER (web IA §1): the drawer
+	// is the narrow side's menu, the rail the wide side's. The breakpoint
+	// utilities flip the affordances, but a window resized ACROSS the
+	// 1280 step while the drawer stands would leave the open panel beside
+	// the rail -- so the crossing closes the drawer. The query is the
+	// same 80rem step as the `xl` utilities.
+	$effect(() => {
+		if (typeof window.matchMedia !== 'function') {
+			return;
+		}
+		const wide = window.matchMedia('(min-width: 80rem)');
+		const closeOnWide = (event: MediaQueryListEvent): void => {
+			if (event.matches) {
+				drawerOpen = false;
+			}
+		};
+		wide.addEventListener('change', closeOnWide);
+		return () => wide.removeEventListener('change', closeOnWide);
+	});
+
 	// Sign out: revoke the session, clear the store, land on the
 	// login page. The SessionGuard watcher reacts to the same store
 	// flip and may race this goto; both navigations target /login

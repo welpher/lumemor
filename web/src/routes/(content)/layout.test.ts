@@ -325,6 +325,41 @@ test('the rail stays out of the own-chrome routes and the viewer', () => {
 	flushSync();
 });
 
+test('crossing the 1280 step closes an open drawer (the two faces never stand together)', () => {
+	// jsdom has no matchMedia; this stub hands the layout a controllable
+	// change channel so the resize crossing can be fired by hand.
+	const listeners: Array<(event: { matches: boolean }) => void> = [];
+	vi.stubGlobal('matchMedia', () => ({
+		matches: false,
+		media: '(min-width: 80rem)',
+		onchange: null,
+		addEventListener: (_type: string, callback: (event: { matches: boolean }) => void) => {
+			listeners.push(callback);
+		},
+		removeEventListener: () => undefined,
+		dispatchEvent: () => false
+	}));
+	const app = mountLayout();
+	flushSync();
+
+	const hamburger = document.body.querySelector<HTMLButtonElement>('button[aria-label="Open navigation"]');
+	hamburger?.click();
+	flushSync();
+	expect(document.body.querySelector('.drawer__panel')).not.toBeNull();
+
+	// The window grows past 1280: the rail takes the navigation over and
+	// the open drawer (the narrow side's face) closes itself.
+	for (const listener of listeners) {
+		listener({ matches: true });
+	}
+	flushSync();
+	expect(document.body.querySelector('.drawer__panel')).toBeNull();
+
+	unmount(app);
+	flushSync();
+	vi.unstubAllGlobals();
+});
+
 test('the top bar search box navigates to the search page on commit (Enter)', () => {
 	const app = mountLayout();
 	flushSync();
