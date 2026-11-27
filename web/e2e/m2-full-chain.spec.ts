@@ -666,6 +666,12 @@ test.describe('the signed-in scenes', () => {
 		await page.mouse.move(600, 400);
 		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(56);
 
+		// Keyboard focus opens it too (focus-within): tabbing into the
+		// rail reveals the labels without a pointer.
+		await rail.locator('a.rail__item').first().focus();
+		await expect(rail.locator('.rail__label').first()).toBeVisible();
+		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(240);
+
 		// THE NARROW SIDE: below 1280 the rail leaves the layout and the
 		// drawer is exactly what it was -- the two are never both visible.
 		// The single-home rule holds here too: no settings entry for any
