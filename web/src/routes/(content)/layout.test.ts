@@ -198,9 +198,12 @@ test('the top bar carries the lucide chrome icons (menu, search, account)', () =
 
 	// The hamburger: an icon-only button, its accessible name the
 	// aria-label, the svg decorative and lucide (the 24-grid/2px
-	// round-cap icon language of the brand).
+	// round-cap icon language of the brand). It is the NARROW-screen
+	// menu: the >= 1280 icon rail takes its place (the same xl step),
+	// so the button hides there and the two are never both visible.
 	const hamburger = document.body.querySelector<HTMLButtonElement>('button[aria-label="Open navigation"]');
 	expect(hamburger?.querySelector('svg.lucide-menu')).not.toBeNull();
+	expect(hamburger?.className.split(/\s+/)).toContain('xl:hidden');
 
 	// The search field's leading magnifier: decorative, inside the
 	// field's wrap, before the input.
@@ -215,6 +218,110 @@ test('the top bar carries the lucide chrome icons (menu, search, account)', () =
 	const avatar = document.body.querySelector<HTMLButtonElement>('button[aria-label="Account"]');
 	expect(avatar?.querySelector('svg.lucide-circle-user')).not.toBeNull();
 	unmount(app);
+	flushSync();
+});
+
+test('the top bar brand is the 40px mark beside the 28px lowercase wordmark (brand §7.1)', () => {
+	const app = mountLayout();
+	flushSync();
+
+	const topbar = document.body.querySelector<HTMLElement>('.shell-topbar');
+	// The bar's height is a decision (66px), pinned so the inherited line
+	// box never decides it.
+	expect(topbar?.className).toContain('min-h-[66px]');
+	expect(topbar?.className).toContain('py-2.5');
+
+	// The brand block is the way home, its accessible name the product's.
+	const brand = document.body.querySelector<HTMLAnchorElement>('a.topbar-brand');
+	expect(brand?.getAttribute('href')).toBe('/timeline');
+	expect(brand?.getAttribute('aria-label')).toBe('lumemor');
+
+	// Two decorative marks (light and dark): the colour file on paper,
+	// the cream file on night, both at 40x40. Decorative -- the link's
+	// name carries the product, the images never add a second one.
+	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__mark')];
+	expect(marks).toHaveLength(2);
+	expect(marks[0]?.getAttribute('src')).toBe('/brand/mark-color.svg');
+	expect(marks[0]?.className).toContain('dark:hidden');
+	expect(marks[1]?.getAttribute('src')).toBe('/brand/mark-cream.svg');
+	expect(marks[1]?.className).toContain('dark:block');
+	for (const mark of marks) {
+		expect(mark.className).toContain('h-10');
+		expect(mark.className).toContain('w-10');
+		expect(mark.getAttribute('alt')).toBe('');
+		expect(mark.getAttribute('aria-hidden')).toBe('true');
+	}
+
+	// The wordmark stays COPY: the lowercase product name at 28px display
+	// bold (no second casing introduced by the asset).
+	const word = document.body.querySelector<HTMLElement>('a.topbar-brand .brand__word');
+	expect(word?.textContent?.trim()).toBe('lumemor');
+	expect(word?.className).toContain('text-[28px]');
+	expect(word?.className).toContain('font-display');
+	expect(word?.className).toContain('font-bold');
+
+	unmount(app);
+	flushSync();
+});
+
+test('the icon rail shares the body row with <main> and leaves the layout below xl', () => {
+	const app = mountLayout();
+	flushSync();
+
+	const shell = document.body.querySelector<HTMLElement>('.shell');
+	const body = shell?.querySelector<HTMLElement>('.shell-body');
+	expect(body).not.toBeNull();
+	// The rail is the body row's FIRST column, in normal flow (a sizing
+	// wrapper, not a fixed overlay): the panel inside grows over <main>.
+	const wrap = body?.firstElementChild as HTMLElement | null;
+	expect(wrap?.className).toContain('shell-rail-wrap');
+	expect(wrap?.className).toContain('w-14');
+	// The breakpoint contract: the rail exists only at >= 1280 (the xl
+	// step), exactly where the hamburger's `xl:hidden` retires it.
+	expect(wrap?.className.split(/\s+/)).toContain('hidden');
+	expect(wrap?.className.split(/\s+/)).toContain('xl:block');
+	const rail = wrap?.querySelector<HTMLElement>('nav.shell-rail[data-rail]');
+	expect(rail).not.toBeNull();
+	expect(rail?.getAttribute('aria-label')).toBe('Navigation');
+	// Eight content destinations, the timeline marked as the current one.
+	const links = [...(rail?.querySelectorAll('a.rail__item') ?? [])];
+	expect(links).toHaveLength(8);
+	expect(rail?.querySelector('a.rail__item[href="/timeline"]')?.getAttribute('aria-current')).toBe('page');
+	// <main> stays the row's flex column beside the rail.
+	const main = body?.querySelector<HTMLElement>('main.shell-main');
+	expect(main?.className).toContain('flex-1');
+	expect(wrap?.nextElementSibling).toBe(main);
+
+	unmount(app);
+	flushSync();
+});
+
+test('the rail stays out of the own-chrome routes and the viewer', () => {
+	// The detail routes and the search page replace the shell bar with
+	// their own contextual bar, and the viewer is an immersive stage:
+	// none of them renders the rail (web IA §1's scope pin).
+	for (const routeId of [
+		'/(content)/albums/[id]',
+		'/(content)/people/[id]',
+		'/(content)/places/[id]',
+		'/(content)/search',
+		'/(content)/a/[id]'
+	]) {
+		pageState.route.id = routeId;
+		const app = mountLayout();
+		flushSync();
+		expect(document.body.querySelector('.shell-rail'), routeId).toBeNull();
+		expect(document.body.querySelector('main.shell-main'), routeId).not.toBeNull();
+		unmount(app);
+		flushSync();
+	}
+
+	// A shell-bar route gets it back.
+	pageState.route.id = '/(content)/timeline';
+	const regular = mountLayout();
+	flushSync();
+	expect(document.body.querySelector('.shell-rail')).not.toBeNull();
+	unmount(regular);
 	flushSync();
 });
 
@@ -301,7 +408,11 @@ test('the strip stays pinned above <main> while the album detail hides the topba
 	expect(document.body.querySelector('.shell-topbar')).toBeNull();
 	const shell = document.body.querySelector<HTMLElement>('.shell');
 	expect(shell?.firstElementChild?.className).toContain('offline-strip');
-	expect(shell?.firstElementChild?.nextElementSibling?.tagName.toLowerCase()).toBe('main');
+	// The body row (the rail's slot and <main>) follows the strip
+	// directly on a route whose own chrome replaced the shell bar.
+	const body = shell?.firstElementChild?.nextElementSibling;
+	expect(body?.className).toContain('shell-body');
+	expect(body?.querySelector('main.shell-main')).not.toBeNull();
 
 	unmount(app);
 	flushSync();

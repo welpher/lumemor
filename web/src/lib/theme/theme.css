@@ -288,6 +288,7 @@
 	--z-sticky-sub: 9; /* the wall's sticky day header, under the month header */
 	--z-sticky: 10; /* the wall's sticky month header */
 	--z-sticky-bar: 12; /* a page's pinned contextual bar over the wall's sticky headers (the album detail's) */
+	--z-rail: 30; /* the content shell's icon rail: its open panel rides over the wall, above the sticky month/day headers (--z-sticky/--z-sticky-sub) and below the fixed page surfaces */
 	--z-page: 40; /* page-filling fixed surfaces: the viewer, the scrubber rail */
 	--z-menu: 50; /* the top bar's account dropdown */
 	--z-toolbar: 60; /* a page's floating toolbar (the merge bar) */
@@ -584,4 +585,78 @@ html.dark {
 
 .wall-rail-scroll::-webkit-scrollbar {
 	display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* The content shell's icon rail (web IA §1, the 2026-11-27 rail pin) */
+/* ------------------------------------------------------------------ */
+
+/* 56px of icons in the layout's own row; opening it grows the PANEL over
+ * the wall with its labels, so the photo columns never reflow. This block
+ * is deliberately UNLAYERED (after the import, outside every @layer): the
+ * utility layer's width, justify and padding utilities would otherwise win
+ * the cascade and the rail could never open -- the design sample lost a
+ * round to exactly that (its rules sat in @layer base under a `w-14`).
+ *
+ * The open layer must outrank the wall's sticky month and day headers
+ * (--z-sticky/--z-sticky-sub), or the month title bleeds through the
+ * panel; --z-rail sits above them and below the fixed page surfaces in
+ * the ladder. No utility sets this width, the z-order or the layout of a
+ * row: the semantic block is the single source. */
+.shell-rail {
+	width: 3.5rem;
+	z-index: var(--z-rail);
+	transition:
+		width var(--motion-base) var(--ease-standard),
+		box-shadow var(--motion-base) var(--ease-standard);
+}
+
+/* Closed: a 44px square centred in the 56px column. */
+.shell-rail .rail__item {
+	width: 2.75rem;
+	justify-content: center;
+	padding-inline: 0;
+	transition:
+		width var(--motion-base) var(--ease-standard),
+		padding var(--motion-base) var(--ease-standard),
+		background-color var(--motion-fast) var(--ease-standard),
+		color var(--motion-fast) var(--ease-standard);
+}
+
+.shell-rail .rail__label {
+	display: none;
+}
+
+/* Open: hover or keyboard focus grows the panel (never a persistent
+ * toggle -- that would be the full 200px sidebar back through the side
+ * door); the rows widen and the labels arrive beside the icons. */
+.shell-rail:hover,
+.shell-rail:focus-within {
+	width: 15rem;
+	box-shadow: var(--shadow-overlay);
+}
+
+.shell-rail:hover .rail__item,
+.shell-rail:focus-within .rail__item {
+	width: calc(100% - 0.75rem);
+	justify-content: flex-start;
+	padding-inline-start: 0.875rem;
+	padding-inline-end: 0.75rem;
+}
+
+.shell-rail:hover .rail__label,
+.shell-rail:focus-within .rail__label {
+	display: inline;
+}
+
+/* The divider above the management door spans the panel: a short rule
+ * when collapsed, edge-to-edge (minus the panel's padding) once open. */
+.shell-rail .rail__divider {
+	width: 2rem;
+	transition: width var(--motion-base) var(--ease-standard);
+}
+
+.shell-rail:hover .rail__divider,
+.shell-rail:focus-within .rail__divider {
+	width: calc(100% - 1.5rem);
 }
