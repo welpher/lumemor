@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The search page: one clean result surface. Its own context bar
-	// (the shell's topbar and drawer hide while this route is active)
+	// (the shell's topbar, icon rail and drawer all leave while this
+	// route is active)
 	// carries the back link, the page title, the honest count and the
 	// ONE search field, dead center: the bar is the three-column row
 	// `1fr · 520px · 1fr` -- the identity on the left, the field in

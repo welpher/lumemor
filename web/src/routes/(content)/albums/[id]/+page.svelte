@@ -15,7 +15,8 @@
 	//
 	// THE CONTEXTUAL BAR: the page
 	// REPLACES the shell's global topbar while it is active -- the
-	// content shell hides its own bar on this route, and this page's
+	// content shell hides its own bar (and the icon rail) on this
+	// route, and this page's
 	// bar (back, the album's title, the type x role action set as
 	// icon-only buttons) pins over the wall in its place. The visual
 	// language is the viewer's bar VOCABULARY (a chrome bar with icon
