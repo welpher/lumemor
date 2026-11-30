@@ -1,16 +1,15 @@
 # Continuous integration for the web (SvelteKit) app: toolchain
 # install, static checks plus unit tests, and the adapter-static build
-# whose output the Go server embeds. The path filters keep this
-# workflow from running on changes that cannot affect it; the workflow
-# also runs when its own definition changes.
+# whose output the Go server embeds.
+#
+# Every pull request runs this workflow -- no path filter. The `web`
+# check is one of main's required checks, and a filtered-out workflow
+# reports no status at all, which leaves the PR waiting forever.
 
 name: web
 
 on:
   pull_request:
-    paths:
-      - 'web/**'
-      - '.github/workflows/web.yml'
   push:
     branches: [main]
     paths:
@@ -20,23 +19,34 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   web:
-    name: install, check, build
+    # The job name IS the required-check name on main (branch
+    # protection matches check run names, not workflow names).
+    name: web
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # The workflow files police themselves: pins, fork safety, and
+      # the permissions/concurrency blocks are checked on every PR.
+      - name: Check the CI policy
+        run: bash scripts/ci-policy.sh
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           # Matches web/package.json's packageManager field; bump both
           # together.
           version: 9.15.0
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
           cache: 'pnpm'
