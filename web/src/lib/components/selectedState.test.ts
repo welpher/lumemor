@@ -1,37 +1,66 @@
 import { expect, test } from 'vitest';
-import { navItemIdle, navItemIsCurrent, navItemSelected, tabIdle, tabSelected } from './selectedState';
+import {
+	navItemAmbient,
+	navItemIdle,
+	navItemIdleRail,
+	navItemIsCurrent,
+	navItemSelected,
+	navPointerChip,
+	navPointerRow,
+	tabIdle,
+	tabSelected
+} from './selectedState';
 
-// The selected-state pin of the two navs and the admin's tab pairs
-// (brand §6.5: the accent is a mass; the selected face is a filled
-// accent block carrying the on-accent ink). The two class strings must
-// stay exclusive: stacking a transparent ground and the plain ink
-// beside the accent classes is how the design sample's selected face
-// lost the cascade and fell back to the idle look.
+// THE SELECTED LANGUAGE C (web IA §1, the 2026-11-30 owner ruling): the
+// ambient state is WHERE you are -- the 3px bar and the deep ink, no
+// ground -- and the FILL belongs to the pointer. These strings are the
+// two groups' utility arms (the bar itself is painted in theme.css and
+// pinned by the rail contract); the point of the split is that the
+// drawer and the rail take their own pointer arm from ONE module.
 
-test('the selected state fills the accent block and carries the on-accent ink', () => {
-	expect(navItemSelected).toContain('bg-accent');
-	expect(navItemSelected).toContain('text-accent-on');
-	expect(navItemSelected).toContain('hover:bg-accent-strong');
-	expect(navItemSelected).toContain('hover:text-accent-on');
+test('the ambient row is bare: no ground, no tint of its own', () => {
+	expect(navItemAmbient).toContain('bg-transparent');
+	// A ground here would be the pre-C filled block: quiet is the point.
+	for (const ground of ['bg-accent ', 'bg-accent-soft', 'hover:bg-accent', 'focus-visible:bg-accent']) {
+		expect(navItemAmbient, `the ambient arm carries no ${ground.trim()}`).not.toContain(ground.trim());
+	}
 });
 
-test('the selected state never carries the idle ground or the plain ink', () => {
-	// These are the two tokens the sample stacked beside the accent
-	// classes and lost to; their absence is the pin.
-	expect(navItemSelected.split(/\s+/)).not.toContain('bg-transparent');
-	expect(navItemSelected.split(/\s+/)).not.toContain('text-text');
-	// And the keyboard's arrival keeps the selected reading: focus
-	// never repaints the block into the soft tint.
-	expect(navItemSelected).toContain('focus-visible:bg-accent-strong');
-	expect(navItemSelected).not.toContain('focus-visible:bg-accent-soft');
+test('the rail chip fills on the pointer and deepens while pressed', () => {
+	expect(navPointerChip).toContain('hover:bg-accent');
+	expect(navPointerChip).toContain('hover:text-accent-on');
+	expect(navPointerChip).toContain('focus-visible:bg-accent');
+	expect(navPointerChip).toContain('focus-visible:text-accent-on');
+	expect(navPointerChip).toContain('active:bg-accent-strong');
+	// The chip is 44px: no soft tint arm (that is the drawer's, below).
+	expect(navPointerChip).not.toContain('accent-soft');
 });
 
-test('the idle state keeps the plain ground and offers the soft tint only on hover/focus', () => {
-	expect(navItemIdle).toContain('bg-transparent');
+test('the drawer row tints on the pointer instead of filling (4x the area)', () => {
+	expect(navPointerRow).toContain('hover:bg-accent-soft');
+	expect(navPointerRow).toContain('hover:text-accent-soft-text');
+	expect(navPointerRow).toContain('focus-visible:bg-accent-soft');
+	// No slab at 200px: the accent FILL belongs to the rail's chip.
+	expect(navPointerRow).not.toMatch(/hover:bg-accent(?!-)/);
+	expect(navPointerRow).not.toContain('text-accent-on');
+});
+
+test('each nav takes its own arm from this one module', () => {
+	// The rail's idle ink is the soft tier; the drawer's is the plain one.
+	expect(navItemIdleRail).toContain('text-text-soft');
 	expect(navItemIdle).toContain('text-text');
 	expect(navItemIdle).toContain('hover:bg-accent-soft');
-	expect(navItemIdle).toContain('focus-visible:bg-accent-soft');
 	expect(navItemIdle).not.toContain('bg-accent ');
+});
+
+test('the tool shell keeps its filled face but never deepens on its own hover', () => {
+	expect(navItemSelected).toContain('bg-accent');
+	expect(navItemSelected).toContain('text-accent-on');
+	// Language C removed the hover arm: the selected row behaves like every
+	// other row under the hand (the old hover:bg-accent-strong is gone).
+	expect(navItemSelected).not.toContain('hover:bg-accent-strong');
+	expect(navItemSelected.split(/\s+/)).not.toContain('bg-transparent');
+	expect(navItemSelected.split(/\s+/)).not.toContain('text-text');
 });
 
 test('the tab faces carry the same exclusive pair', () => {

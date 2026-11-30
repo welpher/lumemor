@@ -30,7 +30,7 @@
 	import { _ } from 'svelte-i18n';
 	import { sessionRole } from '$lib/auth/session.svelte';
 	import { adminNavItem, contentNavItems, type NavItem } from './navigation';
-	import { navItemIdle, navItemIsCurrent, navItemSelected } from './selectedState';
+	import { navItemAmbient, navItemIsCurrent, navPointerRow } from './selectedState';
 
 	const items: readonly NavItem[] = contentNavItems;
 
@@ -42,19 +42,22 @@
 	type Props = {
 		/** Open state; bind it from the shell, the drawer closes itself. */
 		open?: boolean;
-		/** The route the shell is on: the drawer marks the owning item as
-		 * the selected (filled accent) block with aria-current="page". */
+		/** The route the shell is on: the drawer marks the owning item with
+		 * aria-current="page" (the ambient bar + deep ink, theme.css). */
 		currentPath?: string;
 	};
 
 	let { open = $bindable(false), currentPath = '' }: Props = $props();
 
-	/** The drawer row's classes: the selected block and the idle row are
-	 * two exclusive strings (see selectedState.ts for why). */
-	function itemClass(current: boolean): string {
-		const state = current ? navItemSelected : navItemIdle;
-		const pressed = current ? '' : 'active:bg-[color-mix(in_srgb,var(--color-accent-soft)_60%,transparent)]';
-		return `drawer__item flex items-center gap-3 w-full ps-3 pe-3 py-2.5 font-body font-semibold text-[15px] leading-[1.4] text-left no-underline rounded-control cursor-pointer transition-[background-color,padding] duration-(--motion-fast) ease-standard hover:ps-3.5 focus-visible:ps-3.5 ${state} ${pressed}`;
+	/** The drawer row's classes: the AMBIENT group's bare ground plus the
+	 * POINTER group's tint, the SAME string for every row. Language C
+	 * (web IA §1, 2026-11-30) makes the current row's marker aria-current
+	 * and the 3px bar (theme.css), never a class branch -- so the drawer
+	 * cannot drift from the rail and the selected row behaves like every
+	 * other row under the hand. */
+	function itemClass(): string {
+		const pressed = 'active:bg-[color-mix(in_srgb,var(--color-accent-soft)_60%,transparent)]';
+		return `drawer__item flex items-center gap-3 w-full ps-3 pe-3 py-2.5 font-body font-semibold text-[15px] leading-[1.4] text-left no-underline rounded-control cursor-pointer transition-[background-color,padding] duration-(--motion-fast) ease-standard hover:ps-3.5 focus-visible:ps-3.5 ${navItemAmbient} ${navPointerRow} ${pressed}`;
 	}
 
 	function isCurrent(item: { href: string; section?: string }): boolean {
@@ -110,12 +113,13 @@
 						     owns the click's default action, so the handler must
 						     not prevent it. The hover adds G10's small padding
 						     nudge (the 3 -> 3.5 spacing step, ~2px) alongside
-						     the background, riding the same fast transition;
+						     the pointer's tint, riding the same fast transition;
 						     the icon leads the label, decorative. The current
-						     route's row is the filled accent block (the idle
-						     row's tint never rides on it: see selectedState.ts). -->
+						     route's row is marked by aria-current alone -- the
+						     bar and the deep ink come from theme.css, the row's
+						     own classes are its neighbours'. -->
 						<a
-							class={itemClass(isCurrent(item))}
+							class={itemClass()}
 							href={item.href}
 							aria-current={isCurrent(item) ? 'page' : undefined}
 							onclick={close}
@@ -136,7 +140,7 @@
 			<ul class="drawer__list flex flex-col gap-0.5 list-none">
 				<li>
 					<a
-						class={itemClass(isCurrent(adminEntry))}
+						class={itemClass()}
 						href={adminEntry.href}
 						aria-current={isCurrent(adminEntry) ? 'page' : undefined}
 						onclick={close}
