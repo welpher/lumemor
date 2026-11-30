@@ -221,7 +221,7 @@ test('the top bar carries the lucide chrome icons (menu, search, account)', () =
 	flushSync();
 });
 
-test('the top bar brand is the 40px mark beside the 28px lowercase wordmark (brand §7.1)', () => {
+test('the top bar brand is the 32px photo-wall lockup (brand §2.2)', () => {
 	const app = mountLayout();
 	flushSync();
 
@@ -236,31 +236,21 @@ test('the top bar brand is the 40px mark beside the 28px lowercase wordmark (bra
 	expect(brand?.getAttribute('href')).toBe('/timeline');
 	expect(brand?.getAttribute('aria-label')).toBe('lumemor');
 
-	// Two decorative marks (light and dark), both at 40x40: the night face
-	// is the SAME colour mark with the pupil turned cream, never the
-	// single-colour cream asset (a theme switch changes only the pupil).
-	// Decorative -- the link's name carries the product, the images never
-	// add a second one.
-	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__mark')];
+	// Two decorative lockups (light and dark), both 32px high: the theme
+	// switch changes the face (violet cells -> cream cells), never the
+	// geometry. Decorative -- the link's name carries the product.
+	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__lockup')];
 	expect(marks).toHaveLength(2);
-	expect(marks[0]?.getAttribute('src')).toBe('/brand/mark-color.svg');
+	expect(marks[0]?.getAttribute('src')).toBe('/brand/lockup-h.svg');
 	expect(marks[0]?.className).toContain('dark:hidden');
-	expect(marks[1]?.getAttribute('src')).toBe('/brand/mark-color-dark.svg');
+	expect(marks[1]?.getAttribute('src')).toBe('/brand/lockup-h-rev.svg');
 	expect(marks[1]?.className).toContain('dark:block');
 	for (const mark of marks) {
-		expect(mark.className).toContain('h-10');
-		expect(mark.className).toContain('w-10');
+		expect(mark.className).toContain('h-8');
+		expect(mark.className).toContain('w-auto');
 		expect(mark.getAttribute('alt')).toBe('');
 		expect(mark.getAttribute('aria-hidden')).toBe('true');
 	}
-
-	// The wordmark stays COPY: the lowercase product name at 28px display
-	// bold (no second casing introduced by the asset).
-	const word = document.body.querySelector<HTMLElement>('a.topbar-brand .brand__word');
-	expect(word?.textContent?.trim()).toBe('lumemor');
-	expect(word?.className).toContain('text-[28px]');
-	expect(word?.className).toContain('font-display');
-	expect(word?.className).toContain('font-bold');
 
 	unmount(app);
 	flushSync();

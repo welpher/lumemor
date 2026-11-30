@@ -127,15 +127,10 @@ test('the tool bar wears the same brand block as the content shell (40/28)', () 
 	const brand = document.body.querySelector<HTMLAnchorElement>('a.topbar-brand');
 	expect(brand?.getAttribute('href')).toBe('/timeline');
 	expect(brand?.getAttribute('aria-label')).toBe('lumemor');
-	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__mark')];
-	expect(marks.map((mark) => mark.getAttribute('src'))).toEqual([
-		'/brand/mark-color.svg',
-		'/brand/mark-color-dark.svg'
-	]);
+	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__lockup')];
+	expect(marks.map((mark) => mark.getAttribute('src'))).toEqual(['/brand/lockup-h.svg', '/brand/lockup-h-rev.svg']);
 	expect(marks.every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true);
-	const word = document.body.querySelector<HTMLElement>('a.topbar-brand .brand__word');
-	expect(word?.textContent?.trim()).toBe('lumemor');
-	expect(word?.className).toContain('text-[28px]');
+	expect(marks.every((mark) => mark.className.includes('h-8'))).toBe(true);
 
 	// The back mark stays: it is this shell's own door home.
 	expect(document.body.querySelector('button[aria-label="Back to your photos"]')).not.toBeNull();
