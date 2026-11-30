@@ -27,9 +27,56 @@ the body (when needed) carries the reasoning. All-English (the iron rule).
    (the lockfile, the server code, the contract) those diffs never
    touch. The tier call rides the plan's own review-tier pin; a
    mechanical block whose diff surprises into those inputs is
-   reclassified and re-gated. The two heavy workflows (server, e2e)
-   run on demand and on a monthly schedule, not per-PR; the
-   acceptance tier keeps its own fresh-lifetime discipline.
+   reclassified and re-gated. The two heavy workflows (e2e, and the
+   server's full tier) run on demand and on a monthly schedule, not
+   per-PR; the acceptance tier keeps its own fresh-lifetime
+   discipline.
+
+## Public-repo CI discipline
+
+The repository is public: outside contributors' pull requests must be
+able to go green, and no workflow may hand a fork more privilege than a
+read-only checkout. `main` is protected by the API, not by habit.
+
+- **The five required checks** on `main`: `web`, `i18n`, `openapi`,
+  `secrets`, `server-pr`. A pull request cannot merge without them;
+  administrators are bound too; force pushes and branch deletion are
+  off. `scripts/protect-main.sh` applies the rule set (idempotent — re-run
+  it after changing a check name).
+- **Required checks need a status on every PR.** A workflow filtered out
+  by `paths:` reports *nothing*, and the required check then waits
+  forever. The four required-check workflows therefore run on every
+  `pull_request`; do not add path filters to them. (The push-side filters
+  and the `e2e` schedule are unaffected.)
+- **Every `uses:` names a 40-hex commit sha** with a `# vX.Y.Z` comment.
+  A tag is a moving pointer; a sha is not. `scripts/ci-policy.sh` fails
+  on any unpinned ref and runs as part of the `web` check.
+- **Fork safety.** A `pull_request`-triggered workflow must not reference
+  `secrets.` — forks receive none, so any reference turns every outside
+  PR red. `pull_request_target` is forbidden outright; if it ever becomes
+  necessary it needs read-only permissions, no checkout of fork code,
+  and the reason written in the workflow.
+- **Least privilege.** Every workflow declares `permissions:` (default
+  `contents: read`; a wider grant gets its own comment) and
+  `concurrency:` with `cancel-in-progress` (a superseded run is
+  cancelled, not queued).
+- **The server's two tiers.** `server-pr` (every PR and main push) is the
+  light path: web build, `go vet`, `go build`, and the unit tests of the
+  packages that need no database container and no ML/ffmpeg fixtures.
+  The full tier (dispatch + monthly) runs lint, the whole suite, the
+  sqlc drift check and the build. Both tiers share one job definition;
+  the package list of the PR tier is explicit and moves a package to the
+  full tier the moment it gains a container-backed test.
+- **Third-party bytes are hosted here.** The ONNX Runtime shared
+  libraries ship as assets of this repository's
+  `deps-onnxruntime-1.31.0` release (MIT; see
+  `docker/third_party/onnxruntime.LICENSE`), with per-architecture
+  sha256 pins in `docker/server.Dockerfile` and `server.yml`. Mirror
+  overrides are allowed; the pins are not.
+- **Budget.** Keep the caches under the 10 GB repository allowance (the
+  setup actions' own `cache` keys cover pnpm and go), e2e failure
+  artifacts at 7 days, and the PR tier under 15 minutes — when it grows,
+  cut scope, do not raise the budget.
 
 ## The gate checklist (quote output lines in reports)
 
