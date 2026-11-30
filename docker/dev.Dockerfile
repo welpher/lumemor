@@ -75,25 +75,29 @@ RUN if [ -n "$APT_MIRROR" ]; then \
 # (ORT_API_VERSION 31), so the library is the 1.31.0 release -- keep
 # the two in lockstep when either is bumped.
 #
-# The tgz from the GitHub release carries only the versioned
-# libonnxruntime.so.1.31.0; it goes to /usr/local/lib and ldconfig,
-# where the ml package's library probe finds it. ONNXRUNTIME_URL
-# overrides the default release URL for restricted networks (a mirror
-# of the same bytes; the per-architecture sha256 stays pinned either
-# way, so anything but the release bytes fails the build). The
-# download itself can go through a proxy by passing the predefined
-# https_proxy build arg; its value must be reachable from the build
-# container -- http://host.docker.internal:7890 on a desktop runtime,
-# not 127.0.0.1 (the Makefile passes it as ONNXRUNTIME_PROXY).
+# The tgz from this repository's own release (tag
+# deps-onnxruntime-1.31.0; the upstream release is no longer served)
+# carries only the versioned libonnxruntime.so.1.31.0; it goes to
+# /usr/local/lib and ldconfig, where the ml package's library probe
+# finds it. The license text ships at
+# docker/third_party/onnxruntime.LICENSE (MIT).
+#
+# ONNXRUNTIME_URL overrides the default release URL for restricted
+# networks (a mirror of the same bytes; the per-architecture sha256
+# stays pinned either way, so anything but the release bytes fails the
+# build). The download itself can go through a proxy by passing the
+# predefined https_proxy build arg; its value must be reachable from the
+# build container -- http://host.docker.internal:7890 on a desktop
+# runtime, not 127.0.0.1 (the Makefile passes it as ONNXRUNTIME_PROXY).
 ARG ONNXRUNTIME_URL=""
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH}" in \
-        amd64) ort_arch="x64"; ort_sha256="cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57";; \
+        amd64) ort_arch="x64"; ort_sha256="d2c44e11444ba4e2bf393faf6f6fd08362eac928ff8c63102aeb6f8c06a28b77";; \
         arm64) ort_arch="aarch64"; ort_sha256="c5b8b3cca31f3d643a3b313b8f42e2d0f16a4fcefd02cda343d97bd5306afaab";; \
         *) echo "unsupported architecture for libonnxruntime: ${TARGETARCH}" >&2; exit 1;; \
     esac; \
-    ort_url="${ONNXRUNTIME_URL:-https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-${ort_arch}-1.31.0.tgz}"; \
+    ort_url="${ONNXRUNTIME_URL:-https://github.com/welpher/lumemor/releases/download/deps-onnxruntime-1.31.0/onnxruntime-linux-${ort_arch}-1.31.0.tgz}"; \
     curl -fsSL --retry 3 -o /tmp/onnxruntime.tgz "$ort_url"; \
     echo "${ort_sha256}  /tmp/onnxruntime.tgz" | sha256sum -c -; \
     tar -xzf /tmp/onnxruntime.tgz -C /tmp; \
