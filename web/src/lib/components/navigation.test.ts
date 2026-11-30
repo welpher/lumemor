@@ -151,19 +151,24 @@ test('the admin door is one role gate for both faces', async () => {
 	flushSync();
 });
 
-test("the rail marks the current route with the drawer's own selected face", () => {
+test('the rail marks the current route with aria-current, not a filled class', () => {
 	const rail = mount(Rail, { target: document.body, props: { currentPath: '/albums/6f9c2d18' } });
 	flushSync();
 
-	// A detail route lights its section, as the drawer's row does.
+	// A detail route lights its section, as the drawer's row does. LANGUAGE
+	// C (web IA §1, 2026-11-30): the ambient face is bare -- theme.css
+	// paints the 3px bar and the deep ink from aria-current.
 	const albums = document.body.querySelector<HTMLAnchorElement>('a.rail__item[href="/albums"]');
 	expect(albums?.getAttribute('aria-current')).toBe('page');
-	expect(albums?.className.split(/\s+/)).toContain('bg-accent');
-	expect(albums?.className).toContain('text-accent-on');
-	expect(albums?.className.split(/\s+/)).not.toContain('bg-transparent');
+	expect(albums?.className.split(/\s+/)).toContain('bg-transparent');
+	expect(albums?.className.split(/\s+/)).not.toContain('bg-accent');
+	expect(albums?.className.split(/\s+/)).not.toContain('text-accent-on');
+	// The pointer arm is on every row, the current one included.
+	expect(albums?.className).toContain('hover:bg-accent');
+	expect(albums?.className).toContain('active:bg-accent-strong');
 
-	// Idle rows: the soft ink on a transparent ground, the accent-soft
-	// hover -- never the filled face.
+	// Idle rows: the soft ink on a transparent ground -- and the SAME
+	// pointer fill (the rail's chip, not the drawer's tint).
 	for (const other of document.body.querySelectorAll<HTMLAnchorElement>('a.rail__item')) {
 		if (other === albums) {
 			continue;
@@ -171,7 +176,8 @@ test("the rail marks the current route with the drawer's own selected face", () 
 		expect(other.getAttribute('aria-current')).toBeNull();
 		expect(other.className).toContain('bg-transparent');
 		expect(other.className).toContain('text-text-soft');
-		expect(other.className).toContain('hover:bg-accent-soft');
+		expect(other.className).toContain('hover:bg-accent');
+		expect(other.className).not.toContain('hover:bg-accent-soft');
 		expect(other.className.split(/\s+/)).not.toContain('bg-accent');
 	}
 

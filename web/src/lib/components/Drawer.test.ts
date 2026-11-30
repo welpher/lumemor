@@ -193,7 +193,7 @@ test('Escape closes the drawer', async () => {
 	flushSync();
 });
 
-test('the current route is the filled accent block and only it carries aria-current', () => {
+test('the current route is marked by aria-current alone, not by a filled class', () => {
 	const drawer = mount(Drawer, {
 		target: document.body,
 		props: { open: true, currentPath: '/albums/6f9c2d18-9a4c-4a1b-b1a1-000000000001' }
@@ -204,22 +204,22 @@ test('the current route is the filled accent block and only it carries aria-curr
 	// `/albums` exact match alone).
 	const albums = document.body.querySelector<HTMLAnchorElement>('a.drawer__item[href="/albums"]');
 	expect(albums?.getAttribute('aria-current')).toBe('page');
-	// The selected block: filled accent ground, on-accent ink, and the
-	// idle face's transparent ground / plain ink are NOT on it.
-	expect(albums?.className).toContain('bg-accent');
-	expect(albums?.className).toContain('text-accent-on');
-	expect(albums?.className.split(/\s+/)).not.toContain('bg-transparent');
-	expect(albums?.className.split(/\s+/)).not.toContain('text-text');
-	expect(albums?.className).not.toContain('hover:bg-accent-soft');
+	// LANGUAGE C (web IA §1, 2026-11-30): the ambient row is bare -- the
+	// 3px bar and the deep ink are painted from aria-current in theme.css.
+	// A filled block or the on-accent ink here would be the pre-C face.
+	const classes = albums?.className.split(/\s+/) ?? [];
+	expect(classes).toContain('bg-transparent');
+	expect(classes).not.toContain('bg-accent');
+	expect(classes).not.toContain('text-accent-on');
+	// The pointer arm still rides on it: the selected row behaves like
+	// every other row under the hand.
+	expect(classes).toContain('hover:bg-accent-soft');
 
-	// Every other row keeps the idle face and no current marker.
+	// And the row's classes are its neighbours': only aria-current
+	// distinguishes the current row (no class branch to drift).
 	for (const other of document.body.querySelectorAll<HTMLAnchorElement>('a.drawer__item')) {
-		if (other === albums) {
-			continue;
-		}
-		expect(other.getAttribute('aria-current')).toBeNull();
-		expect(other.className).toContain('bg-transparent');
-		expect(other.className).toContain('hover:bg-accent-soft');
+		expect(other.getAttribute('aria-current')).toBe(other === albums ? 'page' : null);
+		expect([...other.classList].sort()).toEqual([...albums!.classList].sort());
 	}
 
 	unmount(drawer);
@@ -237,8 +237,7 @@ test('an admin route lights the admin panel entry', async () => {
 
 	const admin = document.body.querySelector<HTMLAnchorElement>('a.drawer__item[href="/admin/users"]');
 	expect(admin?.getAttribute('aria-current')).toBe('page');
-	expect(admin?.className).toContain('bg-accent');
-	expect(admin?.className).toContain('text-accent-on');
+	expect(admin?.className.split(/\s+/)).not.toContain('bg-accent');
 	// The eight content rows stay idle on a management route.
 	const current = [...document.body.querySelectorAll('a.drawer__item[aria-current="page"]')];
 	expect(current).toHaveLength(1);

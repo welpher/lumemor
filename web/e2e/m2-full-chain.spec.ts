@@ -73,7 +73,7 @@ import { copyFile, mkdir, mkdtemp, readFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -208,6 +208,65 @@ function railOpeningLatency(page: Page): Promise<number> {
 			requestAnimationFrame(tick);
 		});
 	});
+}
+
+/** One navigation row's painted faces, read from the live cascade: the
+ *  ground and ink a utility painted, and the ambient bar's box (language
+ *  C, web IA §1 2026-11-30: the bar is a ::before, so only the computed
+ *  style can tell whether it exists). */
+function rowFace(row: Locator): Promise<{
+	background: string;
+	color: string;
+	height: number;
+	barWidth: string;
+	barHeight: number;
+	iconX: number;
+}> {
+	return row.evaluate((el) => {
+		const style = getComputedStyle(el);
+		const bar = getComputedStyle(el, '::before');
+		const box = el.getBoundingClientRect();
+		const glyph = el.querySelector('svg')?.getBoundingClientRect();
+		return {
+			background: style.backgroundColor,
+			color: style.color,
+			height: box.height,
+			barWidth: bar.width,
+			barHeight: Number.parseFloat(bar.height),
+			iconX: glyph === undefined ? -1 : Math.round(glyph.x * 100) / 100
+		};
+	});
+}
+
+/** Every distinct icon x the row takes from now until the cap. Start it
+ *  before the pointer moves, then await it: language C's constant
+ *  geometry means the set has exactly ONE member through a full open (an
+ *  animated width under auto margins swung the glyph 18 -> 40 -> 24). */
+function iconSweep(row: Locator): Promise<number[]> {
+	return row.evaluate(
+		(el) =>
+			new Promise<number[]>((resolve) => {
+				const glyph = el.querySelector('svg');
+				if (glyph === null) {
+					resolve([]);
+					return;
+				}
+				const seen: number[] = [];
+				const start = performance.now();
+				const tick = () => {
+					const x = Math.round(glyph.getBoundingClientRect().x * 100) / 100;
+					if (seen.length === 0 || Math.abs(x - seen[seen.length - 1]!) > 0.01) {
+						seen.push(x);
+					}
+					if (performance.now() - start < 1400) {
+						requestAnimationFrame(tick);
+						return;
+					}
+					resolve(seen);
+				};
+				requestAnimationFrame(tick);
+			})
+	);
 }
 
 test.beforeAll(async ({ playwright }) => {
@@ -682,6 +741,19 @@ test.describe('the signed-in scenes', () => {
 		await expect(rail.getByRole('link')).toHaveCount(9);
 		await expect(rail.locator('a[href="/timeline"]')).toHaveAttribute('aria-current', 'page');
 
+		// THE SELECTED LANGUAGE C (web IA §1, 2026-11-30): the ambient
+		// state is where you are -- a 3px accent bar (vertical 26%-74% of
+		// the 44px chip) and the deep ink on NO ground. The FILL belongs to
+		// the pointer, so the resting row must measure transparent.
+		const currentRow = rail.locator('a[href="/timeline"]');
+		const rest = await rowFace(currentRow);
+		expect(rest.background).toBe('rgba(0, 0, 0, 0)');
+		expect(rest.barWidth).toBe('3px');
+		// 26% + 26% of the chip's height is the bar's span (about 21px at 44).
+		expect(rest.barHeight).toBeCloseTo(rest.height * 0.48, 0);
+		// Violet 900 on paper: the deep ink the pin names.
+		expect(rest.color).toBe('rgb(63, 43, 117)');
+
 		// The open state rides OVER the wall: labels arrive, the panel
 		// grows to 240px, and the scroll column's width never moves (no
 		// column reflow behind the panel).
@@ -693,10 +765,16 @@ test.describe('the signed-in scenes', () => {
 		// poll rather than sampling the first frame. The latency is timed
 		// from before the hover and bounded only from below -- a delayed
 		// timer can never fire early, so a slow machine cannot fail it.
+		// THE GEOMETRY IS CONSTANT at the same time: the sweep records every
+		// distinct icon x across the whole open, and there is only one.
+		const sweep = iconSweep(currentRow);
 		const pointerOpening = railOpeningLatency(page);
 		await rail.hover();
 		const pointerDelay = await pointerOpening;
+		const iconXs = await sweep;
 		expect(pointerDelay).toBeGreaterThanOrEqual(120);
+		expect(iconXs).toHaveLength(1);
+		expect(iconXs[0]).toBe(rest.iconX);
 		await expect(rail.locator('.rail__label').first()).toBeVisible();
 		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(240);
 		expect(await mainWidth()).toBe(columnBefore);
@@ -704,10 +782,23 @@ test.describe('the signed-in scenes', () => {
 		// management door are reachable without scrolling the panel.
 		await expect(rail.getByRole('link', { name: 'Admin panel', exact: true })).toBeVisible();
 
+		// THE POINTER'S MOMENT: the 44px chip fills with the accent. The
+		// SELECTED row behaves like every other one under the hand (the
+		// hand outranks the location) -- both measure the same fill.
+		for (const row of [rail.locator('a[href="/albums"]'), currentRow]) {
+			await row.hover();
+			await expect.poll(async () => (await rowFace(row)).background).toBe('rgb(91, 63, 160)');
+		}
+		// And the bar merged into the fill: it is the accent itself, so no
+		// second colour appears on the held row.
+		await expect.poll(async () => (await rowFace(currentRow)).barWidth).toBe('3px');
+
 		// Move the pointer off: the panel returns to its 56px rest (it
-		// holds 200ms first, so the end state is polled too).
+		// holds 200ms first, so the end state is polled too), and the
+		// ambient face comes back with it.
 		await page.mouse.move(600, 400);
 		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(56);
+		await expect.poll(async () => (await rowFace(currentRow)).background).toBe('rgba(0, 0, 0, 0)');
 
 		// Keyboard focus opens it too (focus-within), WITH NO HOLD: the
 		// rail's latency drops by roughly the pointer's 140ms intent wait
@@ -731,6 +822,19 @@ test.describe('the signed-in scenes', () => {
 		await hamburger.click();
 		const drawer = page.getByRole('navigation', { name: 'Navigation' });
 		await expect(drawer).toBeVisible();
+		// The drawer wears the same language C (one ambient geometry, two
+		// pointer loudnesses): the current row is a 3px bar on no ground,
+		// and a ~200px row only TINTS under the pointer -- never a slab.
+		const drawerCurrent = drawer.getByRole('link', { name: 'Timeline', exact: true });
+		await expect(drawerCurrent).toHaveAttribute('aria-current', 'page');
+		const drawerRest = await rowFace(drawerCurrent);
+		expect(drawerRest.background).toBe('rgba(0, 0, 0, 0)');
+		expect(drawerRest.barWidth).toBe('3px');
+		expect(drawerRest.barHeight).toBeCloseTo(drawerRest.height * 0.48, 0);
+		const drawerOther = drawer.getByRole('link', { name: 'Albums', exact: true });
+		await drawerOther.hover();
+		// Violet 100, the soft tint (not the rail's fill).
+		await expect.poll(async () => (await rowFace(drawerOther)).background).toBe('rgb(236, 230, 248)');
 		await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(drawer).toHaveCount(0);

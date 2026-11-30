@@ -19,11 +19,12 @@
 	import { _ } from 'svelte-i18n';
 	import { sessionRole } from '$lib/auth/session.svelte';
 	import { adminNavItem, contentNavItems } from './navigation';
-	import { navItemIsCurrent, navItemSelected } from './selectedState';
+	import { navItemAmbient, navItemIdleRail, navItemIsCurrent, navPointerChip } from './selectedState';
 
 	type Props = {
-		/** The route the shell is on: the owning item is the filled accent
-		 * block with aria-current="page", exactly as in the drawer. */
+		/** The route the shell is on: the owning item carries
+		 * aria-current="page" and wears the ambient face (the 3px bar and
+		 * the deep ink, theme.css) -- exactly as in the drawer. */
 		currentPath?: string;
 	};
 
@@ -34,18 +35,15 @@
 	const items = $derived(contentNavItems.filter((item) => !item.disabled));
 	const adminEntry = $derived(adminNavItem(sessionRole()));
 
-	// The selected face is the drawer's own string (selectedState.ts,
-	// mutually exclusive by construction); the idle face keeps the SOFT
-	// ink -- the rail is chrome, quieter than the drawer's text rows.
-	const railIdle =
-		'bg-transparent text-text-soft hover:bg-accent-soft hover:text-accent-soft-text focus-visible:text-accent-soft-text';
-
 	function itemClass(current: boolean): string {
-		// The row spans the panel in BOTH states (the geometry is constant,
-		// web IA §1, 2026-11-30): the closed 56px row spends its start
-		// padding on centring the glyph, and opening only adds the end
-		// padding -- the icon's x never moves, so nothing jitters on hover.
-		return `rail__item relative flex w-full items-center gap-3 h-11 rounded-control no-underline ${current ? navItemSelected : railIdle}`;
+		// THE SELECTED LANGUAGE C (web IA §1, 2026-11-30): the ambient face
+		// is the bar plus the deep ink and carries NO ground; the fill
+		// belongs to the pointer, so both rows take the same pointer arm --
+		// the selected row behaves like every other row under the hand.
+		// The chip's width, gutters and label reveal live in theme.css
+		// (unlayered, one home): the row spans panel minus 12px with no
+		// width transition, so the icon's x never moves on hover.
+		return `rail__item flex items-center h-11 rounded-control no-underline ${current ? navItemAmbient : navItemIdleRail} ${navPointerChip}`;
 	}
 
 	function isCurrent(item: { href: string; section?: string }): boolean {
@@ -68,9 +66,10 @@
 			{#each items as item (item.labelKey)}
 				<li class="flex w-full justify-center">
 					<!-- Closed: the icon keeps the row's centred x, the label
-					     collapsed to zero width but still the link's accessible
-					     name (aria-label + title); open: the panel grows and the
-					     label fades in place (theme.css carries the motion). -->
+					     clipped by the row's own width (no max-width animation,
+					     theme.css) but still the link's accessible name
+					     (aria-label + title); open: the panel grows and the
+					     label's ink fades in where the row has made room. -->
 					<a
 						class={itemClass(isCurrent(item))}
 						href={item.href}
@@ -79,7 +78,7 @@
 						title={$_(item.labelKey)}
 					>
 						<item.icon size={20} class="shrink-0" aria-hidden="true" />
-						<span class="rail__label whitespace-nowrap font-body font-semibold text-[14px] leading-[1.4]"
+						<span class="rail__label font-body font-semibold text-[14px] leading-[1.4]"
 							>{$_(item.labelKey)}</span
 						>
 					</a>
@@ -100,7 +99,7 @@
 						title={$_(adminEntry.labelKey)}
 					>
 						<adminEntry.icon size={20} class="shrink-0" aria-hidden="true" />
-						<span class="rail__label whitespace-nowrap font-body font-semibold text-[14px] leading-[1.4]"
+						<span class="rail__label font-body font-semibold text-[14px] leading-[1.4]"
 							>{$_(adminEntry.labelKey)}</span
 						>
 					</a>
