@@ -4,16 +4,14 @@
 # enum of openapi/lumemor.yaml against the translation keys in both
 # directions (every code has a lowercased key, no orphan keys).
 
+# Every pull request runs this workflow -- no path filter. The `i18n`
+# check is one of main's required checks, and a filtered-out workflow
+# reports no status at all, which leaves the PR waiting forever.
+
 name: i18n
 
 on:
   pull_request:
-    paths:
-      - 'i18n/**'
-      - 'openapi/lumemor.yaml'
-      - 'scripts/check_i18n.py'
-      - 'scripts/test_check_i18n.sh'
-      - '.github/workflows/i18n.yml'
   push:
     branches: [main]
     paths:
@@ -26,13 +24,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: i18n-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   i18n:
-    name: i18n consistency
+    # The job name IS the required-check name on main.
+    name: i18n
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       # The two check families run as separate steps so a red build is
       # easy to attribute in the CI log; locally

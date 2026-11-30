@@ -117,20 +117,26 @@ RUN CGO_ENABLED=1 GOOS=linux go build \
 # it at build time (the binding dlopens it at run time); the fetch rides
 # the builder stage only because it already carries curl.
 #
-# ONNXRUNTIME_URL overrides the default GitHub release URL for
-# restricted networks (a mirror of the same bytes; the
-# per-architecture sha256 stays pinned either way, so anything but the
-# release bytes fails the build). The download can go through a proxy
-# via the predefined https_proxy build arg.
+# The bytes come from this repository's own release (tag
+# deps-onnxruntime-1.31.0, asset notes carry the provenance): the
+# upstream release is no longer served, so the project hosts the
+# pinned archives itself. The license text ships at
+# docker/third_party/onnxruntime.LICENSE (MIT).
+#
+# ONNXRUNTIME_URL overrides the default release URL for restricted
+# networks (a mirror of the same bytes; the per-architecture sha256
+# stays pinned either way, so anything but the release bytes fails the
+# build). The download can go through a proxy via the predefined
+# https_proxy build arg.
 ARG ONNXRUNTIME_URL=""
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH}" in \
-        amd64) ort_arch="x64"; ort_sha256="cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57";; \
+        amd64) ort_arch="x64"; ort_sha256="d2c44e11444ba4e2bf393faf6f6fd08362eac928ff8c63102aeb6f8c06a28b77";; \
         arm64) ort_arch="aarch64"; ort_sha256="c5b8b3cca31f3d643a3b313b8f42e2d0f16a4fcefd02cda343d97bd5306afaab";; \
         *) echo "unsupported architecture for libonnxruntime: ${TARGETARCH}" >&2; exit 1;; \
     esac; \
-    ort_url="${ONNXRUNTIME_URL:-https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-${ort_arch}-1.31.0.tgz}"; \
+    ort_url="${ONNXRUNTIME_URL:-https://github.com/welpher/lumemor/releases/download/deps-onnxruntime-1.31.0/onnxruntime-linux-${ort_arch}-1.31.0.tgz}"; \
     curl -fsSL --retry 3 -o /tmp/onnxruntime.tgz "$ort_url"; \
     echo "${ort_sha256}  /tmp/onnxruntime.tgz" | sha256sum -c -; \
     tar -xzf /tmp/onnxruntime.tgz -C /tmp; \
