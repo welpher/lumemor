@@ -78,7 +78,7 @@
 						aria-label={$_(item.labelKey)}
 						title={$_(item.labelKey)}
 					>
-						<item.icon size={22} class="shrink-0" aria-hidden="true" />
+						<item.icon size={20} class="shrink-0" aria-hidden="true" />
 						<span class="rail__label whitespace-nowrap font-body font-semibold text-[14px] leading-[1.4]"
 							>{$_(item.labelKey)}</span
 						>
@@ -99,7 +99,7 @@
 						aria-label={$_(adminEntry.labelKey)}
 						title={$_(adminEntry.labelKey)}
 					>
-						<adminEntry.icon size={22} class="shrink-0" aria-hidden="true" />
+						<adminEntry.icon size={20} class="shrink-0" aria-hidden="true" />
 						<span class="rail__label whitespace-nowrap font-body font-semibold text-[14px] leading-[1.4]"
 							>{$_(adminEntry.labelKey)}</span
 						>

@@ -49,12 +49,12 @@ test('the keyboard does not wait for a pointer that is not there', () => {
 });
 
 test('the icon sits at the same x in both states (constant geometry)', () => {
-	// 17px + 22px + 17px = the 56px panel: the closed row centres the
+	// 18px + 20px + 18px = the 56px panel: the closed row centres the
 	// glyph through its start padding alone, and the gap never moves.
 	const item = rule('.shell-rail .rail__item');
 	expect(item).toContain('justify-content: flex-start;');
 	expect(item).toContain('gap: 0.75rem;');
-	expect(item).toContain('padding-inline-start: 1.0625rem;');
+	expect(item).toContain('padding-inline-start: 1.125rem;');
 	expect(item).toContain('padding-inline-end: 0;');
 	// The row's own motion is the end padding, on the same clock.
 	expect(item).toContain('transition: padding 180ms var(--ease-standard) 200ms;');
@@ -68,15 +68,15 @@ test('the icon sits at the same x in both states (constant geometry)', () => {
 	}
 });
 
-test('the glyph is 22px and never shrinks', () => {
-	// 1.375rem at the 16px root is the pin's 22px -- the drawer's 18px
+test('the glyph is 20px and never shrinks', () => {
+	// 1.25rem at the 16px root is the sample's 20px -- the drawer's 18px
 	// rows must not leak into the rail through a shared icon size.
 	const glyph = rule('.shell-rail .rail__item > svg');
 	expect(glyph).toContain('flex: none;');
-	expect(glyph).toContain('width: 1.375rem;');
-	expect(glyph).toContain('height: 1.375rem;');
+	expect(glyph).toContain('width: 1.25rem;');
+	expect(glyph).toContain('height: 1.25rem;');
 	const px = Number.parseFloat(/width:\s*([\d.]+)rem/.exec(glyph)![1]!) * 16;
-	expect(px, 'the rail glyph is the pin’s 22px').toBe(22);
+	expect(px, 'the rail glyph is the sample’s 20px').toBe(20);
 });
 
 test('the label fades in place instead of appearing', () => {

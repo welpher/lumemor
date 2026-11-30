@@ -624,24 +624,24 @@ html.dark {
 }
 
 .shell-rail .rail__item {
-	/* 17px + 22px + 17px = the 56px panel: the icon is centred while closed
+	/* 18px + 20px + 18px = the 56px panel: the icon is centred while closed
 	 * and keeps that exact x once the panel opens. THE GAP IS CONSTANT
 	 * (2026-11-30): animating it to zero made the label slide into the icon
 	 * on the way out -- the closed row simply has room for it because it
 	 * carries no end padding. */
 	justify-content: flex-start;
 	gap: 0.75rem;
-	padding-inline-start: 1.0625rem;
+	padding-inline-start: 1.125rem;
 	padding-inline-end: 0;
 	transition: padding 180ms var(--ease-standard) 200ms;
 }
 
-/* The icon never shrinks, and it is 22px in the rail (the drawer's rows
- * carry 18px; the rail is a wider target and the pin says 22). */
+/* The icon never shrinks, and it is 20px in the rail (the drawer's rows
+ * carry 18px; the rail's glyph is a step larger than the drawer's). */
 .shell-rail .rail__item > svg {
 	flex: none;
-	width: 1.375rem;
-	height: 1.375rem;
+	width: 1.25rem;
+	height: 1.25rem;
 }
 
 .shell-rail .rail__label {
