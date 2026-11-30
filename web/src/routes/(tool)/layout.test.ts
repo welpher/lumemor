@@ -115,27 +115,25 @@ test('the back-to-content mark carries its icon', () => {
 	flushSync();
 });
 
-test('the tool bar wears the same brand block as the content shell (40/28)', () => {
+test('the tool bar wears the same 32px lockup as the content shell (brand §2.2)', () => {
 	const app = mountLayout();
 	flushSync();
 
 	// The two shells are one product: the tool bar is never a shorter,
-	// plainer grade of the content bar (brand §7.1's 2026-11-27 pin).
+	// plainer grade of the content bar. The 32px lockup needs no height
+	// pin, so the min-h-[66px] of the C-era 40/28 block is gone here too,
+	// and py-2 rides the 36px controls to the sample's 53px tool bar.
 	const topbar = document.body.querySelector<HTMLElement>('.tool-topbar');
-	expect(topbar?.className).toContain('min-h-[66px]');
+	expect(topbar?.className).not.toContain('min-h-');
+	expect(topbar?.className).toContain(' py-2 ');
 
 	const brand = document.body.querySelector<HTMLAnchorElement>('a.topbar-brand');
 	expect(brand?.getAttribute('href')).toBe('/timeline');
 	expect(brand?.getAttribute('aria-label')).toBe('lumemor');
-	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__mark')];
-	expect(marks.map((mark) => mark.getAttribute('src'))).toEqual([
-		'/brand/mark-color.svg',
-		'/brand/mark-color-dark.svg'
-	]);
+	const marks = [...document.body.querySelectorAll<HTMLImageElement>('a.topbar-brand img.brand__lockup')];
+	expect(marks.map((mark) => mark.getAttribute('src'))).toEqual(['/brand/lockup-h.svg', '/brand/lockup-h-rev.svg']);
 	expect(marks.every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true);
-	const word = document.body.querySelector<HTMLElement>('a.topbar-brand .brand__word');
-	expect(word?.textContent?.trim()).toBe('lumemor');
-	expect(word?.className).toContain('text-[28px]');
+	expect(marks.every((mark) => mark.className.includes('h-8'))).toBe(true);
 
 	// The back mark stays: it is this shell's own door home.
 	expect(document.body.querySelector('button[aria-label="Back to your photos"]')).not.toBeNull();

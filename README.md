@@ -1,6 +1,9 @@
 <div align="center">
 
-# lumemor
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lockup-h-rev.svg">
+  <img src=".github/assets/lockup-h.svg" alt="lumemor" width="240">
+</picture>
 
 A self-hosted photo & video library designed for families.
 
@@ -92,6 +95,8 @@ lumemor/
 - **No CLA** — contributions merge under AGPL-3.0 and contributors keep their copyright
 - See [CONTRIBUTING.md](CONTRIBUTING.md); translations: [`i18n/`](i18n/)
 - License: **[AGPL-3.0](LICENSE)**
+
+The lumemor name and logo are trademarks and are not covered by the AGPL-3.0 license.
 
 ## Contributors
 
