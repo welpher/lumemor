@@ -41,7 +41,11 @@
 		'bg-transparent text-text-soft hover:bg-accent-soft hover:text-accent-soft-text focus-visible:text-accent-soft-text';
 
 	function itemClass(current: boolean): string {
-		return `rail__item relative flex items-center gap-3 h-11 rounded-control no-underline ${current ? navItemSelected : railIdle}`;
+		// The row spans the panel in BOTH states (the geometry is constant,
+		// web IA §1, 2026-11-30): the closed 56px row spends its start
+		// padding on centring the glyph, and opening only adds the end
+		// padding -- the icon's x never moves, so nothing jitters on hover.
+		return `rail__item relative flex w-full items-center gap-3 h-11 rounded-control no-underline ${current ? navItemSelected : railIdle}`;
 	}
 
 	function isCurrent(item: { href: string; section?: string }): boolean {
@@ -63,9 +67,10 @@
 		<ul class="rail__list flex w-full list-none flex-col items-center gap-1 p-0 m-0">
 			{#each items as item (item.labelKey)}
 				<li class="flex w-full justify-center">
-					<!-- Closed: the icon centres in its 44px square, the label
-					     hidden but still the link's accessible name (aria-label
-					     + title); open: the panel grows and the label shows. -->
+					<!-- Closed: the icon keeps the row's centred x, the label
+					     collapsed to zero width but still the link's accessible
+					     name (aria-label + title); open: the panel grows and the
+					     label fades in place (theme.css carries the motion). -->
 					<a
 						class={itemClass(isCurrent(item))}
 						href={item.href}

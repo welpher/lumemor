@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+
+// The rail's motion contract (web IA §1, the 2026-11-30 notes): the
+// hover waits 140ms before the panel moves and 200ms before it returns
+// (a cursor crossing the wall's edge neither pops nor slams the rail),
+// the keyboard skips the wait, and the GEOMETRY IS CONSTANT -- the icon
+// keeps the same x in both states, so nothing jitters on hover. The
+// behaviour itself is walked by e2e/m2-full-chain (scene 11); this file
+// pins the numbers and the geometry so a later "tidy" of the block
+// cannot quietly reintroduce the animated gap or the moving icon.
+
+const themeCss = readFileSync(join(import.meta.dirname, 'theme.css'), 'utf8');
+
+// The rail's section: from its banner comment to the end of the file
+// (the block is unlayered and last by design -- see its own note).
+const sectionStart = themeCss.indexOf("/* The content shell's icon rail");
+expect(sectionStart, "theme.css carries the rail's banner comment").toBeGreaterThanOrEqual(0);
+const railCss = themeCss.slice(sectionStart).replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Every rule of the rail section, keyed by its whitespace-normalized selector. */
+const rules = new Map<string, string>();
+for (const match of railCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+	rules.set(match[1]!.replace(/\s+/g, ' ').trim(), match[2]!.trim());
+}
+
+/** One rule's body, found by its normalized selector. */
+function rule(selector: string): string {
+	const body = rules.get(selector);
+	expect(body, `theme.css carries the "${selector}" rule`).toBeDefined();
+	return body!;
+}
+
+test('the pointer waits 140ms to open and 200ms to close', () => {
+	// The base rule is the CLOSING arm: hold 200ms, then ease 180ms.
+	const closed = rule('.shell-rail');
+	expect(closed).toContain('width 180ms var(--ease-standard) 200ms');
+	expect(closed).toContain('box-shadow 180ms var(--ease-standard) 200ms');
+
+	// The hover arm is the OPENING arm: 140ms of intent, then the same ease.
+	const open = rule('.shell-rail:hover, .shell-rail:focus-within');
+	expect(open).toContain('width: 15rem;');
+	expect(open).toContain('transition-delay: 140ms, 140ms;');
+});
+
+test('the keyboard does not wait for a pointer that is not there', () => {
+	expect(rule('.shell-rail:focus-within')).toContain('transition-delay: 0ms, 0ms;');
+});
+
+test('the icon sits at the same x in both states (constant geometry)', () => {
+	// 17px + 22px + 17px = the 56px panel: the closed row centres the
+	// glyph through its start padding alone, and the gap never moves.
+	const item = rule('.shell-rail .rail__item');
+	expect(item).toContain('justify-content: flex-start;');
+	expect(item).toContain('gap: 0.75rem;');
+	expect(item).toContain('padding-inline-start: 1.0625rem;');
+	expect(item).toContain('padding-inline-end: 0;');
+	// The row's own motion is the end padding, on the same clock.
+	expect(item).toContain('transition: padding 180ms var(--ease-standard) 200ms;');
+
+	// The OPEN row changes the end padding ALONE: a width, justify,
+	// start-padding or gap switch here is the jitter the pin removed.
+	const openItem = rule('.shell-rail:hover .rail__item, .shell-rail:focus-within .rail__item');
+	expect(openItem).toContain('padding-inline-end: 0.75rem;');
+	for (const forbidden of ['width', 'justify-content', 'padding-inline-start', 'gap']) {
+		expect(openItem, `the open row does not touch ${forbidden}`).not.toContain(forbidden);
+	}
+});
+
+test('the glyph is 22px and never shrinks', () => {
+	// 1.375rem at the 16px root is the pin's 22px -- the drawer's 18px
+	// rows must not leak into the rail through a shared icon size.
+	const glyph = rule('.shell-rail .rail__item > svg');
+	expect(glyph).toContain('flex: none;');
+	expect(glyph).toContain('width: 1.375rem;');
+	expect(glyph).toContain('height: 1.375rem;');
+	const px = Number.parseFloat(/width:\s*([\d.]+)rem/.exec(glyph)![1]!) * 16;
+	expect(px, 'the rail glyph is the pin’s 22px').toBe(22);
+});
+
+test('the label fades in place instead of appearing', () => {
+	// Collapsed: zero width, invisible, clipped -- not display:none, so
+	// the box that grows is the same box and its left edge never moves.
+	const label = rule('.shell-rail .rail__label');
+	expect(label).toContain('display: inline-block;');
+	expect(label).toContain('max-width: 0;');
+	expect(label).toContain('opacity: 0;');
+	expect(label).toContain('overflow: hidden;');
+	expect(label).toContain('white-space: nowrap;');
+	expect(label).toContain('max-width 180ms var(--ease-standard) 200ms');
+	expect(label).toContain('opacity 120ms var(--ease-standard) 200ms');
+
+	// Open: the width and the opacity change; nothing shifts the box.
+	const openLabel = rule('.shell-rail:hover .rail__label, .shell-rail:focus-within .rail__label');
+	expect(openLabel).toContain('max-width: 11rem;');
+	expect(openLabel).toContain('opacity: 1;');
+	for (const forbidden of ['padding', 'margin', 'translate', 'left', 'position']) {
+		expect(openLabel, `the open label does not move via ${forbidden}`).not.toContain(forbidden);
+	}
+});
+
+test('the divider follows the panel on the same clock', () => {
+	expect(rule('.shell-rail .rail__divider')).toContain('width: 2rem;');
+	expect(rule('.shell-rail .rail__divider')).toContain('transition: width 180ms var(--ease-standard) 200ms;');
+	const openDivider = rule('.shell-rail:hover .rail__divider, .shell-rail:focus-within .rail__divider');
+	expect(openDivider).toContain('width: calc(100% - 1.5rem);');
+	expect(openDivider).toContain('transition-delay: 140ms;');
+});

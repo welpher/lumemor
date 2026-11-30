@@ -36,10 +36,12 @@
 // 10. The trash view shows the retention countdown of the asset
 //     trashed through the viewer's action bar, and restores it.
 // 11. The shell's navigation and the interface-debt surfaces (the
-//     2026-11-09 block, extended by the 2026-11-27 rail pin): at
-//     >= 1280 the icon rail carries the sections (the hamburger
-//     retires) and its open panel rides over the wall without
-//     reflowing it; below 1280 the rail leaves and the drawer is
+//     2026-11-09 block, extended by the 2026-11-27 rail pin and the
+//     2026-11-30 hover-intent/constant-geometry pass): at >= 1280 the
+//     icon rail carries the sections (the hamburger retires), the
+//     pointer waits 140ms before the panel opens (the keyboard does
+//     not), and the open panel rides over the wall without reflowing
+//     it; below 1280 the rail leaves and the drawer is
 //     exactly what it was (no settings door either way -- the account
 //     dropdown is the only home), `?` opens the keyboard cheat sheet
 //     and `/` focuses the search box, and dropping the network
@@ -174,6 +176,38 @@ async function uploadThroughPicker(page: Page, ...files: string[]): Promise<void
 /** The upload overlay's row for one file name. */
 function uploadRow(page: Page, fileName: string) {
 	return page.getByRole('region', { name: 'Uploads' }).getByRole('listitem').filter({ hasText: fileName }).last();
+}
+
+/** The rail's open latency: the milliseconds between the call and the
+ *  panel's FIRST width change, measured inside the page. Start it right
+ *  before the action, then await it after -- the observation has to be
+ *  running while the pointer/keyboard lands (web IA §1's hover intent:
+ *  the pointer waits 140ms, the keyboard does not wait at all). Returns
+ *  -1 when the panel never moved inside the cap. */
+function railOpeningLatency(page: Page): Promise<number> {
+	return page.evaluate(() => {
+		const panel = document.querySelector('.shell-rail');
+		if (panel === null) {
+			return Promise.resolve(-1);
+		}
+		const rest = panel.getBoundingClientRect().width;
+		const start = performance.now();
+		return new Promise<number>((resolve) => {
+			const tick = () => {
+				const elapsed = performance.now() - start;
+				if (panel.getBoundingClientRect().width > rest + 0.5) {
+					resolve(elapsed);
+					return;
+				}
+				if (elapsed > 2000) {
+					resolve(-1);
+					return;
+				}
+				requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+		});
+	});
 }
 
 test.beforeAll(async ({ playwright }) => {
@@ -654,7 +688,15 @@ test.describe('the signed-in scenes', () => {
 		const mainWidth = () => page.evaluate(() => document.querySelector('main.shell-main')?.clientWidth ?? 0);
 		const columnBefore = await mainWidth();
 		await expect(rail.locator('.rail__label').first()).toBeHidden();
+		// THE HOVER INTENT (web IA §1, 2026-11-30): the pointer must stay
+		// 140ms before anything moves, so this asserts the END state with a
+		// poll rather than sampling the first frame. The latency is timed
+		// from before the hover and bounded only from below -- a delayed
+		// timer can never fire early, so a slow machine cannot fail it.
+		const pointerOpening = railOpeningLatency(page);
 		await rail.hover();
+		const pointerDelay = await pointerOpening;
+		expect(pointerDelay).toBeGreaterThanOrEqual(120);
 		await expect(rail.locator('.rail__label').first()).toBeVisible();
 		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(240);
 		expect(await mainWidth()).toBe(columnBefore);
@@ -662,13 +704,19 @@ test.describe('the signed-in scenes', () => {
 		// management door are reachable without scrolling the panel.
 		await expect(rail.getByRole('link', { name: 'Admin panel', exact: true })).toBeVisible();
 
-		// Move the pointer off: the panel returns to its 56px rest.
+		// Move the pointer off: the panel returns to its 56px rest (it
+		// holds 200ms first, so the end state is polled too).
 		await page.mouse.move(600, 400);
 		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(56);
 
-		// Keyboard focus opens it too (focus-within): tabbing into the
-		// rail reveals the labels without a pointer.
+		// Keyboard focus opens it too (focus-within), WITH NO HOLD: the
+		// rail's latency drops by roughly the pointer's 140ms intent wait
+		// (the difference is what the keyboard skips; both sides carry the
+		// same round-trip noise, so slow CI cannot flip the comparison).
+		const focusOpening = railOpeningLatency(page);
 		await rail.locator('a.rail__item').first().focus();
+		const focusDelay = await focusOpening;
+		expect(pointerDelay - focusDelay).toBeGreaterThan(60);
 		await expect(rail.locator('.rail__label').first()).toBeVisible();
 		await expect.poll(async () => Math.round((await rail.boundingBox())?.width ?? 0)).toBe(240);
 

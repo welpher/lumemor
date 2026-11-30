@@ -602,61 +602,99 @@ html.dark {
  * (--z-sticky/--z-sticky-sub), or the month title bleeds through the
  * panel; --z-rail sits above them and below the fixed page surfaces in
  * the ladder. No utility sets this width, the z-order or the layout of a
- * row: the semantic block is the single source. */
+ * row: the semantic block is the single source.
+ *
+ * HOVER INTENT (web IA §1, 2026-11-30): nothing moves on the first pixel
+ * of a hover -- the open waits 140ms (a cursor crossing the edge toward
+ * the wall never triggers it) and the close waits 200ms (grazing the way
+ * out does not slam it). THE GEOMETRY IS CONSTANT (2026-11-30, second
+ * pass): the icon sits at the same x in both states -- the closed row
+ * centres it through its fixed start padding, and neither justify,
+ * padding nor gap change on hover, so the icons never jitter and the
+ * menu never shifts as the pointer leaves. The label fades in place
+ * (max-width 0 -> 11rem, overflow hidden) so its left edge never moves
+ * either. */
 .shell-rail {
 	width: 3.5rem;
 	z-index: var(--z-rail);
+	/* CLOSING: hold 200ms, then ease back */
 	transition:
-		width var(--motion-base) var(--ease-standard),
-		box-shadow var(--motion-base) var(--ease-standard);
+		width 180ms var(--ease-standard) 200ms,
+		box-shadow 180ms var(--ease-standard) 200ms;
 }
 
-/* Closed: a 44px square centred in the 56px column. */
 .shell-rail .rail__item {
-	width: 2.75rem;
-	justify-content: center;
-	padding-inline: 0;
-	transition:
-		width var(--motion-base) var(--ease-standard),
-		padding var(--motion-base) var(--ease-standard),
-		background-color var(--motion-fast) var(--ease-standard),
-		color var(--motion-fast) var(--ease-standard);
+	/* 17px + 22px + 17px = the 56px panel: the icon is centred while closed
+	 * and keeps that exact x once the panel opens. THE GAP IS CONSTANT
+	 * (2026-11-30): animating it to zero made the label slide into the icon
+	 * on the way out -- the closed row simply has room for it because it
+	 * carries no end padding. */
+	justify-content: flex-start;
+	gap: 0.75rem;
+	padding-inline-start: 1.0625rem;
+	padding-inline-end: 0;
+	transition: padding 180ms var(--ease-standard) 200ms;
+}
+
+/* The icon never shrinks, and it is 22px in the rail (the drawer's rows
+ * carry 18px; the rail is a wider target and the pin says 22). */
+.shell-rail .rail__item > svg {
+	flex: none;
+	width: 1.375rem;
+	height: 1.375rem;
 }
 
 .shell-rail .rail__label {
-	display: none;
+	display: inline-block;
+	max-width: 0;
+	opacity: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	transition:
+		max-width 180ms var(--ease-standard) 200ms,
+		opacity 120ms var(--ease-standard) 200ms;
 }
 
 /* Open: hover or keyboard focus grows the panel (never a persistent
  * toggle -- that would be the full 200px sidebar back through the side
- * door); the rows widen and the labels arrive beside the icons. */
+ * door); the labels arrive beside the icons on the same clock. */
 .shell-rail:hover,
 .shell-rail:focus-within {
 	width: 15rem;
 	box-shadow: var(--shadow-overlay);
+	/* OPENING: wait 140ms for the POINTER to commit, then move */
+	transition-delay: 140ms, 140ms;
 }
 
-.shell-rail:hover .rail__item,
-.shell-rail:focus-within .rail__item {
-	width: calc(100% - 0.75rem);
-	justify-content: flex-start;
-	padding-inline-start: 0.875rem;
-	padding-inline-end: 0.75rem;
+/* The keyboard is not a passing cursor: focus opens at once. */
+.shell-rail:focus-within {
+	transition-delay: 0ms, 0ms;
 }
 
 .shell-rail:hover .rail__label,
 .shell-rail:focus-within .rail__label {
-	display: inline;
+	max-width: 11rem;
+	opacity: 1;
+	transition-delay: 200ms, 200ms;
+}
+
+/* The OPEN row earns its end padding; the closed row spends that room on
+ * the glyph's centring. The gap itself never changes. */
+.shell-rail:hover .rail__item,
+.shell-rail:focus-within .rail__item {
+	padding-inline-end: 0.75rem;
+	transition: padding 180ms var(--ease-standard);
 }
 
 /* The divider above the management door spans the panel: a short rule
  * when collapsed, edge-to-edge (minus the panel's padding) once open. */
 .shell-rail .rail__divider {
 	width: 2rem;
-	transition: width var(--motion-base) var(--ease-standard);
+	transition: width 180ms var(--ease-standard) 200ms;
 }
 
 .shell-rail:hover .rail__divider,
 .shell-rail:focus-within .rail__divider {
 	width: calc(100% - 1.5rem);
+	transition-delay: 140ms;
 }
