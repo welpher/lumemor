@@ -48,6 +48,15 @@ read-only checkout. `main` is protected by the API, not by habit.
   forever. The four required-check workflows therefore run on every
   `pull_request`; do not add path filters to them. (The push-side filters
   and the `e2e` schedule are unaffected.)
+- **The required context is the JOB name, not the workflow name.**
+  `jobs.<id>.name` is what branch protection matches; renaming a job is
+  renaming the check. Re-run `scripts/protect-main.sh` after any rename.
+  A required check that does not exist on the default branch yet cannot
+  be satisfied, and a pull request that ran before the check existed does
+  not grow it retroactively — it picks the new set up on its next run
+  (a push, `gh pr update-branch`, or reopen). Land the workflow, then let
+  the open PR re-run; never leave protection requiring a check no branch
+  can produce.
 - **Every `uses:` names a 40-hex commit sha** with a `# vX.Y.Z` comment.
   A tag is a moving pointer; a sha is not. `scripts/ci-policy.sh` fails
   on any unpinned ref and runs as part of the `web` check.

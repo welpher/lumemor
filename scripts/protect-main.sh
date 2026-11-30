@@ -8,7 +8,11 @@
 #   the maintainer may merge their own PR, but not push straight to
 #   main);
 # - the five PR checks must be green: web, i18n, openapi, secrets,
-#   server-pr;
+#   server-pr. The context matched is the JOB name (jobs.<id>.name),
+#   not the workflow name — rename a job and you have renamed the
+#   check. All five workflows run on every pull request, without path
+#   filters: a required check that never reports leaves the PR waiting
+#   forever;
 # - no force pushes, no branch deletion;
 # - the rules bind administrators too -- the discipline is the machine,
 #   not the habit.
