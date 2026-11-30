@@ -56,8 +56,13 @@ test('the icon sits at the same x in both states (constant geometry)', () => {
 	expect(item).toContain('gap: 0.75rem;');
 	expect(item).toContain('padding-inline-start: 1.125rem;');
 	expect(item).toContain('padding-inline-end: 0;');
-	// The row's own motion is the end padding, on the same clock.
-	expect(item).toContain('transition: padding 180ms var(--ease-standard) 200ms;');
+	// The row's own motion is the end padding, on the same clock (the
+	// declaration runs over several lines: the fill keeps its fast fade).
+	expect(item).toMatch(/transition:\s*padding 180ms var\(--ease-standard\) 200ms,/);
+	// The unlayered transition REPLACES the utility's, so the hover fill has
+	// to be declared here or the row snaps instead of fading.
+	expect(item).toContain('background-color var(--motion-fast) var(--ease-standard)');
+	expect(item).toContain('color var(--motion-fast) var(--ease-standard)');
 
 	// The OPEN row changes the end padding ALONE: a width, justify,
 	// start-padding or gap switch here is the jitter the pin removed.
