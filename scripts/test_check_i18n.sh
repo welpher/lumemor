@@ -115,23 +115,22 @@ import sys
 from pathlib import Path
 
 path = Path(sys.argv[1]) / "openapi" / "lumemor.yaml"
-text = path.read_text(encoding="utf-8")
-block = """          enum:
-            - SETUP_ALREADY_COMPLETED
-            - VALIDATION_FAILED
-            - INTERNAL
-            - AUTH_FORBIDDEN
-            - AUTH_INVALID_CREDENTIALS
-            - AUTH_RATE_LIMITED
-            - PAIRING_TOKEN_INVALID
-            - ASSET_TOO_LARGE
-            - ASSET_NOT_FOUND
-            - ASSET_NOT_READY
-            - USER_EMAIL_TAKEN
-            - USER_NOT_FOUND
-"""
-assert block in text
-path.write_text(text.replace(block, ""), encoding="utf-8")
+lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+
+# Locate the Error.code enum block by one of its members, then drop the
+# `enum:` line and every `- CODE` row that follows it. The registry
+# grows over time, so the fixture must not hard-code the member list.
+member = next(
+    i for i, line in enumerate(lines) if line.strip() == "- AUTH_RATE_LIMITED"
+)
+enum_at = member
+while lines[enum_at].strip() != "enum:":
+    enum_at -= 1
+end = member
+while end < len(lines) and lines[end].lstrip().startswith("- "):
+    end += 1
+del lines[enum_at:end]
+path.write_text("".join(lines), encoding="utf-8")
 PY
 expect_failure "enum block removed" "$work_dir/no_enum" \
     "components.schemas.Error.properties.code.enum not found"
