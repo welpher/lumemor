@@ -66,7 +66,11 @@
 	     routes without a subscriber the store reads 'closed' (nothing
 	     live, nothing lost), so the strip simply never rises there. -->
 	<OfflineStrip />
-	<header class="tool-topbar flex items-center gap-3 px-4 py-2.5 min-h-[66px] border-b border-border bg-card">
+	<!-- The same py-2 bar as the content shell: the 32px lockup sets no
+	     shared height, so the bar rides its own content (py-2 + the 36px
+	     controls + the 1px border = the sample's 53px tool bar). The
+	     C-era 40/28 block's min-h-[66px] is gone. -->
+	<header class="tool-topbar flex items-center gap-3 px-4 py-2 border-b border-border bg-card">
 		<button
 			class="tool-topbar__back inline-flex items-center justify-center w-9 h-9 rounded-control bg-transparent text-text cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-accent-soft"
 			type="button"

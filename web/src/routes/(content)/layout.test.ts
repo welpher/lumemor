@@ -226,10 +226,11 @@ test('the top bar brand is the 32px photo-wall lockup (brand §2.2)', () => {
 	flushSync();
 
 	const topbar = document.body.querySelector<HTMLElement>('.shell-topbar');
-	// The bar's height is a decision (66px), pinned so the inherited line
-	// box never decides it.
-	expect(topbar?.className).toContain('min-h-[66px]');
-	expect(topbar?.className).toContain('py-2.5');
+	// The 32px lockup needs no height pin: the C-era 40/28 block's
+	// min-h-[66px] retires with it, and the bar rides its own content
+	// (py-2 + the 39px search box + the 1px border = 56px).
+	expect(topbar?.className).not.toContain('min-h-');
+	expect(topbar?.className).toContain(' py-2 ');
 
 	// The brand block is the way home, its accessible name the product's.
 	const brand = document.body.querySelector<HTMLAnchorElement>('a.topbar-brand');

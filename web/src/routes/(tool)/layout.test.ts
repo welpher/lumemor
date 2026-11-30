@@ -115,14 +115,17 @@ test('the back-to-content mark carries its icon', () => {
 	flushSync();
 });
 
-test('the tool bar wears the same brand block as the content shell (40/28)', () => {
+test('the tool bar wears the same 32px lockup as the content shell (brand §2.2)', () => {
 	const app = mountLayout();
 	flushSync();
 
 	// The two shells are one product: the tool bar is never a shorter,
-	// plainer grade of the content bar (brand §7.1's 2026-11-27 pin).
+	// plainer grade of the content bar. The 32px lockup needs no height
+	// pin, so the min-h-[66px] of the C-era 40/28 block is gone here too,
+	// and py-2 rides the 36px controls to the sample's 53px tool bar.
 	const topbar = document.body.querySelector<HTMLElement>('.tool-topbar');
-	expect(topbar?.className).toContain('min-h-[66px]');
+	expect(topbar?.className).not.toContain('min-h-');
+	expect(topbar?.className).toContain(' py-2 ');
 
 	const brand = document.body.querySelector<HTMLAnchorElement>('a.topbar-brand');
 	expect(brand?.getAttribute('href')).toBe('/timeline');

@@ -245,14 +245,14 @@
 	     only on a dropped connection. -->
 	<OfflineStrip />
 	{#if !ownChromeActive}
-		<!-- The bar carries the brand (40px mark + 28px wordmark, brand
-		     §7.1): its height is a decision, 66px, pinned by min-h so the
-		     inherited line box never decides it (py-2.5 + the 40px mark +
-		     the 1px border lands just under the pin). The hamburger is the
-		     NARROW-screen menu: at >= 1280 the icon rail takes its place,
-		     and the two are never visible together (the same `xl` step
-		     flips both). -->
-		<header class="shell-topbar flex items-center gap-3 px-4 py-2.5 min-h-[66px] border-b border-border bg-card">
+		<!-- The bar carries the brand (the 32px-high horizontal lockup,
+		     brand §2.2; ~192px wide): the lockup needs no height pin, so
+		     the bar rides its own content -- py-2 + the 39px search box +
+		     the 1px border = the 56px bar of the design sample. The
+		     hamburger is the NARROW-screen menu: at >= 1280 the icon rail
+		     takes its place, and the two are never visible together (the
+		     same `xl` step flips both). -->
+		<header class="shell-topbar flex items-center gap-3 px-4 py-2 border-b border-border bg-card">
 			<button
 				class="topbar-icon xl:hidden inline-flex items-center justify-center w-9 h-9 rounded-control bg-transparent text-text cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-accent-soft"
 				type="button"
