@@ -633,7 +633,12 @@ html.dark {
 	gap: 0.75rem;
 	padding-inline-start: 1.125rem;
 	padding-inline-end: 0;
-	transition: padding 180ms var(--ease-standard) 200ms;
+	/* the fill and the ink keep their own fast fade: the padding clock must not
+	 * swallow them (an unlayered transition replaces the utility's) */
+	transition:
+		padding 180ms var(--ease-standard) 200ms,
+		background-color var(--motion-fast) var(--ease-standard),
+		color var(--motion-fast) var(--ease-standard);
 }
 
 /* The icon never shrinks, and it is 20px in the rail (the drawer's rows
@@ -683,7 +688,10 @@ html.dark {
 .shell-rail:hover .rail__item,
 .shell-rail:focus-within .rail__item {
 	padding-inline-end: 0.75rem;
-	transition: padding 180ms var(--ease-standard);
+	transition:
+		padding 180ms var(--ease-standard),
+		background-color var(--motion-fast) var(--ease-standard),
+		color var(--motion-fast) var(--ease-standard);
 }
 
 /* The divider above the management door spans the panel: a short rule
