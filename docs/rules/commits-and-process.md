@@ -56,7 +56,8 @@ read-only checkout. `main` is protected by the API, not by habit.
   not grow it retroactively — it picks the new set up on its next run
   (a push, `gh pr update-branch`, or reopen). Land the workflow, then let
   the open PR re-run; never leave protection requiring a check no branch
-  can produce.
+  can produce. The first pull request after this rule landed reported all
+  five contexts (2026-11-30).
 - **Every `uses:` names a 40-hex commit sha** with a `# vX.Y.Z` comment.
   A tag is a moving pointer; a sha is not. `scripts/ci-policy.sh` fails
   on any unpinned ref and runs as part of the `web` check.
