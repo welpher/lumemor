@@ -608,12 +608,13 @@ html.dark {
  * of a hover -- the open waits 140ms (a cursor crossing the edge toward
  * the wall never triggers it) and the close waits 200ms (grazing the way
  * out does not slam it). THE GEOMETRY IS CONSTANT (2026-11-30, second
- * pass): the icon sits at the same x in both states -- the closed row
- * centres it through its fixed start padding, and neither justify,
- * padding nor gap change on hover, so the icons never jitter and the
- * menu never shifts as the pointer leaves. The label fades in place
- * (max-width 0 -> 11rem, overflow hidden) so its left edge never moves
- * either. */
+ * pass): the icon sits at the same x in both states -- the row is a 44px
+ * chip inside the 56px panel, its 6px gutters are MARGINS (a width that
+ * animates with margin auto re-centres every frame: measured 18 -> 40 ->
+ * 24 -> 18), its start padding never changes, so the icons never jitter
+ * and the menu never shifts as the pointer leaves. The label is revealed
+ * by the ROW's own width (no max-width animation: the text is clipped by
+ * the row) and only its ink fades, so its left edge never moves either. */
 .shell-rail {
 	width: 3.5rem;
 	z-index: var(--z-rail);
@@ -629,9 +630,18 @@ html.dark {
 	 * (2026-11-30): animating it to zero made the label slide into the icon
 	 * on the way out -- the closed row simply has room for it because it
 	 * carries no end padding. */
+	/* The row is a CHIP, not a band (2026-11-30): 44px inside the 56px
+	 * panel, so the filled pointer state reads as a nav item instead of a
+	 * continuation of the brand mark above it. 6px gutter + 12px start
+	 * padding still puts the glyph at x = 18. THE GUTTER IS A MARGIN, and
+	 * the row's width is fixed at panel minus 12px with NO width
+	 * transition: a width that animates under auto margins re-centres every
+	 * frame and the glyph swings (measured 18 -> 40 -> 24 -> 18). */
+	width: calc(100% - 0.75rem);
+	margin-inline: 0.375rem;
 	justify-content: flex-start;
 	gap: 0.75rem;
-	padding-inline-start: 1.125rem;
+	padding-inline-start: 0.75rem;
 	padding-inline-end: 0;
 	/* the fill and the ink keep their own fast fade: the padding clock must not
 	 * swallow them (an unlayered transition replaces the utility's) */
@@ -651,13 +661,15 @@ html.dark {
 
 .shell-rail .rail__label {
 	display: inline-block;
-	max-width: 0;
 	opacity: 0;
 	overflow: hidden;
 	white-space: nowrap;
-	transition:
-		max-width 180ms var(--ease-standard) 200ms,
-		opacity 120ms var(--ease-standard) 200ms;
+	/* No max-width animation (web IA §1, the 2026-11-30 language C note):
+	 * the ROW's width is what reveals and reclaims the label, so the text can
+	 * never vanish before the edge has arrived -- the flex item shrinks to
+	 * the row's leftover space by itself. Only the ink fades, out on the
+	 * panel's clock and in once the row has room. */
+	transition: opacity 120ms var(--ease-standard) 200ms;
 }
 
 /* Open: hover or keyboard focus grows the panel (never a persistent
@@ -678,9 +690,8 @@ html.dark {
 
 .shell-rail:hover .rail__label,
 .shell-rail:focus-within .rail__label {
-	max-width: 11rem;
 	opacity: 1;
-	transition-delay: 200ms, 200ms;
+	transition-delay: 260ms;
 }
 
 /* The OPEN row earns its end padding; the closed row spends that room on
@@ -689,7 +700,7 @@ html.dark {
 .shell-rail:focus-within .rail__item {
 	padding-inline-end: 0.75rem;
 	transition:
-		padding 180ms var(--ease-standard),
+		padding 180ms var(--ease-standard) 140ms,
 		background-color var(--motion-fast) var(--ease-standard),
 		color var(--motion-fast) var(--ease-standard);
 }
@@ -705,4 +716,50 @@ html.dark {
 .shell-rail:focus-within .rail__divider {
 	width: calc(100% - 1.5rem);
 	transition-delay: 140ms;
+}
+
+/* ------------------------------------------------------------------ */
+/* The selected language C (web IA §1, the 2026-11-30 owner ruling)    */
+/* ------------------------------------------------------------------ */
+
+/* AMBIENT = the bar and the deep ink, no ground; the FILL belongs to
+ * the pointer, so the one loud surface on screen is always the one you
+ * are acting on. Loudness is colour x area: the rail's 44px chip fills
+ * and the drawer's ~200px row only tints. The state is keyed on
+ * aria-current alone -- one geometry for both navs, never restated per
+ * component -- and the pointer strings live in selectedState.ts.
+ *
+ * The ink is the semantic deep accent rather than a raw palette value:
+ * it IS Violet 900 on paper, and it flips to Violet 300 on Night where
+ * a raw 900 would disappear into the card. */
+.rail__item,
+.drawer__item {
+	position: relative;
+}
+
+/* The ambient ink applies only while the pointer is NOT on the row: the
+ * pointer state must be able to repaint the ink, and an unlayered rule
+ * beats every utility, so excluding the pointer states is what lets the
+ * two groups stay in their own homes (CSS for the bar, selectedState.ts
+ * for the fill). */
+.rail__item[aria-current='page']:not(:hover):not(:focus-visible),
+.drawer__item[aria-current='page']:not(:hover):not(:focus-visible) {
+	color: var(--color-accent-soft-text);
+}
+
+/* The bar: the row's own left edge (6px inside the rail's panel, the
+ * drawer row's edge), vertical 26%-74%, 3px, 2px radius. THE BAR IS THE
+ * ACCENT: it reads on paper (7.4:1) and, when the pointer fills the row,
+ * it is the same violet as the fill -- the marker merges into the surface
+ * it points at instead of fighting it (no second, deeper violet). */
+.rail__item[aria-current='page']::before,
+.drawer__item[aria-current='page']::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 26%;
+	bottom: 26%;
+	width: 3px;
+	border-radius: 2px;
+	background: var(--color-accent);
 }
