@@ -32,6 +32,11 @@ class DevSession {
   /// The absolute thumbnail URL for a tile (`GET /assets/{id}/thumbnail`).
   String thumbnailUrl(String assetId) =>
       '$_trimmedBaseUrl/api/v1/assets/$assetId/thumbnail?size=tile';
+
+  /// Resolves a contract-relative path (the people surface's `thumbnail`
+  /// fields arrive as `/api/v1/faces/.../thumbnail`) against the instance.
+  String absolute(String path) =>
+      path.startsWith('http') ? path : '$_trimmedBaseUrl$path';
 }
 
 const String _defineBaseUrl = String.fromEnvironment('LUMEMOR_BASE_URL');

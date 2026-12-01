@@ -156,7 +156,10 @@ class LumemorBarTextButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onPressed;
+
+  /// Null renders the disabled face (the naming dialog's Save before a name
+  /// is typed); the button box stays a 44px target either way.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +168,7 @@ class LumemorBarTextButton extends StatelessWidget {
       onPressed: onPressed,
       style: TextButton.styleFrom(
         foregroundColor: colors.accent,
+        disabledForegroundColor: colors.text.withValues(alpha: .4),
         minimumSize: const Size(44, LumemorMetrics.tapTarget),
         padding: const EdgeInsets.symmetric(horizontal: 8),
         tapTargetSize: MaterialTapTargetSize.padded,

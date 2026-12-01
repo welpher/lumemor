@@ -1045,6 +1045,23 @@ NON_ERROR_KEYS = {
     "mobile_trash_done",
     "nav_me",
     "action_more",
+    # The mobile people surfaces: the unnamed entry's line, the group rows
+    # and the naming dialog (§7.6/§7.19).
+    "mobile_unnamed_hint",
+    "mobile_unnamed_years",
+    "mobile_unnamed_note",
+    "mobile_name_title",
+    "mobile_name_field",
+    "mobile_name_placeholder",
+    "mobile_name_hint",
+    "mobile_name_merge",
+    "mobile_name_meta",
+    "mobile_name_note",
+    "mobile_name_save",
+    "mobile_name_saving",
+    "mobile_name_done",
+    "mobile_name_merged",
+    "mobile_name_gone",
 }
 
 KEY_PATTERN = re.compile(r"^[a-z0-9_]+$")

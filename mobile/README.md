@@ -1,10 +1,11 @@
 # mobile
 
 The Flutter app (iOS + Android, org `app.lumemor`) for one lumemor family
-instance. This tree currently holds the **shell-and-timeline slice**: the app
-skeleton, the shell (tabs, collapsed top bar, sheet, states) and the
-timeline with long-press selection. Albums, people, me, backup, viewer,
-search, places, pairing and memory playback are later slices.
+instance. This tree currently holds the **shell, timeline and people slice**:
+the app skeleton, the shell (tabs, collapsed top bar, sheet, states), the
+timeline with long-press selection, and the people tab with the unnamed
+groups and the naming dialog. Albums, me, backup, viewer, search, places,
+pairing and memory playback are later slices.
 
 ## Running it
 
@@ -51,14 +52,15 @@ repository with `test/support/fake_timeline_repository.dart`.
   pick a different face. The web's `system-ui` body stack becomes the
   bundled neutral face on mobile; the @fontsource OFL text ships beside the
   files. MaterialIcons is bundled for the same golden reason.
-- **Copy**: the shared files now carry the mobile key table (32 keys,
+- **Copy**: the shared files now carry the mobile key table (47 keys,
   landed 2026-12-01: the `mobile_*` family, `nav_me`, `action_more`,
-  `mobile_favorite_done`, `mobile_trash_done`). `tool/gen_i18n.dart`
+  `mobile_favorite_done`, `mobile_trash_done`, and the people family
+  `mobile_unnamed_*` / `mobile_name_*`). `tool/gen_i18n.dart`
   compiles `i18n/en.json` and `i18n/zh-Hans.json` into
   `lib/core/i18n_catalog.g.dart` (committed; a test fails on drift), and
   `lib/core/i18n.dart` is the tiny lookup layer with the ICU plural subset
-  the files use. Every rendered string comes from a real key; this slice
-  uses 12 of the 32, the rest are for later slices (listed below).
+  the files use. Every rendered string comes from a real key; the rest of
+  the table is for later slices (listed below).
 - **Appearance**: the three-way preference is stored under the web's own
   key, `lumemor:theme`, with the web's values `system | light | dark`.
 - **Theme surface**: the top bar and both bottom capsules share one recipe
@@ -72,14 +74,33 @@ repository with `test/support/fake_timeline_repository.dart`.
   declares built_value `part` files that are not committed, so the package
   does not analyze (`1516` issues; the first is `uri_has_not_been_generated`)
   until someone runs `build_runner` over it, and the next `make api-gen`
-  deletes those outputs. This slice therefore uses a ~100-line typed client
-  over the same three contract operations (`GET /assets/timeline`,
-  `GET /albums`, `POST /assets/batch`) in `lib/repository/api_client.dart`. When
-  the generated client becomes buildable, that is the only file to replace.
+  deletes those outputs. This slice therefore uses a ~200-line typed client
+  over the contract operations the app reads (`GET /assets/timeline`,
+  `GET /albums`, `POST /assets/batch`, and the people surface's
+  `GET /people`, `GET /people/unnamed`, `GET /people/{id}`,
+  `PUT /people/{id}/label`, `POST /people/merge`, `GET /assets?clusterId=`)
+  in `lib/repository/api_client.dart`. When the generated client becomes
+  buildable, that is the only file to replace.
 - **Backup tier**: the top-bar entry and its four-state dot are real; the
   backup engine is a later slice, so a configured session reports `done`
   and the state is read from the repository snapshot (the fake supplies
   running/waiting/failed for tests and goldens).
+- **Naming = the caller's label**: the contract models a person as the
+  caller's `user_face_labels` row on a global cluster, so a fresh name is a
+  `PUT /people/{id}/label` and a matching name is a
+  `POST /people/merge` into the person who carries it — never a second
+  person with the same name (§7.19). Tapping a chip fills the field with
+  that person's name, so both routes share one save path. The typed match
+  is trimmed and case-insensitive; the contract allows duplicate names, so
+  the first person in the server's order wins. A write's 404 means the
+  group lost its last visible face (someone else handled it): the dialog
+  closes with the gone toast; every other failure is the inline retry.
+- **The naming dialog is a layer, not a route** (§7.19's 2026-12-01
+  revision): `showNamingDialog` presents a modal bottom sheet capped at 92%
+  on the phone and a 480-wide centred card from 600 up; the people page
+  stays mounted and dimmed behind it, and the unnamed list hands its tapped
+  group back before closing. There is no `/name` route to deep-link to --
+  the design's `people.html?dialog=name` is a review-only hook.
 
 ## What the shell and the timeline cover
 
@@ -110,7 +131,38 @@ better than a dead control.
 Known limit: the wall loads the first 200 items (the contract's maximum
 page); incremental paging on scroll is not wired in this slice.
 
-Deferred by the slice boundary: the other three tabs are placeholder pages with the shell's state face;
+People: the named people as 92px circles (name 13.5/600, count 11) on a
+grid whose column count comes from the container width (a 118px floor,
+never a hard-coded 3); the unnamed region as ONE entry -- "N more people to
+name" -- never a cell of its own, hidden at zero; the entry's sheet lists
+one row per group (crop, photo count, the years it shows up in) and hands
+the tapped group back, closing itself first; the naming dialog as a LAYER
+over the same page, never a route (a tall sheet capped at 92% on the
+phone, so the people page stays in view and dimmed behind it; a 480-wide
+centred card from 600 up), with the group's faces, `{n} photos · most
+often in {years}`, an autofocused name field, the existing people as chips
+and the rule line; save disabled until a name is typed; a typed name that
+someone already carries warns before saving and then merges instead of
+creating a duplicate; the saving, failed (inline retry) and group-gone
+(close + toast) states; the person detail as the person's circle and photo
+wall with no avatar picker and no rename (§7.18).
+
+Known limits of this slice:
+
+- The unnamed list's contract (`GET /people/unnamed`) carries the face
+  count, the crop and the id -- no photo count and no years. The row's
+  "N photos · most often in Y" therefore comes from one
+  `GET /people/{id}` per group (cached by the provider, capped by the
+  region's page walk at ten pages). A pre-joined row shape would remove
+  that fan-out; the years are also derived (the span of the faces'
+  `takenAt`), because the contract has no "common years" field.
+- The person wall is read-only: tiles are the timeline's own, and a tap
+  (viewer) and wall selection arrive with later slices, exactly as on the
+  timeline today.
+- The people tab's empty/loading/error faces come from the two people
+  providers; there is no pull-to-refresh (§7.3's rule for the timeline).
+
+Deferred by the slice boundary: the albums and me tabs are placeholder pages with the shell's state face;
 search and backup are pushed placeholders; a tile tap is a no-op (the
 viewer is a later slice); a memory card opens an "arrives later" sheet
 (playback is a later slice); the settings control for the appearance
@@ -118,8 +170,9 @@ preference is a later slice (the controller and its tests are here).
 
 ## The mobile key table
 
-The 32 keys the mobile surfaces own are in both locales (907 keys each;
-`python3 scripts/check_i18n.py` reports 907). This slice renders twelve:
+The 47 keys the mobile surfaces own are in both locales (922 keys each;
+`python3 scripts/check_i18n.py` reports 922). This tree renders the shell's
+twelve plus the people family:
 
 | Surface | Key |
 |---|---|
@@ -129,9 +182,10 @@ The 32 keys the mobile surfaces own are in both locales (907 keys each;
 | Favorite echo | `mobile_favorite_done` (`{count}` plural) |
 | Trash echo | `mobile_trash_done` (`{count}` plural) |
 | Fourth action | `action_more` (the sheet body reuses `nav_coming_later`) |
+| Unnamed entry, sheet title, row counts and years, sheet note | `mobile_unnamed_entry` / `mobile_unnamed_title` / `mobile_unnamed_group` / `mobile_unnamed_hint` / `mobile_unnamed_years` / `mobile_unnamed_note` |
+| Naming dialog (title, field, placeholder, rule, merge warning, meta, note, save/saving, two echoes, gone) | `mobile_name_title` / `_field` / `_placeholder` / `_hint` / `_merge` / `_meta` / `_note` / `_save` / `_saving` / `_done` / `_merged` / `_gone` |
 
-The other twenty are for later slices: `mobile_backup_paused`,
-`mobile_unnamed_entry`, `mobile_unnamed_title`, `mobile_unnamed_group`,
+The rest are for later slices: `mobile_backup_paused`,
 `mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
 `mobile_pair_found_hint`, `mobile_pair_connect`, `mobile_pair_rescan`,
 `mobile_pair_qr`, `mobile_pair_manual`, `mobile_backup_scope`,
@@ -146,6 +200,8 @@ The visual evidence lives at 390×844 (`test/goldens/`):
 - `timeline_light.png`, `timeline_dark.png`
 - `shell_light.png`, `shell_dark.png` (the Albums tab)
 - `timeline_selection_light.png`
+- `people_light.png` (the people tab), `person_light.png` (a person's wall)
+- `naming_light.png`, `naming_dark.png` (the naming dialog)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is

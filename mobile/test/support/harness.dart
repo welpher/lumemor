@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lumemor/app.dart';
 import 'package:lumemor/core/theme_preference.dart';
+import 'package:lumemor/repository/people_repository.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/repository/timeline_repository.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'fake_people_repository.dart';
 import 'fake_timeline_repository.dart';
 
 /// The golden surface: the reference phone, 1.0 device pixel ratio.
@@ -17,6 +20,10 @@ bool _dateFormatsReady = false;
 
 Future<void> prepareTestEnvironment() async {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The naming dialog's field is focused on entry; a blinking caret would
+  // schedule frames forever and make pumpAndSettle time out (and paint two
+  // different goldens). The deterministic caret is static.
+  EditableText.debugDeterministicCursor = true;
   if (!_dateFormatsReady) {
     await initializeDateFormatting();
     _dateFormatsReady = true;
@@ -43,6 +50,7 @@ Future<TimelineRepository> pumpLumemor(
   WidgetTester tester, {
   TimelineData? data,
   TimelineRepository? repository,
+  PeopleRepository? people,
   String theme = 'light',
   String locale = 'en',
 }) async {
@@ -59,10 +67,12 @@ Future<TimelineRepository> pumpLumemor(
 
   final resolved =
       repository ?? FakeTimelineRepository(data ?? sampleTimeline());
+  final peopleRepository = people ?? samplePeopleRepository();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         timelineRepositoryProvider.overrideWithValue(resolved),
+        peopleRepositoryProvider.overrideWithValue(peopleRepository),
         themeStoreProvider.overrideWithValue(MemoryThemeStore(theme)),
       ],
       child: LumemorApp(locale: locale),
