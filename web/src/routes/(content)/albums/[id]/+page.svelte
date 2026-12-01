@@ -89,9 +89,14 @@
 	// - The rescan's live progress rides the activity stream's
 	//   job.* events (the models download page's mechanism, keyed by
 	//   the run identifier the trigger answers): progress events
-	//   update the run in place, the finish lands the final state,
-	//   and the membership the scan moved converges through the
-	//   album events the run publishes. The run's live view is
+	//   update the run in place, and the membership the scan moved
+	//   converges through the album events the run publishes.
+	//   THE FINISH IS AN EVENT, NOT A STATE (the transient-feedback
+	//   rule): a settled run lands one toast -- the success
+	//   acknowledgment, or the danger note that the scan left
+	//   entries unresolved -- while the aria-live line below is the
+	//   ONGOING states' alone (queued, scanning N/M) and retires
+	//   with them. The run's live view is
 	//   page-scoped (the honest limit: no user-domain face lists a
 	//   run by album, so a navigation away loses the line while the
 	//   run itself completes server-side).
@@ -199,6 +204,11 @@
 		failed: number;
 	};
 	let rescanRun = $state<RescanRun | null>(null);
+	/**
+	 * The run is UNDER WAY: the only face the in-place line renders
+	 * (the ongoing states -- a settled run's word is a toast).
+	 */
+	const rescanLive = $derived(rescanRun !== null && (rescanRun.state === 'queued' || rescanRun.state === 'running'));
 
 	// THE WALL WALK (the page's own data concern): the timeline
 	// client over the album narrow, constructed ONCE per mount (a
@@ -479,12 +489,34 @@
 		// An instant scan can finish BEFORE this answer lands (the
 		// run's whole life is milliseconds on a warm stack and a small
 		// source): the handler below buffered its events by run id, so
-		// the line adopts the settled state instead of sitting at
-		// "queued" forever.
+		// the answer adopts the settled state instead of sitting at
+		// "queued" forever -- and announces the finish the buffered
+		// events could not (the handler had no run to attach them to).
 		const tracked = outcome.run.jobRunId;
-		rescanRun = settledRuns.get(tracked) ?? { id: tracked, state: 'queued', total: 0, done: 0, failed: 0 };
-		if (settledRuns.has(tracked)) {
+		const buffered = settledRuns.get(tracked);
+		rescanRun = buffered ?? { id: tracked, state: 'queued', total: 0, done: 0, failed: 0 };
+		if (buffered !== undefined) {
 			settledRuns.delete(tracked);
+			announceRescanFinish(buffered);
+		}
+	}
+
+	/**
+	 * The settled run's word, once: the success acknowledgment, or
+	 * the danger note that the scan left entries it could not
+	 * resolve (the existing message IS the reason -- the counts stay
+	 * in the run row, not in a toast). A run someone CANCELLED says
+	 * nothing here: the cancellation is that caller's own act, its
+	 * row in the task panel carries it, and the failure sentence
+	 * would be a lie about what happened.
+	 */
+	function announceRescanFinish(run: RescanRun): void {
+		if (run.state === 'succeeded') {
+			toast($_('albums_rescan_done'));
+			return;
+		}
+		if (run.state === 'failed') {
+			toast($_('albums_rescan_failed'), 'danger');
 		}
 	}
 
@@ -495,7 +527,9 @@
 
 	// The SSE convergence of the run: progress events update the run
 	// in place (the events' counts are already numbers, the state
-	// already the run lifecycle's), the finish lands the final state.
+	// already the run lifecycle's), and the transition INTO a settled
+	// state announces the finish as the toast it is -- once, on the
+	// crossing, so a repeated finish event cannot say it twice.
 	// Only the run THIS page tracked applies -- another album's
 	// rescan (or any other job kind) never touches this line -- and a
 	// run whose events beat the trigger's answer is buffered for it.
@@ -524,7 +558,13 @@
 				settledRuns.set(event.jobRunId, next);
 				return;
 			}
+			// The crossing out of the live states is the finish; a
+			// repeated settled event crosses nothing and says nothing.
+			const wasLive = run.state === 'queued' || run.state === 'running';
 			rescanRun = next;
+			if (wasLive) {
+				announceRescanFinish(next);
+			}
 		});
 	});
 
@@ -761,8 +801,7 @@
 				     One run at a time (the endpoint is idempotent, the
 				     button is not a spam surface). -->
 				<IconButton
-					disabled={writeBusy ||
-						(rescanRun !== null && (rescanRun.state === 'queued' || rescanRun.state === 'running'))}
+					disabled={writeBusy || rescanLive}
 					aria-label={$_('albums_rescan_action')}
 					title={$_('albums_rescan_action')}
 					onclick={() => void startRescan()}
@@ -844,12 +883,15 @@
 		     the same band and the page's own text never runs under
 		     the axis). -->
 		<div class="album-detail__body px-2 pe-[72px]">
-			{#if owner && detail.type === 'directory' && rescanRun !== null}
+			{#if owner && detail.type === 'directory' && rescanLive && rescanRun !== null}
 				<!-- The rescan's live progress (the models download page's
 				     mechanism, keyed by the run identifier): the counts
-				     update in place off the job events, the finish lands
-				     the final state, and the membership the scan moved
-				     converges through the album events below. -->
+				     update in place off the job events. This line is the
+				     ONGOING states' alone -- queued and scanning N/M. The
+				     finish is an event and lands as a toast (the
+				     transient-feedback rule), so the line retires with the
+				     run's last live beat rather than standing as a result
+				     the user has to close. -->
 				<div
 					class="album-detail__rescan my-0 mb-3 flex flex-col gap-1.5"
 					aria-live="polite"
@@ -860,12 +902,8 @@
 					>
 						{#if rescanRun.state === 'queued'}
 							{$_('albums_rescan_queued')}
-						{:else if rescanRun.state === 'running'}
-							{$_('albums_rescan_progress', { values: { done: rescanRun.done, total: rescanRun.total } })}
-						{:else if rescanRun.state === 'succeeded'}
-							{$_('albums_rescan_done')}
 						{:else}
-							{$_('albums_rescan_failed')}
+							{$_('albums_rescan_progress', { values: { done: rescanRun.done, total: rescanRun.total } })}
 						{/if}
 					</p>
 					{#if rescanRun.state === 'running' && rescanRun.total > 0}

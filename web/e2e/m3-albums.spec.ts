@@ -656,12 +656,14 @@ test.describe('the administrator scenes', () => {
 		const runBody = (await answer.json()) as { jobRunId?: string };
 		expect(runBody.jobRunId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
-		// The aria-live progress line converges through the job events
-		// the run publishes: the queued/running states pass, the
-		// finish lands the run's own word.
-		const progress = page.locator('[data-testid="album-rescan-progress"]');
-		await expect(progress).toBeVisible();
-		await expect(progress).toContainText('Rescan complete.', { timeout: 120_000 });
+		// THE FINISH IS AN EVENT (the transient-feedback rule): the
+		// run's own word lands as a toast, and the aria-live line --
+		// the ongoing states' surface -- retires with the last live
+		// beat instead of standing as a result to close.
+		await expect(page.locator('.toast').filter({ hasText: 'Rescan complete.' })).toBeVisible({
+			timeout: 120_000
+		});
+		await expect(page.locator('[data-testid="album-rescan-progress"]')).toHaveCount(0);
 
 		// The idempotent re-run changes nothing the user sees: the
 		// membership is still the two fixture photos.
