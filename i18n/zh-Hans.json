@@ -318,6 +318,7 @@
   "admin_jobs_run_pause_places": "地点解析",
   "admin_jobs_run_saving": "保存中…",
   "admin_jobs_run_saved": "已保存。",
+  "admin_jobs_run_load_failed": "任务预算没能载入。检查网络后再试。",
   "admin_jobs_run_save_failed": "没有保存上。检查网络后再试。",
   "admin_jobs_tab_tasks": "任务",
   "admin_jobs_tab_runs": "最近运行",

@@ -318,6 +318,7 @@
   "admin_jobs_run_pause_places": "Place resolution",
   "admin_jobs_run_saving": "Saving…",
   "admin_jobs_run_saved": "Saved.",
+  "admin_jobs_run_load_failed": "The run budget could not be loaded. Check the connection and try again.",
   "admin_jobs_run_save_failed": "The save did not land. Check the connection and try again.",
   "admin_jobs_tab_tasks": "Tasks",
   "admin_jobs_tab_runs": "Recent runs",
