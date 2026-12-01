@@ -1,0 +1,51 @@
+# Continuous integration for the Flutter app: format, analyze, and the
+# widget/unit suite. It runs on every pull request -- like the other
+# required workflows, a path-filtered workflow would report no status and
+# leave a PR waiting -- and its `mobile` job gates the mobile tree.
+#
+# Goldens are excluded here on purpose: golden images are rendered by the
+# host's engine and font stack, so the 390×844 evidence is generated and
+# checked on the developer machine (the plan's gate), while CI keeps the
+# logic green on a Linux runner. README.md says how to run them.
+
+name: mobile
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile:
+    # The job name IS the check name on the PR.
+    name: mobile
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed lib test tool
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test --exclude-tags golden
