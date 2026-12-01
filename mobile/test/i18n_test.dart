@@ -69,6 +69,32 @@ const usedKeys = [
   'internal',
   'action_retry',
   'search_back',
+  // The 2026-12-01 pin three: the backup switches, the me groups and the
+  // generic back.
+  'action_back',
+  'mobile_backup_auto',
+  'mobile_backup_auto_note',
+  'mobile_backup_wifi_only',
+  'mobile_backup_wifi_only_note',
+  'mobile_backup_charging_only',
+  'mobile_backup_charging_only_note',
+  'mobile_backup_delete_originals',
+  'mobile_backup_delete_originals_note',
+  'mobile_backup_background_note',
+  'mobile_me_browse',
+  'mobile_me_settings',
+  'mobile_me_about',
+  'mobile_me_instance',
+  'mobile_me_version',
+  'mobile_me_pair_device',
+  'mobile_me_sign_out',
+  // The me groups reuse the desktop keys (§7.13).
+  'nav_places',
+  'nav_favorites',
+  'nav_archived',
+  'settings_appearance_title',
+  'settings_appearance_locale',
+  'settings_devices_title',
 ];
 
 void main() {
@@ -149,6 +175,27 @@ void main() {
     expect(en.t('memories_photo_count', {'count': 18}), '18 photos');
     expect(en.t('viewer_trashed_done'), 'Moved to the trash.');
     expect(en.t('internal'), 'Something went wrong. Please try again.');
+  });
+
+  test('the pin-three copy resolves in both locales', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    // The zh-Hans values are the pin's own; the English is their counterpart.
+    expect(zh.t('mobile_backup_auto'), '自动备份');
+    expect(zh.t('mobile_backup_auto_note'), '关掉 App 也会继续。');
+    expect(zh.t('mobile_backup_delete_originals'), '上传后删原件');
+    expect(zh.t('mobile_backup_delete_originals_note'), '服务器核对校验和之后才删。');
+    expect(
+      zh.t('mobile_backup_background_note'),
+      '备份在后台跑，关掉 App 也会继续；iOS 不保证立刻，打开就补。',
+    );
+    expect(zh.t('mobile_me_browse'), '浏览');
+    expect(zh.t('mobile_me_pair_device'), '配对新设备');
+    expect(zh.t('mobile_me_sign_out'), '退出登录');
+    expect(zh.t('action_back'), '返回');
+    expect(en.t('mobile_backup_wifi_only_note'), 'Mobile data is expensive.');
+    expect(en.t('mobile_me_instance'), 'Instance');
+    expect(en.t('action_back'), 'Back');
   });
 
   test('missing keys are reported by has()', () {

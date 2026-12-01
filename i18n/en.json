@@ -920,5 +920,22 @@
   "mobile_name_merged": "Merged into “{name}”",
   "mobile_name_gone": "This group is gone",
   "nav_me": "Me",
-  "action_more": "More"
+  "action_more": "More",
+  "action_back": "Back",
+  "mobile_backup_auto": "Automatic backup",
+  "mobile_backup_auto_note": "Keeps going with the app closed.",
+  "mobile_backup_wifi_only": "Wi-Fi only",
+  "mobile_backup_wifi_only_note": "Mobile data is expensive.",
+  "mobile_backup_charging_only": "Only while charging",
+  "mobile_backup_charging_only_note": "Saves battery; plug in overnight and it uploads.",
+  "mobile_backup_delete_originals": "Delete originals after upload",
+  "mobile_backup_delete_originals_note": "Only deleted once the server verifies the checksum.",
+  "mobile_backup_background_note": "Backup runs in the background and keeps going with the app closed; iOS does not promise it right away — open the app and it catches up.",
+  "mobile_me_browse": "Browse",
+  "mobile_me_settings": "Settings",
+  "mobile_me_about": "About",
+  "mobile_me_instance": "Instance",
+  "mobile_me_version": "Version",
+  "mobile_me_pair_device": "Pair a new device",
+  "mobile_me_sign_out": "Sign out"
 }
