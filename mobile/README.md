@@ -101,6 +101,9 @@ action capsule (Favorite / Archive / Trash); the selected tile (0.9, 12
 radius, 3px accent ring, filled check) and the hollow unselected circle;
 auto-exit on an empty selection; archive and trash echoes.
 
+Known limit: the wall loads the first 200 items (the contract's maximum
+page); incremental paging on scroll is not wired in this slice.
+
 Deferred by the slice boundary: the other three tabs are placeholder pages with the shell's state face;
 search and backup are pushed placeholders; a tile tap is a no-op (the
 viewer is a later slice); a memory card opens an "arrives later" sheet
