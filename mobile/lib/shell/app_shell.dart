@@ -6,6 +6,7 @@ import '../core/tokens.dart';
 import '../repository/timeline_repository.dart';
 import '../timeline/selection.dart';
 import '../timeline/timeline_page.dart';
+import 'bottom_sheet.dart';
 import 'capsule_bar.dart';
 import 'placeholder_tab.dart';
 import 'toast.dart';
@@ -42,19 +43,31 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
     }
     if (!mounted) return;
     ref.read(selectionProvider.notifier).clear();
-    switch (action) {
-      case 'archive':
-        showLumemorToast(
-          context,
-          context.t('archive_done', {'count': ids.length}),
-        );
-        ref.invalidate(timelineProvider);
-      case 'trash':
-        showLumemorToast(context, context.t('viewer_trashed_done'));
-        ref.invalidate(timelineProvider);
-      // No favorite echo in the current i18n files: the sentence's key is
-      // missing and this slice does not invent copy (reported to the owner).
-    }
+    final message = switch (action) {
+      'favorite' => context.t('mobile_favorite_done', {'count': ids.length}),
+      'archive' => context.t('archive_done', {'count': ids.length}),
+      'trash' => context.t('mobile_trash_done', {'count': ids.length}),
+      _ => null,
+    };
+    if (message != null) showLumemorToast(context, message);
+    if (action != 'favorite') ref.invalidate(timelineProvider);
+  }
+
+  /// The fourth action has no defined contents in this slice (the remaining
+  /// selection actions arrive with the later surfaces). A sheet that says so
+  /// is the honest control; a dead button would not be.
+  void _showMore() {
+    showLumemorSheet<void>(
+      context,
+      title: context.t('action_more'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Text(
+          context.t('nav_coming_later'),
+          style: LumemorType.caption.copyWith(color: context.colors.textSoft),
+        ),
+      ),
+    );
   }
 
   @override
@@ -83,10 +96,8 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
         icon: Icons.people_outline,
         selectedIcon: Icons.people,
       ),
-      // The design's `nav_me` key does not exist in the i18n files yet; the
-      // settings surface's own key is the closest existing label (reported).
       LumemorTab(
-        label: context.t('settings_title'),
+        label: context.t('nav_me'),
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
       ),
@@ -103,7 +114,7 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
         icon: Icons.people_outline,
       ),
       LumemorPlaceholderTab(
-        title: context.t('settings_title'),
+        title: context.t('nav_me'),
         icon: Icons.person_outline,
       ),
     ];
@@ -124,6 +135,11 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
         icon: Icons.delete_outline_rounded,
         danger: true,
         onPressed: () => _runSelectionAction('trash'),
+      ),
+      LumemorCapsuleAction(
+        label: context.t('action_more'),
+        icon: Icons.more_horiz_rounded,
+        onPressed: _showMore,
       ),
     ];
 

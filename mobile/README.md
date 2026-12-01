@@ -51,11 +51,14 @@ repository with `test/support/fake_timeline_repository.dart`.
   pick a different face. The web's `system-ui` body stack becomes the
   bundled neutral face on mobile; the @fontsource OFL text ships beside the
   files. MaterialIcons is bundled for the same golden reason.
-- **Copy**: no new i18n keys. `tool/gen_i18n.dart` compiles the shared
-  `i18n/en.json` and `i18n/zh-Hans.json` into `lib/core/i18n_catalog.g.dart`
-  (committed; a test fails on drift), and `lib/core/i18n.dart` is the tiny
-  lookup layer with the ICU plural subset the files use. Missing keys are
-  listed below instead of being invented.
+- **Copy**: the shared files now carry the mobile key table (32 keys,
+  landed 2026-12-01: the `mobile_*` family, `nav_me`, `action_more`,
+  `mobile_favorite_done`, `mobile_trash_done`). `tool/gen_i18n.dart`
+  compiles `i18n/en.json` and `i18n/zh-Hans.json` into
+  `lib/core/i18n_catalog.g.dart` (committed; a test fails on drift), and
+  `lib/core/i18n.dart` is the tiny lookup layer with the ICU plural subset
+  the files use. Every rendered string comes from a real key; this slice
+  uses 12 of the 32, the rest are for later slices (listed below).
 - **Appearance**: the three-way preference is stored under the web's own
   key, `lumemor:theme`, with the web's values `system | light | dark`.
 - **Theme surface**: the top bar and both bottom capsules share one recipe
@@ -96,10 +99,13 @@ subsections; 3-column square tiles with 2px seams and the Live Photo
 badge; the right-edge scrubber (2px track, 3×26 handle, press-to-jump,
 drag with a readout bubble and one haptic per month, real month offsets,
 no persistent labels, no tail pad); long-press at exactly 420ms with one
-light haptic; the top bar swap (Cancel / N selected / Select) and the
-action capsule (Favorite / Archive / Trash); the selected tile (0.9, 12
-radius, 3px accent ring, filled check) and the hollow unselected circle;
-auto-exit on an empty selection; archive and trash echoes.
+light haptic; the top bar swap (Cancel / N selected / Select all) and the
+action capsule (Favorite / Archive / Trash / More); the selected tile
+(0.9, 12 radius, 3px accent ring, filled check) and the hollow unselected
+circle; auto-exit on an empty selection; the archive, favorite and trash
+echoes. The fourth action opens a sheet that says the remaining actions
+arrive later: the slice defines no further action, and a truthful sheet is
+better than a dead control.
 
 Known limit: the wall loads the first 200 items (the contract's maximum
 page); incremental paging on scroll is not wired in this slice.
@@ -110,21 +116,28 @@ viewer is a later slice); a memory card opens an "arrives later" sheet
 (playback is a later slice); the settings control for the appearance
 preference is a later slice (the controller and its tests are here).
 
-## Copy gaps (reported, not invented)
+## The mobile key table
 
-The shared i18n files have no `mobile_*` family, no `nav_me`, and no
-favorite/trash count sentences. Within the "no new keys" rule this slice
-uses the closest existing keys and records the deviation:
+The 32 keys the mobile surfaces own are in both locales (907 keys each;
+`python3 scripts/check_i18n.py` reports 907). This slice renders twelve:
 
-| Surface | Key used | Pinned copy |
-|---|---|---|
-| 4th tab | `settings_title` ("Settings") | `nav_me` ("Me") - missing |
-| Select all | `action_select` ("Select") | `mobile_select_all` ("Select all") - missing |
-| Selected count | `batch_selected_count` | `mobile_select_count` - close enough |
-| Backup dot a11y suffix | `upload_state_*` | `mobile_backup_*` - missing |
-| Favorite echo | none (selection exits silently) | a favorite-done sentence - missing |
-| Trash echo | `viewer_trashed_done` (no count) | "Moved {n} to the trash." - missing |
-| More action | not rendered | the More label - key missing |
+| Surface | Key |
+|---|---|
+| 4th tab and its page title | `nav_me` |
+| Select all / cancel / count | `mobile_select_all` / `mobile_select_cancel` / `mobile_select_count` |
+| Backup entry name + four states | `mobile_backup_entry` + `mobile_backup_done` / `_running` / `_waiting_wifi` / `_failed` |
+| Favorite echo | `mobile_favorite_done` (`{count}` plural) |
+| Trash echo | `mobile_trash_done` (`{count}` plural) |
+| Fourth action | `action_more` (the sheet body reuses `nav_coming_later`) |
+
+The other twenty are for later slices: `mobile_backup_paused`,
+`mobile_unnamed_entry`, `mobile_unnamed_title`, `mobile_unnamed_group`,
+`mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
+`mobile_pair_found_hint`, `mobile_pair_connect`, `mobile_pair_rescan`,
+`mobile_pair_qr`, `mobile_pair_manual`, `mobile_backup_scope`,
+`mobile_backup_cleanup`, `mobile_backup_conflict`, `mobile_trash_days`,
+`mobile_admin_web_only`, `mobile_places_list`, `mobile_albums_empty_body`,
+`mobile_places_map`.
 
 ## Goldens
 

@@ -13,24 +13,26 @@ const usedKeys = [
   'nav_timeline',
   'nav_albums',
   'nav_people',
+  'nav_me',
   'nav_memories',
   'nav_search',
   'nav_trash',
   'nav_coming_later',
-  'settings_title',
-  'admin_nav_backup',
-  'upload_state_done',
-  'upload_state_uploading',
-  'upload_state_waiting',
-  'upload_state_failed',
-  'common_cancel',
-  'batch_selected_count',
-  'action_select',
+  'mobile_backup_entry',
+  'mobile_backup_done',
+  'mobile_backup_running',
+  'mobile_backup_waiting_wifi',
+  'mobile_backup_failed',
+  'mobile_select_count',
+  'mobile_select_all',
+  'mobile_select_cancel',
+  'mobile_favorite_done',
+  'mobile_trash_done',
+  'action_more',
   'asset_favorite_label',
   'asset_archive',
   'asset_live_photo_label',
   'archive_done',
-  'viewer_trashed_done',
   'memories_photo_count',
   'albums_photo_count',
   'timeline_loading',
@@ -80,8 +82,15 @@ void main() {
     final zhArchived = zh.t('archive_done', {'count': 3});
     expect(zhArchived, contains('3'));
     expect(zhArchived, isNot(contains('photos')));
-    expect(en.t('batch_selected_count', {'count': 2}), '2 selected');
-    final zhSelected = zh.t('batch_selected_count', {'count': 2});
+    expect(en.t('mobile_select_count', {'n': 2}), '2 selected');
+    expect(en.t('mobile_backup_failed', {'n': 3}), "3 photos didn't upload");
+    expect(en.t('mobile_favorite_done', {'count': 1}), 'Favorited 1 photo.');
+    expect(en.t('mobile_favorite_done', {'count': 3}), 'Favorited 3 photos.');
+    expect(
+      en.t('mobile_trash_done', {'count': 2}),
+      'Moved 2 photos to the trash.',
+    );
+    final zhSelected = zh.t('mobile_select_count', {'n': 2});
     expect(zhSelected, contains('2'));
     expect(zhSelected, isNot(contains('selected')));
   });

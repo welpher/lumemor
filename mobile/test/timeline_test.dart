@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/repository/timeline_repository.dart';
@@ -56,11 +57,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('1 selected'), findsOneWidget);
-    expect(find.text('Select'), findsOneWidget);
+    expect(find.text('Select all'), findsOneWidget);
     expect(find.byType(LumemorCapsule), findsNothing);
     expect(find.text('Favorite'), findsOneWidget);
     expect(find.text('Archive'), findsOneWidget);
     expect(find.text('Trash'), findsOneWidget);
+    expect(find.text('More'), findsOneWidget);
 
     final tile = tester.widget<LumemorPhotoTile>(
       find.byKey(const ValueKey('nov-02-a')),
@@ -120,7 +122,7 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Select'));
+    await tester.tap(find.text('Select all'));
     await tester.pumpAndSettle();
     expect(find.text('14 selected'), findsOneWidget);
 
@@ -161,11 +163,54 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.calls, contains('trash:nov-02-b'));
-    expect(find.text('Moved to the trash.'), findsOneWidget);
+    expect(find.text('Moved 1 photo to the trash.'), findsOneWidget);
     expect(find.text('Cancel'), findsNothing);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('favorite echoes the new counted sentence and keeps the row', (
+    tester,
+  ) async {
+    final repository = FakeTimelineRepository(sampleTimeline());
+    await pumpLumemor(tester, repository: repository);
+    final gesture = await _pressTile(tester, 'nov-02-a');
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Favorite'));
+    await tester.pumpAndSettle();
+
+    expect(repository.calls, contains('favorite:nov-02-a'));
+    expect(find.text('Favorited 1 photo.'), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
+    expect(find.byKey(const ValueKey('nov-02-a')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the fourth action opens the honest later sheet', (tester) async {
+    await pumpLumemor(tester);
+    final gesture = await _pressTile(tester, 'nov-02-a');
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('More'), findsNWidgets(2));
+    expect(
+      find.text('The remaining sections arrive in a later update.'),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The remaining sections arrive in a later update.'),
+      findsNothing,
+    );
   });
 
   testWidgets('the scrubber jumps on press, drags, and fades its readout', (

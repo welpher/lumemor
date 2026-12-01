@@ -14,7 +14,7 @@ void main() {
     await pumpLumemor(tester);
     final capsule = find.byType(LumemorCapsule);
     expect(capsule, findsOneWidget);
-    for (final label in ['Timeline', 'Albums', 'People', 'Settings']) {
+    for (final label in ['Timeline', 'Albums', 'People', 'Me']) {
       expect(
         find.descendant(of: capsule, matching: find.text(label)),
         findsOneWidget,
@@ -50,6 +50,15 @@ void main() {
       (selected.decoration! as BoxDecoration).color,
       LumemorColors.light.accent,
     );
+  });
+
+  testWidgets('the backup entry announces the mobile backup state', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpLumemor(tester);
+    expect(find.bySemanticsLabel('Backup · Backing up'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('icon buttons keep 44px hit boxes', (tester) async {

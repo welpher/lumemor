@@ -201,14 +201,14 @@ class LumemorSelectionBar extends StatelessWidget {
           child: Row(
             children: [
               LumemorBarTextButton(
-                label: context.t('common_cancel'),
+                label: context.t('mobile_select_cancel'),
                 onPressed: onCancel,
               ),
               Expanded(
                 child: Semantics(
                   liveRegion: true,
                   child: Text(
-                    context.t('batch_selected_count', {'count': count}),
+                    context.t('mobile_select_count', {'n': count}),
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -217,7 +217,7 @@ class LumemorSelectionBar extends StatelessWidget {
                 ),
               ),
               LumemorBarTextButton(
-                label: context.t('action_select'),
+                label: context.t('mobile_select_all'),
                 onPressed: onSelectAll,
               ),
               const SizedBox(width: 4),
@@ -252,13 +252,15 @@ class LumemorBackupEntry extends StatelessWidget {
       BackupPhase.failed => colors.danger,
     };
     final stateKey = switch (phase) {
-      BackupPhase.done => 'upload_state_done',
-      BackupPhase.running => 'upload_state_uploading',
-      BackupPhase.waitingWifi => 'upload_state_waiting',
-      BackupPhase.failed => 'upload_state_failed',
+      BackupPhase.done => 'mobile_backup_done',
+      BackupPhase.running => 'mobile_backup_running',
+      BackupPhase.waitingWifi => 'mobile_backup_waiting_wifi',
+      BackupPhase.failed => 'mobile_backup_failed',
     };
-    final label =
-        '${context.t('admin_nav_backup')} · ${context.t(stateKey, {'count': failedCount})}';
+    final stateLabel = phase == BackupPhase.failed
+        ? context.t(stateKey, {'n': failedCount})
+        : context.t(stateKey);
+    final label = '${context.t('mobile_backup_entry')} · $stateLabel';
     return LumemorIconButton(
       icon: Icons.cloud_upload_outlined,
       semanticLabel: label,

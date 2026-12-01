@@ -66,7 +66,7 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => LumemorPushedPage(
-          title: context.t('admin_nav_backup'),
+          title: context.t('mobile_backup_entry'),
           backLabel: context.t('search_back'),
           child: LumemorStateView(
             icon: Icons.cloud_upload_outlined,
