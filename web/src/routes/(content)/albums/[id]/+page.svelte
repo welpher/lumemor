@@ -29,16 +29,20 @@
 	// the page root sets --wall-sticky-offset so those headers stick
 	// BELOW the bar instead of under it.
 	//
-	// THE WALL'S CURATION IS THE ROWS' OWNERSHIP (the selection
-	// flow's capability gate): the runner's presence is the
-	// capability, so only the faces whose rows the caller may write
-	// wire one -- the owner of a sync album (every row is their own
-	// blob copy -- the timeline's own-asset subset) and the owner of
-	// a deletable directory album (the delete-only selection), and a
-	// member (their own per-user favorite marks). The owner of a
-	// read-only directory source passes none: no hover check renders
-	// and no batch bar exists, the tiles pure click-to-viewer
-	// navigation. Nothing is rendered as a disabled
+	// THE WALL'S CURATION IS ONE SERVER-DERIVED FIELD (the
+	// 2026-12-01 unification): `deletable` answers "may the caller
+	// delete the photos in this album" for every type the owner can
+	// see -- true by construction on the sync album, the writable
+	// source's conjunction on a directory album, absent on a memory
+	// album -- so the wall gates on that field and never on the
+	// container's type. The runner's presence is the capability: an
+	// owner's deletable album wires the own-asset subset (the
+	// timeline's, because every curatable row here is the caller's
+	// own), a member the per-user favorite alone (their own rows,
+	// resolved over the caller's visible ids). The owner of a
+	// read-only / switched-off directory source passes none: no
+	// hover check renders and no batch bar exists, the tiles pure
+	// click-to-viewer navigation. Nothing is rendered as a disabled
 	// button -- an action a caller cannot take is absent. The wall's
 	// data walk (the keyset client over the album narrow, the SSE
 	// convergence, the sentinel, the wallItems publication) is the
@@ -66,29 +70,17 @@
 	//   writable thing -- the caller's own timeline preference --
 	//   and everything the owner domain owns (the properties, the
 	//   cover, the audience, the remove) is absent, never greyed.
-	// - THE WALL'S ACTION SUBSET follows the ROWS' ownership, not the
-	//   container's type: the sync album's every row is the caller's
-	//   own blob copy (the same assets the timeline curates), so its
-	//   owner holds the own-assets subset -- favorite, archive
+	// - THE WALL'S ACTION SUBSET follows `deletable` alone: a true
+	//   face opens the own-asset subset -- favorite, archive
 	//   (`hide`) and trash, with the unarchive entry appearing when
-	//   the checked rows hold an archived tile. `deletable` answers
-	//   a different question (may the application touch files ON
-	//   DISK -- the directory source's `sourceWritable` and the
-	//   switch), and it never gates a blob row. The owner of a
-	//   DELETABLE directory album (owner AND writable source AND the
-	//   deletability switch -- computed server-side as `deletable`,
-	//   pure data) keeps the delete pair alone: an album is a
-	//   reference container, it keeps its archived members, so the
-	//   wall shows them and the owner unarchives them right here --
-	//   the unarchive button renders exactly when the checked rows
-	//   hold an archived member (the wall's own gate). Archiving a
-	//   directory album's rows from the wall is not offered: the
-	//   archive switch is the owner's own row, and the batch resolves
-	//   it against the caller's OWNED ids -- over another account's
-	//   album it resolves nothing -- while the container's job is the
-	//   other direction. A member curates the per-user favorite
-	//   toggle alone; that arm resolves the caller's VISIBLE ids, so
-	//   it lands for a member like it does on the aggregate timeline.
+	//   the checked rows hold an archived tile (an album is a
+	//   reference container and keeps its archived members, so the
+	//   owner unarchives them right here). The batch resolves the
+	//   archive and the favorite against the caller's OWNED ids, so
+	//   over a shared album they resolve nothing. A member curates
+	//   the per-user favorite toggle alone; that arm resolves the
+	//   caller's VISIBLE ids, so it lands for a member like it does
+	//   on the aggregate timeline.
 	// - Every write adopts its own response (the property patch
 	//   carries the wall card after the edit, the preference
 	//   carries the stored switch) or converges through the detail
@@ -233,38 +225,30 @@
 	const owner = $derived(detail?.callerRole === 'owner');
 	const excluded = $derived(detail?.inTimeline === false);
 	const excludable = $derived(detail?.inTimeline !== undefined);
-	// The wall's delete affordance: the server-derived face --
-	// owner AND writable source AND the switch, pure
-	// data -- decides whether this wall may touch files ON DISK.
-	// That is a directory album's question; the sync album's rows are
-	// blob copies and never ask it.
-	const deletable = $derived(owner && detail?.type === 'directory' && detail.deletable === true);
-	// The sync album's rows are the caller's OWN assets: the
-	// capability is a membership fact, so it never consults
-	// `deletable`.
-	const syncOwned = $derived(owner && detail?.type === 'sync');
+	// The wall's capability, ONE field: `deletable` is the
+	// server's answer to "may the caller delete the photos in this
+	// album" for every type the owner can see (true by construction
+	// on the sync album, the writable-source conjunction on a
+	// directory album; absent on a memory album, whose rows answer
+	// per photo). The type never enters this gate.
+	const deletable = $derived(owner && detail?.deletable === true);
 
 	// The wall's action subset, per the ROWS' ownership (see the
-	// header's pins): the sync album's owner curates the own-asset
-	// subset (favorite / archive / trash, the unarchive entry
-	// entering through the bar's archived-selection gate), the
-	// owner's deletable directory album unarchives and trashes, and a
-	// member toggles their own favorites (the per-user arm the batch
-	// resolves over the caller's visible ids). The arrays are
+	// header's pins): a deletable album's owner curates the
+	// own-asset subset (favorite / archive / trash, the unarchive
+	// entry entering through the bar's archived-selection gate), and
+	// a member toggles their own favorites (the per-user arm the
+	// batch resolves over the caller's visible ids). The arrays are
 	// constants so the bar's subset keeps a stable identity across
 	// re-renders.
 	const OWNED_ASSET_WALL_ACTIONS: readonly BatchAction[] = ['favorite', 'hide', 'unhide', 'trash'];
-	const OWNER_WALL_ACTIONS: readonly BatchAction[] = ['unhide', 'trash'];
 	const MEMBER_WALL_ACTIONS: readonly BatchAction[] = ['favorite'];
 	const wallCuration = $derived.by<{ actions: readonly BatchAction[] } | undefined>(() => {
 		if (detail === null) {
 			return undefined;
 		}
 		if (detail.callerRole === 'owner') {
-			if (syncOwned) {
-				return { actions: OWNED_ASSET_WALL_ACTIONS };
-			}
-			return deletable ? { actions: OWNER_WALL_ACTIONS } : undefined;
+			return deletable ? { actions: OWNED_ASSET_WALL_ACTIONS } : undefined;
 		}
 		return { actions: MEMBER_WALL_ACTIONS };
 	});

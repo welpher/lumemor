@@ -19,7 +19,7 @@ void main() {
       // TODO
     });
 
-    // The album's type. `memory` is a reference set the caller owns or that is shared to them; `sync` is the caller's own default album -- a read-only, system-managed detail (no write affordance applies, the display name is the client's localized one keyed by the type). Another account's sync album never reaches this shape: it answers the single-shape 404. 
+    // The album's type. `memory` is a reference set the caller owns or that is shared to them; `sync` is the caller's own default album -- system-managed at the ALBUM level (no rename, cover pin, rescan, audience or album removal; the display name is the client's localized one keyed by the type) while its photos are the caller's own and follow the photo-level faces below. Another account's sync album never reaches this shape: it answers the single-shape 404. 
     // String type
     test('to test the property `type`', () async {
       // TODO
@@ -37,19 +37,19 @@ void main() {
       // TODO
     });
 
-    // The creation-time write probe's fact: whether the source directory could be written, read back and removed from when the album was created. Present exactly on `directory` albums, both roles -- the fact is the album's own, not a role's. `false` is not an error state: a readable but read-only directory is a legitimate source whose photos cannot be deleted through the application. The truth is discovered exactly once, at creation; nothing re-probes it at runtime. 
+    // The creation-time write probe's fact: whether the source directory could be written, read back and removed from when the album was created. Present exactly on `directory` albums, both roles -- the fact is the album's own, not a role's. `false` is not an error state: a readable but read-only directory is a legitimate source whose photos cannot be deleted through the application. The truth is discovered exactly once, at creation; nothing re-probes it at runtime. The sync album never carries it: it has no external root to probe. 
     // bool sourceWritable
     test('to test the property `sourceWritable`', () async {
       // TODO
     });
 
-    // The owner's write switch: whether the application may modify this album's source files -- the trash move of the source file on delete, and the metadata write-back of a capture-time edit. Present exactly on the OWNER's view of a `directory` album (the edit dialog's switch state; a viewer holds no write affordance to read it for). A read-only source carries the stored value too, but it governs nothing there: the derived `deletable` face and the assets' `metadataWritable` stay false whatever it says. 
+    // The owner's write switch: whether the application may modify this album's photos -- the trash move on delete, and the metadata write-back of a capture-time edit. Present on the OWNER's view of a `directory` album (the edit dialog's switch state; a viewer holds no write affordance to read it for) and of the `sync` album, where it is always true -- built in and locked on, because every row is the caller's own library-owned blob copy and there is no external file to protect. The sync album has no control for it; the edit dialog's switch row renders only on a `directory` album. A read-only directory source carries its stored value too, but it governs nothing there: the derived `deletable` face and the assets' `metadataWritable` stay false whatever it says. 
     // bool allowAppWrites
     test('to test the property `allowAppWrites`', () async {
       // TODO
     });
 
-    // The wall's delete-affordance derivation, computed server-side and carried as one boolean: the caller is the owner, the source was writable at creation, and the deletability switch is on. Present exactly on the OWNER's view of a `directory` album. The derivation is pure data -- no runtime probing -- and it drives the affordance only: the delete itself stays the operating system's authority, and a move it refuses answers the honest error. 
+    // Whether the photos in this album are deletable by the caller -- ONE question, answered as one boolean, so a client gates its delete affordances on this field alone and never special-cases an album type. This is a different question from whether the ALBUM itself can be deleted: that is a type fact (the sync album never, the directory and memory albums yes) and it is not this field. Present on the OWNER's view: `true` on the `sync` album by construction (the built-in, locked-on switch above -- its rows are the caller's own blob copies), and on a `directory` album the conjunction of the creation-time `sourceWritable` fact and the stored `allowAppWrites` switch. A `memory` album omits the field: its members come from mixed sources, so the per-row facts answer each photo rather than one album boolean. Computed server-side as pure data -- no runtime probing; the sync value is derived, never stored -- and it drives the affordance only: the delete itself stays the operating system's authority, and a move it refuses answers the honest error. 
     // bool deletable
     test('to test the property `deletable`', () async {
       // TODO
