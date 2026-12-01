@@ -36,6 +36,7 @@ class LumemorPhotoTile extends StatefulWidget {
 class _LumemorPhotoTileState extends State<LumemorPhotoTile> {
   Timer? _longPressTimer;
   bool _longPressFired = false;
+  Offset? _downPosition;
   bool _focused = false;
 
   @override
@@ -50,6 +51,7 @@ class _LumemorPhotoTileState extends State<LumemorPhotoTile> {
       return;
     }
     _longPressFired = false;
+    _downPosition = event.position;
     _longPressTimer?.cancel();
     _longPressTimer = Timer(LumemorMotion.longPress, () {
       _longPressFired = true;
@@ -60,7 +62,19 @@ class _LumemorPhotoTileState extends State<LumemorPhotoTile> {
   void _cancelLongPress([PointerEvent? event]) {
     _longPressTimer?.cancel();
     _longPressTimer = null;
+    _downPosition = null;
     if (event is PointerCancelEvent) _longPressFired = false;
+  }
+
+  /// A scroll that starts on a tile must not turn into a selection entry:
+  /// the 420ms timer dies as soon as the finger leaves the press slop.
+  void _onPointerMove(PointerMoveEvent event) {
+    final origin = _downPosition;
+    if (origin == null) return;
+    if ((event.position - origin).distance > 8) {
+      _longPressTimer?.cancel();
+      _longPressTimer = null;
+    }
   }
 
   void _handleTapCancel() {
@@ -96,6 +110,7 @@ class _LumemorPhotoTileState extends State<LumemorPhotoTile> {
         },
         child: Listener(
           onPointerDown: _startLongPress,
+          onPointerMove: _onPointerMove,
           onPointerUp: _cancelLongPress,
           onPointerCancel: _cancelLongPress,
           child: GestureDetector(

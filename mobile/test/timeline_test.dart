@@ -79,6 +79,20 @@ void main() {
     expect(find.text('1 selected'), findsOneWidget);
   });
 
+  testWidgets('a scroll that starts on a tile does not enter selection', (
+    tester,
+  ) async {
+    await pumpLumemor(tester);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('nov-02-a'))),
+    );
+    await gesture.moveBy(const Offset(0, -30));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Cancel'), findsNothing);
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('tapping toggles and the empty selection exits', (tester) async {
     await pumpLumemor(tester);
     final gesture = await _pressTile(tester, 'nov-02-a');
