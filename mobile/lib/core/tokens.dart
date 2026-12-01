@@ -241,6 +241,9 @@ abstract final class LumemorMetrics {
   /// The sheet's ceiling.
   static const double sheetMaxHeight = .86;
 
+  /// The naming layer's ceiling (§7.19): a tall sheet, never a full page.
+  static const double namingSheetMaxHeight = .92;
+
   /// The end-of-scroll breathing room above the floating capsule: one
   /// screenful's worth of the sample's `h-24` plus the capsule itself.
   static const double contentBottomSpace = 104;
@@ -249,6 +252,24 @@ abstract final class LumemorMetrics {
   static const double memoryCardWidth = 246;
   static const double memoryCardHeight = 148;
   static const double memoryCardGap = 10;
+
+  /// The people surfaces (§7.6): the named person's circle, the naming
+  /// dialog's face strip, and the unnamed row's avatar.
+  static const double personCircle = 92;
+  static const double faceStripCircle = 76;
+  static const double rowAvatar = 44;
+
+  /// A named-person cell's floor width; the grid's column count derives from
+  /// the container (§7.17: no hard-coded columns, only a minimum).
+  static const double peopleGridMinExtent = 118;
+  static const double peopleGridGap = 12;
+  static const double peopleCellHeight = 150;
+
+  /// The tablet breakpoint (§7.17): a panel becomes a centred card from here.
+  static const double tabletBreakpoint = 600;
+
+  /// The centred card's width on the wide side (§7.17's panel rule).
+  static const double panelWidth = 480;
 }
 
 /// Type: the web's display face plus the mobile body face (see the header).

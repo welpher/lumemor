@@ -28,6 +28,34 @@ const usedKeys = [
   'mobile_select_cancel',
   'mobile_favorite_done',
   'mobile_trash_done',
+  'mobile_unnamed_entry',
+  'mobile_unnamed_title',
+  'mobile_unnamed_group',
+  'mobile_unnamed_hint',
+  'mobile_unnamed_years',
+  'mobile_unnamed_note',
+  'mobile_name_title',
+  'mobile_name_field',
+  'mobile_name_placeholder',
+  'mobile_name_hint',
+  'mobile_name_merge',
+  'mobile_name_meta',
+  'mobile_name_note',
+  'mobile_name_save',
+  'mobile_name_saving',
+  'mobile_name_done',
+  'mobile_name_merged',
+  'mobile_name_gone',
+  'people_loading',
+  'people_empty_title',
+  'people_empty',
+  'people_photo_count',
+  'people_face_count',
+  'people_unnamed_loading',
+  'people_unnamed_empty_title',
+  'people_unnamed_empty',
+  'people_unnamed_count',
+  'people_back',
   'action_more',
   'asset_favorite_label',
   'asset_archive',
@@ -93,6 +121,27 @@ void main() {
     final zhSelected = zh.t('mobile_select_count', {'n': 2});
     expect(zhSelected, contains('2'));
     expect(zhSelected, isNot(contains('selected')));
+  });
+
+  test('the naming copy resolves in both locales', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    expect(
+      en.t('mobile_name_merge', {'name': 'Ada'}),
+      '\u201cAda\u201d already exists \u2014 saving will merge.',
+    );
+    expect(
+      en.t('mobile_name_meta', {'n': 6, 'years': '2023\u20132025'}),
+      '6 photos \u00b7 most often in 2023\u20132025',
+    );
+    expect(en.t('mobile_name_done', {'name': 'Ada'}), 'Named \u201cAda\u201d');
+    expect(zh.t('mobile_name_merge', {'name': '妈妈'}), '已有「妈妈」，保存会合并。');
+    expect(zh.t('mobile_name_title'), '为这组命名');
+    expect(zh.t('mobile_unnamed_entry', {'n': 4}), '还有 4 位待命名');
+    expect(
+      zh.t('mobile_name_meta', {'n': 6, 'years': '2023\u20132025'}),
+      '6 张照片 · 最常见于 2023\u20132025',
+    );
   });
 
   test('simple placeholders, counts and sentences resolve', () {

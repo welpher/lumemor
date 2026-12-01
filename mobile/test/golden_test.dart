@@ -8,6 +8,24 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
 
+Future<void> _openPeopleTab(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(LumemorCapsule),
+      matching: find.text('People'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openNamingDialog(WidgetTester tester) async {
+  await _openPeopleTab(tester);
+  await tester.tap(find.text('4 more people to name'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('6 photos'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('timeline, light', (tester) async {
     await pumpLumemor(tester);
@@ -65,6 +83,44 @@ void main() {
     await expectLater(
       find.byType(LumemorApp),
       matchesGoldenFile('goldens/timeline_selection_light.png'),
+    );
+  });
+
+  testWidgets('people, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openPeopleTab(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/people_light.png'),
+    );
+  });
+
+  testWidgets('naming dialog, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openNamingDialog(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/naming_light.png'),
+    );
+  });
+
+  testWidgets('naming dialog, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await _openNamingDialog(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/naming_dark.png'),
+    );
+  });
+
+  testWidgets('person detail, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openPeopleTab(tester);
+    await tester.tap(find.text('Ada'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/person_light.png'),
     );
   });
 }
