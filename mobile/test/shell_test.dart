@@ -34,10 +34,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('The remaining sections arrive in a later update.'),
-      findsOneWidget,
-    );
+    expect(find.text('My albums'), findsOneWidget);
     final selected = tester.widget<AnimatedContainer>(
       find
           .descendant(

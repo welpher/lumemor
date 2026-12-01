@@ -22,8 +22,11 @@ class EmptyTimelineRepository implements TimelineRepository {
   const EmptyTimelineRepository();
 
   @override
-  Future<TimelineData> load() async =>
-      const TimelineData(assets: [], memories: [], backup: BackupSnapshot());
+  Future<TimelineData> load() async => const TimelineData(
+    assets: [],
+    memories: [],
+    backup: BackupSnapshot(phase: BackupPhase.paused),
+  );
 
   @override
   Future<void> favorite(Iterable<String> ids) async {}

@@ -35,16 +35,55 @@ class MemorySummary {
   final String? thumbnailUrl;
 }
 
-/// The four backup tiers the top-bar entry reports (§7.3): done is quiet,
-/// running is accent, waiting for Wi-Fi is warning, failed is danger.
-enum BackupPhase { done, running, waitingWifi, failed }
+/// The five backup tiers (§7.7/§7.8): done is quiet, running is accent,
+/// waiting for Wi-Fi is warning, failed is danger, paused is the off switch.
+enum BackupPhase { done, running, waitingWifi, failed, paused }
 
 @immutable
 class BackupSnapshot {
-  const BackupSnapshot({this.phase = BackupPhase.done, this.failedCount = 0});
+  const BackupSnapshot({
+    this.phase = BackupPhase.done,
+    this.failedCount = 0,
+    this.backedUpCount = 0,
+    this.totalCount = 0,
+    this.bytes = 0,
+    this.lastBackupAt,
+    this.conflictCount = 0,
+    this.conflictTrashDays = 0,
+  });
 
   final BackupPhase phase;
+
+  /// The one number the failed sentence needs (`<n> photos didn't upload`).
   final int failedCount;
+
+  /// The last backup's counts, as the backup page's hero reads them. Until a
+  /// backup engine exists these are seeded by the dev session (see README);
+  /// the card is real, the numbers are the seam's.
+  final int backedUpCount;
+  final int totalCount;
+  final int bytes;
+  final DateTime? lastBackupAt;
+
+  /// The duplicate-in-trash count the backup page reports, with the trash
+  /// retention the row's value reads (`mobile_trash_days`); zero hides the row.
+  final int conflictCount;
+  final int conflictTrashDays;
+
+  /// The hero's progress bar: full when done, empty when paused, and the
+  /// finished share of the batch while running. A snapshot with no total is
+  /// either complete (done) or has nothing to show (the other states).
+  double get progress {
+    if (totalCount <= 0) {
+      return phase == BackupPhase.done || phase == BackupPhase.failed ? 1 : 0;
+    }
+    if (phase == BackupPhase.done) return 1;
+    if (phase == BackupPhase.failed) return 1;
+    if (phase == BackupPhase.paused || phase == BackupPhase.waitingWifi) {
+      return 0;
+    }
+    return (backedUpCount / totalCount).clamp(0, 1);
+  }
 }
 
 @immutable

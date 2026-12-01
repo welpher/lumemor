@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lumemor/app.dart';
 import 'package:lumemor/core/theme_preference.dart';
+import 'package:lumemor/repository/albums_repository.dart';
 import 'package:lumemor/repository/people_repository.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/repository/timeline_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_albums_repository.dart';
 import 'fake_people_repository.dart';
 import 'fake_timeline_repository.dart';
 
@@ -51,6 +53,7 @@ Future<TimelineRepository> pumpLumemor(
   TimelineData? data,
   TimelineRepository? repository,
   PeopleRepository? people,
+  AlbumsRepository? albums,
   String theme = 'light',
   String locale = 'en',
 }) async {
@@ -68,11 +71,13 @@ Future<TimelineRepository> pumpLumemor(
   final resolved =
       repository ?? FakeTimelineRepository(data ?? sampleTimeline());
   final peopleRepository = people ?? samplePeopleRepository();
+  final albumsRepository = albums ?? sampleAlbumsRepository();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         timelineRepositoryProvider.overrideWithValue(resolved),
         peopleRepositoryProvider.overrideWithValue(peopleRepository),
+        albumsRepositoryProvider.overrideWithValue(albumsRepository),
         themeStoreProvider.overrideWithValue(MemoryThemeStore(theme)),
       ],
       child: LumemorApp(locale: locale),

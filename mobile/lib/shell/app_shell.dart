@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../albums/albums_page.dart';
 import '../core/i18n.dart';
 import '../core/tokens.dart';
 import '../people/people_page.dart';
@@ -106,10 +107,7 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
 
     final pages = [
       const LumemorTimelinePage(),
-      LumemorPlaceholderTab(
-        title: context.t('nav_albums'),
-        icon: Icons.photo_album_outlined,
-      ),
+      const LumemorAlbumsPage(),
       const LumemorPeoplePage(),
       LumemorPlaceholderTab(
         title: context.t('nav_me'),

@@ -1,68 +1,78 @@
+import 'package:built_collection/built_collection.dart';
 import 'package:dio/dio.dart';
+import 'package:lumemor_api/lumemor_api.dart' as api;
 
 import '../core/session.dart';
-import 'people_mapping.dart';
+import 'albums_models.dart';
 import 'people_models.dart';
 import 'timeline_models.dart';
 
-/// The app's HTTP surface for this slice.
+/// The app's HTTP surface, now over the contract's GENERATED Dart client
+/// (`openapi/generated/mobile`, package `lumemor_api`).
 ///
-/// WHY THIS IS HAND-WRITTEN: the committed Dart client under
-/// openapi/generated/mobile declares built_value `part` files that are not
-/// committed, so the package does not analyze or compile until someone runs
-/// build_runner over it — and its next regeneration deletes those outputs.
-/// The contract is still the authority; this client reads the same three
-/// operations the timeline needs (`GET /assets/timeline`, `GET /albums`,
-/// `POST /assets/batch`) and nothing else. When the generated client becomes
-/// buildable, this file is the only one that changes.
+/// The generated package carries every operation, model and serializer the
+/// contract declares; this file only picks the operations the shipped surfaces
+/// read and maps the generated built_value shapes onto the app's small plain
+/// models. The client has been buildable since the codegen leg landed
+/// (PR #89), so the hand-written stopgap is gone -- do not add another one.
 ///
 /// Every request goes to `<baseUrl>/api/v1` with the bearer token. No
 /// telemetry, no third-party host.
 class LumemorApiClient {
   LumemorApiClient(DevSession session)
     : _session = session,
-      _dio = Dio(
-        BaseOptions(
-          baseUrl: session.apiRoot,
-          headers: {'Authorization': 'Bearer ${session.token}'},
-          connectTimeout: const Duration(seconds: 5),
-          receiveTimeout: const Duration(seconds: 10),
+      _api = api.LumemorApi(
+        dio: Dio(
+          BaseOptions(
+            baseUrl: session.apiRoot,
+            connectTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 10),
+          ),
         ),
-      );
+      ) {
+    _api.setBearerAuth('bearerAuth', session.token);
+  }
 
   final DevSession _session;
-  final Dio _dio;
+  final api.LumemorApi _api;
+
+  api.AssetsApi get _assets => _api.getAssetsApi();
+
+  api.AlbumsApi get _albums => _api.getAlbumsApi();
+
+  api.PeopleApi get _people => _api.getPeopleApi();
 
   Future<TimelineData> fetchTimeline() async {
-    final timeline = await _dio.get<Map<String, dynamic>>(
-      '/assets/timeline',
-      queryParameters: {'limit': 200},
-    );
-    final albums = await _dio.get<Map<String, dynamic>>('/albums');
+    final timeline = await _assets.getTimeline(limit: 200);
+    final wall = await _albums.listAlbums();
 
-    final items = (timeline.data?['items'] as List<dynamic>? ?? const []);
+    final items = timeline.data?.items;
+    final albums = wall.data?.albums;
+    if (items == null || albums == null) {
+      throw const FormatException('the timeline answered no body');
+    }
+
     final assets = [
-      for (final raw in items)
-        if (raw is Map<String, dynamic>)
-          PhotoAsset(
-            id: raw['id'] as String,
-            takenAt: DateTime.parse(raw['takenAt'] as String),
-            isLivePhoto: raw['livePhotoVideoId'] != null,
-            thumbnailUrl: _session.thumbnailUrl(raw['id'] as String),
-          ),
+      for (final item in items)
+        PhotoAsset(
+          id: item.id,
+          takenAt: item.takenAt,
+          isLivePhoto: item.livePhotoVideoId != null,
+          thumbnailUrl: _session.thumbnailUrl(item.id),
+        ),
     ];
 
-    final wall = (albums.data?['albums'] as List<dynamic>? ?? const []);
     final memories = [
-      for (final raw in wall)
-        if (raw is Map<String, dynamic> && raw['type'] == 'memory')
+      for (final album in albums)
+        if (album.type == api.AlbumSummaryTypeEnum.memory)
           MemorySummary(
-            id: raw['id'] as String,
-            title: raw['title'] as String,
-            photoCount: raw['photoCount'] as int? ?? 0,
-            thumbnailUrl: switch (raw['coverAssetIds']) {
-              final List<dynamic> covers when covers.isNotEmpty =>
-                _session.thumbnailUrl(covers.first as String),
+            id: album.id,
+            title: album.title,
+            photoCount: album.photoCount,
+            thumbnailUrl: switch (album.coverAssetIds) {
+              final covers when covers.isNotEmpty => _session.thumbnailUrl(
+                covers.first,
+              ),
               _ => null,
             },
           ),
@@ -71,9 +81,7 @@ class LumemorApiClient {
     return TimelineData(
       assets: assets,
       memories: memories,
-      // The backup engine is a later slice; the entry reports done until it
-      // exists. This is the only locally-owned state in this response.
-      backup: const BackupSnapshot(),
+      backup: _backupSnapshot(assets.length),
     );
   }
 
@@ -83,16 +91,35 @@ class LumemorApiClient {
   }) async {
     final list = ids.toList();
     if (list.isEmpty) return;
-    await _dio.post<void>(
-      '/assets/batch',
-      data: {'action': action, 'ids': list},
+    final generatedAction = switch (action) {
+      'favorite' => api.BatchRequestActionEnum.favorite,
+      'hide' => api.BatchRequestActionEnum.hide_,
+      'trash' => api.BatchRequestActionEnum.trash,
+      _ => throw ArgumentError.value(action, 'action'),
+    };
+    await _assets.batchAssets(
+      batchRequest: api.BatchRequest(
+        (builder) => builder
+          ..action = generatedAction
+          ..ids = BuiltList<String>(list).toBuilder(),
+      ),
     );
   }
 
   /// `GET /people`: the caller's named people, name-sorted by the server.
   Future<List<NamedPerson>> fetchNamedPeople() async {
-    final response = await _dio.get<dynamic>('/people');
-    return namedPeopleFromJson(response.data, absoluteUrl: _session.absolute);
+    final response = await _people.listPeople();
+    final people = response.data;
+    if (people == null) return const [];
+    return [
+      for (final person in people)
+        NamedPerson(
+          clusterId: person.clusterId,
+          name: person.name,
+          photoCount: person.photoCount,
+          thumbnailUrl: _absolute(person.thumbnail),
+        ),
+    ];
   }
 
   /// `GET /people/unnamed`: one keyset page of the caller's unnamed region.
@@ -100,11 +127,26 @@ class LumemorApiClient {
     String? cursor,
     int limit = 60,
   }) async {
-    final response = await _dio.get<dynamic>(
-      '/people/unnamed',
-      queryParameters: {'limit': limit, 'cursor': ?cursor},
+    final response = await _people.listUnnamedPeople(
+      cursor: cursor,
+      limit: limit,
     );
-    return unnamedPageFromJson(response.data, absoluteUrl: _session.absolute);
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('the unnamed list answered no body');
+    }
+    return UnnamedPage(
+      items: [
+        for (final cluster in data.items)
+          UnnamedCluster(
+            clusterId: cluster.clusterId,
+            faceCount: cluster.faceCount,
+            thumbnailUrl: _absolute(cluster.thumbnail),
+          ),
+      ],
+      totalCount: data.totalCount,
+      nextCursor: data.nextCursor,
+    );
   }
 
   /// `GET /people/{clusterId}`: one cluster as the caller sees it. The 404 is
@@ -112,10 +154,23 @@ class LumemorApiClient {
   /// face): both mean this group is not there for this caller.
   Future<ClusterDetail> fetchClusterDetail(String clusterId) async {
     try {
-      final response = await _dio.get<dynamic>('/people/$clusterId');
-      return clusterDetailFromJson(
-        response.data,
-        absoluteUrl: _session.absolute,
+      final response = await _people.getPersonCluster(clusterId: clusterId);
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('the cluster detail answered no body');
+      }
+      return ClusterDetail(
+        clusterId: data.clusterId,
+        label: data.label?.name,
+        photoCount: data.photoCount,
+        faces: [
+          for (final face in data.faces)
+            ClusterFace(
+              id: face.id,
+              takenAt: face.asset.takenAt,
+              thumbnailUrl: _absolute(face.thumbnail),
+            ),
+        ],
       );
     } on DioException catch (error) {
       throw _peopleFailure(error, clusterId);
@@ -127,7 +182,12 @@ class LumemorApiClient {
   /// cluster); a rename lands on the same row.
   Future<void> labelPerson(String clusterId, String name) async {
     try {
-      await _dio.put<void>('/people/$clusterId/label', data: {'name': name});
+      await _people.labelPerson(
+        clusterId: clusterId,
+        labelPersonRequest: api.LabelPersonRequest(
+          (builder) => builder..name = name,
+        ),
+      );
     } on DioException catch (error) {
       throw _peopleFailure(error, clusterId);
     }
@@ -140,36 +200,129 @@ class LumemorApiClient {
     required String targetClusterId,
   }) async {
     try {
-      await _dio.post<void>(
-        '/people/merge',
-        data: {
-          'sourceClusterIds': [sourceClusterId],
-          'targetClusterId': targetClusterId,
-        },
+      await _people.mergePeople(
+        mergePeopleRequest: api.MergePeopleRequest(
+          (builder) => builder
+            ..sourceClusterIds = BuiltList<String>([sourceClusterId])
+                .toBuilder()
+            ..targetClusterId = targetClusterId,
+        ),
       );
     } on DioException catch (error) {
       throw _peopleFailure(error, sourceClusterId);
     }
   }
 
-  /// `GET /assets?clusterId=`: one person's photo wall (the timeline's page
-  /// shape, narrowed to the cluster's distinct visible assets).
+  /// `GET /assets/timeline?clusterId=`: one person's photo wall (the timeline's
+  /// page shape, narrowed to the cluster's distinct visible assets).
   Future<List<PhotoAsset>> fetchPersonWall(String clusterId) async {
-    final response = await _dio.get<Map<String, dynamic>>(
-      '/assets',
-      queryParameters: {'clusterId': clusterId, 'limit': 200},
+    final response = await _assets.getTimeline(
+      clusterId: clusterId,
+      limit: 200,
     );
-    final items = response.data?['items'] as List<dynamic>? ?? const [];
+    final items = response.data?.items;
+    if (items == null) return const [];
     return [
-      for (final raw in items)
-        if (raw is Map<String, dynamic>)
-          PhotoAsset(
-            id: raw['id'] as String,
-            takenAt: DateTime.parse(raw['takenAt'] as String),
-            isLivePhoto: raw['livePhotoVideoId'] != null,
-            thumbnailUrl: _session.thumbnailUrl(raw['id'] as String),
-          ),
+      for (final item in items)
+        PhotoAsset(
+          id: item.id,
+          takenAt: item.takenAt,
+          isLivePhoto: item.livePhotoVideoId != null,
+          thumbnailUrl: _session.thumbnailUrl(item.id),
+        ),
     ];
+  }
+
+  /// `GET /albums`: the caller's wall, own group then shared group.
+  Future<List<AlbumSummaryData>> fetchAlbums() async {
+    final response = await _albums.listAlbums();
+    final albums = response.data?.albums;
+    if (albums == null) {
+      throw const FormatException('the album wall answered no body');
+    }
+    return [for (final album in albums) _albumSummary(album)];
+  }
+
+  /// `GET /albums/{id}`: one keyset page of the album's members.
+  Future<AlbumDetailData> fetchAlbum(
+    String albumId, {
+    String? cursor,
+    int limit = 60,
+  }) async {
+    final response = await _albums.getAlbum(
+      albumId: albumId,
+      cursor: cursor,
+      limit: limit,
+    );
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('the album detail answered no body');
+    }
+    return AlbumDetailData(
+      id: data.id,
+      itemCount: data.itemCount,
+      photoCount: data.photoCount,
+      nextCursor: data.nextCursor,
+      items: [
+        for (final item in data.items)
+          PhotoAsset(
+            id: item.assetId,
+            takenAt: item.asset.takenAt,
+            thumbnailUrl: _absolute(item.asset.thumbnail),
+          ),
+      ],
+    );
+  }
+
+  AlbumSummaryData _albumSummary(api.AlbumSummary album) => AlbumSummaryData(
+    id: album.id,
+    title: album.title,
+    kind: switch (album.type) {
+      api.AlbumSummaryTypeEnum.memory => AlbumKind.memory,
+      api.AlbumSummaryTypeEnum.directory => AlbumKind.directory,
+      _ => AlbumKind.sync,
+    },
+    role: album.callerRole == api.AlbumSummaryCallerRoleEnum.owner
+        ? AlbumRole.owner
+        : AlbumRole.viewer,
+    isShared: album.isShared,
+    coverAssetIds: album.coverAssetIds.toList(growable: false),
+    coverUrl: album.coverAssetIds.isEmpty
+        ? null
+        : _session.thumbnailUrl(album.coverAssetIds.first),
+    itemCount: album.itemCount,
+    photoCount: album.photoCount,
+    updatedAt: album.updatedAt,
+    ownerName: album.owner?.name,
+    ownerEmail: album.owner?.email,
+    inTimeline: album.inTimeline,
+  );
+
+  String? _absolute(String? path) =>
+      path == null || path.isEmpty ? null : _session.absolute(path);
+
+  /// The backup snapshot is LOCAL until the backup engine lands: the timeline
+  /// repository owns it (the same dev-session seam the timeline reads), and
+  /// `LUMEMOR_BACKUP_STATE` flips the five-state card for a device walk-through.
+  /// The counts are the visible wall's, not a library total -- the README says
+  /// so; a backup endpoint replaces this method, not the card.
+  BackupSnapshot _backupSnapshot(int visibleAssets) {
+    const override = String.fromEnvironment('LUMEMOR_BACKUP_STATE');
+    final phase = switch (override) {
+      'running' => BackupPhase.running,
+      'waiting_wifi' => BackupPhase.waitingWifi,
+      'failed' => BackupPhase.failed,
+      'paused' => BackupPhase.paused,
+      'done' => BackupPhase.done,
+      _ => BackupPhase.done,
+    };
+    final finished = phase == BackupPhase.done ? visibleAssets : 0;
+    return BackupSnapshot(
+      phase: phase,
+      failedCount: phase == BackupPhase.failed ? 3 : 0,
+      backedUpCount: finished,
+      totalCount: visibleAssets,
+    );
   }
 
   /// The people surface's 404 (unknown or invisible cluster) becomes the
