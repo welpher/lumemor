@@ -4,6 +4,7 @@ import 'package:lumemor_api/lumemor_api.dart' as api;
 
 import '../core/session.dart';
 import 'albums_models.dart';
+import 'me_models.dart';
 import 'people_models.dart';
 import 'timeline_models.dart';
 
@@ -41,6 +42,8 @@ class LumemorApiClient {
   api.AlbumsApi get _albums => _api.getAlbumsApi();
 
   api.PeopleApi get _people => _api.getPeopleApi();
+
+  api.UsersApi get _users => _api.getUsersApi();
 
   Future<TimelineData> fetchTimeline() async {
     final timeline = await _assets.getTimeline(limit: 200);
@@ -273,6 +276,41 @@ class LumemorApiClient {
       ],
     );
   }
+
+  /// `GET /users/me`: the caller's own account.
+  Future<MeProfile> fetchProfile() async {
+    final response = await _users.getUserSelf();
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('the account answered no body');
+    }
+    return MeProfile(
+      id: data.id,
+      name: data.name,
+      email: data.email,
+      isAdmin: data.role == api.UserRole.admin,
+    );
+  }
+
+  /// `GET /users/me/sessions`: the caller's signed-in devices.
+  Future<List<MeDevice>> fetchDevices() async {
+    final response = await _users.listUserDevices();
+    final devices = response.data;
+    if (devices == null) return const [];
+    return [
+      for (final device in devices)
+        MeDevice(
+          id: device.id,
+          name: device.deviceName ?? '',
+          lastSeenAt: device.lastSeenAt,
+          isCurrent: device.isCurrent,
+          isWeb: device.kind == api.DeviceSessionKindEnum.web,
+        ),
+    ];
+  }
+
+  /// `DELETE /users/me/sessions/{id}`: sign one other device out.
+  Future<void> revokeDevice(String id) => _users.revokeUserDevice(id: id);
 
   AlbumSummaryData _albumSummary(api.AlbumSummary album) => AlbumSummaryData(
     id: album.id,

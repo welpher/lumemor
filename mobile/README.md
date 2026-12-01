@@ -1,11 +1,12 @@
 # mobile
 
 The Flutter app (iOS + Android, org `app.lumemor`) for one lumemor family
-instance. This tree currently holds the **shell, timeline and people slice**:
-the app skeleton, the shell (tabs, collapsed top bar, sheet, states), the
-timeline with long-press selection, and the people tab with the unnamed
-groups and the naming dialog. Albums, me, backup, viewer, search, places,
-pairing and memory playback are later slices.
+instance. This tree currently holds the **shell, timeline, people, albums,
+me and backup slice**: the app skeleton, the shell (tabs, collapsed top bar,
+sheet, states), the timeline with long-press selection, the people tab with
+the unnamed groups and the naming dialog, the read-only album wall and album
+detail, the me tab with the backup card, and the backup detail's five-state
+hero. Viewer, search, places, pairing and memory playback are later slices.
 
 ## Running it
 
@@ -35,6 +36,18 @@ are fetched from the same origin with the same header. There is no
 telemetry, no analytics dependency and no other outbound host. Without the
 defines the app shows the timeline's empty state — the real "not paired
 yet" screen belongs to the pairing slice.
+
+The backup detail has no endpoint yet (the backup engine is a later slice).
+Its snapshot rides the same timeline repository seam: a configured session
+reports the visible wall as backed up, and `--dart-define=LUMEMOR_BACKUP_STATE`
+flips the five-state card for a device walk-through:
+
+```sh
+--dart-define=LUMEMOR_BACKUP_STATE=running   # or waiting_wifi / failed / paused / done
+```
+
+The counts a real engine will own are the test fixture's today; the README's
+"Known limits" records what is deferred.
 
 Widget and golden tests never touch the network: they override the
 repository with `test/support/fake_timeline_repository.dart`.
@@ -70,21 +83,20 @@ repository with `test/support/fake_timeline_repository.dart`.
 - **Icons**: Material's icon set is the app's icon language: 24px tab
   icons, 22px top-bar icons, and a custom dashed ring for the Live Photo
   badge.
-- **HTTP client**: the committed Dart client at `openapi/generated/mobile`
-  declares built_value `part` files that are not committed, so the package
-  does not analyze (`1516` issues; the first is `uri_has_not_been_generated`)
-  until someone runs `build_runner` over it, and the next `make api-gen`
-  deletes those outputs. This slice therefore uses a ~200-line typed client
-  over the contract operations the app reads (`GET /assets/timeline`,
-  `GET /albums`, `POST /assets/batch`, and the people surface's
-  `GET /people`, `GET /people/unnamed`, `GET /people/{id}`,
-  `PUT /people/{id}/label`, `POST /people/merge`, `GET /assets?clusterId=`)
-  in `lib/repository/api_client.dart`. When the generated client becomes
-  buildable, that is the only file to replace.
-- **Backup tier**: the top-bar entry and its four-state dot are real; the
-  backup engine is a later slice, so a configured session reports `done`
-  and the state is read from the repository snapshot (the fake supplies
-  running/waiting/failed for tests and goldens).
+- **HTTP client**: the app uses the contract's **generated Dart client**
+  (`openapi/generated/mobile`, package `lumemor_api`, a path dependency).
+  The codegen leg now runs `build_runner`, so the package analyzes and
+  compiles, and `api-check` keeps it byte-identical. `lib/repository/api_client.dart`
+  is a thin mapping layer over the generated `AssetsApi` / `AlbumsApi` /
+  `PeopleApi` / `UsersApi`: it picks the operations the shipped surfaces read
+  and turns the built_value shapes into the app's small plain models. Do not
+  add another hand-written HTTP client.
+- **Backup tier**: the top-bar entry, the me card and the backup hero share
+  one five-state snapshot (`done` / `running` / `waiting_wifi` / `failed` /
+  `paused`). The backup engine is a later slice, so the timeline repository
+  owns the snapshot for now: a configured session reports the visible wall,
+  and the `LUMEMOR_BACKUP_STATE` define flips the state for a walk-through.
+  There is no invented backup endpoint.
 - **Naming = the caller's label**: the contract models a person as the
   caller's `user_face_labels` row on a global cluster, so a fresh name is a
   `PUT /people/{id}/label` and a matching name is a
@@ -147,6 +159,29 @@ creating a duplicate; the saving, failed (inline retry) and group-gone
 (close + toast) states; the person detail as the person's circle and photo
 wall with no avatar picker and no rename (§7.18).
 
+Albums (§7.5): two-column 4:3 covers in My albums and Shared with me;
+the sync card renders the localized "My photos"; a shared card names its
+owner and carries the Read-only badge when the caller is a viewer; an own
+directory album excluded from the timeline carries Not in timeline. The app
+never creates, edits, covers, shares or removes an album -- there is no `+`,
+no overflow and no remove-member action. The album detail writes the
+permission line under the title and offers only the three photo actions
+(Favorite / Archive / Trash) behind the same 420ms long-press selection as
+the timeline; the album itself is never the target.
+
+Me (§7.7): the backup card first, in one of the five states; the account row
+(name / email / role) opening a read-only account sheet with no password
+change; the settings group with the three-way appearance (the shared
+`lumemor:theme` key), the resolved language, and the signed-in device list
+(current marker, last seen, sign-out for the others); and the footer line
+that says server management lives in the web app.
+
+Backup (§7.8): the five-state hero (completed / running / waiting for Wi-Fi /
+failed / paused) with the count, size, last time, a progress bar derived
+from the state and the batch line; the scope and cleanup rows; and the
+duplicate-in-trash row with its remaining days. The snapshot comes from the
+timeline repository until a backup engine exists -- no endpoint is invented.
+
 Known limits of this slice:
 
 - The unnamed list's contract (`GET /people/unnamed`) carries the face
@@ -162,36 +197,63 @@ Known limits of this slice:
 - The people tab's empty/loading/error faces come from the two people
   providers; there is no pull-to-refresh (§7.3's rule for the timeline).
 
-Deferred by the slice boundary: the albums and me tabs are placeholder pages with the shell's state face;
-search and backup are pushed placeholders; a tile tap is a no-op (the
-viewer is a later slice); a memory card opens an "arrives later" sheet
-(playback is a later slice); the settings control for the appearance
-preference is a later slice (the controller and its tests are here).
+- **The backup switch group is not rendered.** §7.13 lists the five state
+  keys, the scope/cleanup/conflict rows and `mobile_trash_days`, but it has
+  no keys for the four switch labels (automatic backup, Wi-Fi only, charging
+  only, delete originals) or their one-line reasons, and no key for the
+  background-limits footer. Per the slice's key rule, the switches were not
+  added to `i18n/*.json`; they wait for the design table's ratification.
+  The scope and cleanup rows open the honest "arrives later" sheet: listing
+  the system album library and deleting phone originals needs the asset
+  library plugin and an OS delete seam, neither of which this slice adds.
+- **The me page's browse and about groups, the pair-a-new-device row and
+  sign-out are deferred** for the same key reason: §7.13 has no section
+  labels ("Browse"/"About"), no instance/version rows, no pair-new-device
+  label, and the app has no sign-in/session store to sign out of yet. The
+  device list keeps its real action (revoking another session).
+- **The browse counts** (places / favorites / archive / trash) are not shown:
+  the contract's list responses carry no total, and walking every page to
+  fake one would be dishonest. A counts field or endpoint closes this.
+- The album wall loads the first member page (60); incremental paging is not
+  wired in this slice. An album keeps its archived members (the contract's
+  container rule), so after Archive the detail keeps the photos on screen
+  and the tile's archived state is not painted (the album item shape has no
+  `isArchived`).
+- **Language is displayed, not switched**: the app resolves its locale at
+  launch; a runtime switch is a later slice (the language sheet reports the
+  resolved catalog and the installed-languages note).
+
+Deferred by the slice boundary: the viewer (a tile tap is a no-op); search,
+places and pairing are later slices; a memory card opens an "arrives later"
+sheet (playback is a later slice).
 
 ## The mobile key table
 
 The 47 keys the mobile surfaces own are in both locales (922 keys each;
-`python3 scripts/check_i18n.py` reports 922). This tree renders the shell's
-twelve plus the people family:
+`python3 scripts/check_i18n.py` reports 922). This slice added **no keys**:
+albums, me and backup render only §7.13's existing values plus desktop keys
+(`albums_own_section` / `albums_shared_section` / `albums_shared_by` /
+`albums_excluded_badge` / `shared_readonly_badge` / `albums_photo_count` /
+`album_all_photos`, `account_menu`, `settings_*`, `theme_*`, `nav_*`).
 
 | Surface | Key |
 |---|---|
 | 4th tab and its page title | `nav_me` |
 | Select all / cancel / count | `mobile_select_all` / `mobile_select_cancel` / `mobile_select_count` |
-| Backup entry name + four states | `mobile_backup_entry` + `mobile_backup_done` / `_running` / `_waiting_wifi` / `_failed` |
+| Backup entry name + five states | `mobile_backup_entry` + `mobile_backup_done` / `_running` / `_waiting_wifi` / `_failed` / `_paused` |
+| Backup rows | `mobile_backup_scope` / `mobile_backup_cleanup` / `mobile_backup_conflict` / `mobile_trash_days` |
 | Favorite echo | `mobile_favorite_done` (`{count}` plural) |
 | Trash echo | `mobile_trash_done` (`{count}` plural) |
 | Fourth action | `action_more` (the sheet body reuses `nav_coming_later`) |
 | Unnamed entry, sheet title, row counts and years, sheet note | `mobile_unnamed_entry` / `mobile_unnamed_title` / `mobile_unnamed_group` / `mobile_unnamed_hint` / `mobile_unnamed_years` / `mobile_unnamed_note` |
 | Naming dialog (title, field, placeholder, rule, merge warning, meta, note, save/saving, two echoes, gone) | `mobile_name_title` / `_field` / `_placeholder` / `_hint` / `_merge` / `_meta` / `_note` / `_save` / `_saving` / `_done` / `_merged` / `_gone` |
+| Albums empty body / admin footer | `mobile_albums_empty_body` / `mobile_admin_web_only` |
 
-The rest are for later slices: `mobile_backup_paused`,
-`mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
+The rest are for later slices: the pairing family
+(`mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
 `mobile_pair_found_hint`, `mobile_pair_connect`, `mobile_pair_rescan`,
-`mobile_pair_qr`, `mobile_pair_manual`, `mobile_backup_scope`,
-`mobile_backup_cleanup`, `mobile_backup_conflict`, `mobile_trash_days`,
-`mobile_admin_web_only`, `mobile_places_list`, `mobile_albums_empty_body`,
-`mobile_places_map`.
+`mobile_pair_qr`, `mobile_pair_manual`) and the places family
+(`mobile_places_list`, `mobile_places_map`).
 
 ## Goldens
 
@@ -202,6 +264,10 @@ The visual evidence lives at 390×844 (`test/goldens/`):
 - `timeline_selection_light.png`
 - `people_light.png` (the people tab), `person_light.png` (a person's wall)
 - `naming_light.png`, `naming_dark.png` (the naming dialog)
+- `albums_light.png`, `albums_dark.png` (the album wall)
+- `album_detail_light.png`, `album_detail_dark.png` (one album's photos)
+- `me_light.png`, `me_dark.png` (the me tab)
+- `backup_light.png`, `backup_dark.png` (the backup detail)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is

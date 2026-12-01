@@ -1,0 +1,829 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backup/backup_page.dart';
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/theme_preference.dart';
+import '../core/tokens.dart';
+import '../repository/me_models.dart';
+import '../repository/me_repository.dart';
+import '../repository/timeline_models.dart';
+import '../repository/timeline_repository.dart';
+import '../shell/bottom_sheet.dart';
+import '../shell/toast.dart';
+import '../shell/top_bar.dart';
+import '../timeline/gradients.dart';
+
+/// The "me" tab (§7.7): the backup card first -- the app's front door is the
+/// question "are my photos safe?" -- then the account, the three device
+/// preferences (appearance / language / signed-in devices) and the line that
+/// says server management is not here.
+///
+/// READ-ONLY BY DESIGN (§7.18): no password change, no profile edit and no
+/// admin surfaces on the phone. Device revocation stays: losing a phone is a
+/// device fact, not server management.
+class LumemorMePage extends ConsumerStatefulWidget {
+  const LumemorMePage({super.key});
+
+  @override
+  ConsumerState<LumemorMePage> createState() => _LumemorMePageState();
+}
+
+class _LumemorMePageState extends ConsumerState<LumemorMePage> {
+  final ValueNotifier<bool> _collapsed = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _collapsed.dispose();
+    super.dispose();
+  }
+
+  void _openBackup() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const LumemorBackupPage()));
+  }
+
+  void _openAccount(MeProfile profile) {
+    showLumemorSheet<void>(
+      context,
+      title: context.t('account_menu'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          children: [
+            _InfoRow(
+              icon: Icons.person_outline_rounded,
+              label: context.t('settings_profile_name'),
+              value: profile.name,
+            ),
+            _InfoRow(
+              icon: Icons.alternate_email_rounded,
+              label: context.t('settings_profile_email'),
+              value: profile.email,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openAppearance() {
+    showLumemorSheet<void>(
+      context,
+      title: context.t('settings_appearance_title'),
+      child: Consumer(
+        builder: (context, ref, child) {
+          final current = ref.watch(themePreferenceProvider);
+          return Column(
+            children: [
+              for (final preference in ThemePreference.values)
+                _ChoiceRow(
+                  icon: switch (preference) {
+                    ThemePreference.system => Icons.phone_iphone_rounded,
+                    ThemePreference.light => Icons.light_mode_outlined,
+                    ThemePreference.dark => Icons.dark_mode_outlined,
+                  },
+                  label: context.t(switch (preference) {
+                    ThemePreference.system => 'theme_system',
+                    ThemePreference.light => 'theme_light',
+                    ThemePreference.dark => 'theme_dark',
+                  }),
+                  selected: preference == current,
+                  onTap: () {
+                    ref.read(themePreferenceProvider.notifier).set(preference);
+                    Navigator.of(context).maybePop();
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _openLanguage() {
+    showLumemorSheet<void>(
+      context,
+      title: context.t('settings_appearance_locale'),
+      child: Column(
+        children: [
+          _ChoiceRow(
+            icon: Icons.language_rounded,
+            label: context.t('meta_language_name'),
+            selected: true,
+            onTap: null,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              context.t('settings_appearance_note'),
+              style: LumemorType.caption.copyWith(
+                color: context.colors.textFaint,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openDevices() {
+    showLumemorSheet<void>(
+      context,
+      title: context.t('settings_devices_title'),
+      child: const _DevicesSheet(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final preference = ref.watch(themePreferenceProvider);
+    final snapshot =
+        ref.watch(timelineProvider).value?.backup ??
+        const BackupSnapshot(phase: BackupPhase.paused);
+    final profile = ref.watch(meProfileProvider).value;
+
+    return Column(
+      children: [
+        ValueListenableBuilder<bool>(
+          valueListenable: _collapsed,
+          builder: (context, collapsed, child) =>
+              LumemorTopBar(title: context.t('nav_me'), showTitle: collapsed),
+        ),
+        Expanded(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0) {
+                _collapsed.value =
+                    notification.metrics.pixels >
+                    LumemorMetrics.collapseThreshold;
+              }
+              return false;
+            },
+            child: ListView(
+              padding: const EdgeInsets.only(
+                bottom: LumemorMetrics.contentBottomSpace,
+              ),
+              children: [
+                LumemorLargeTitle(title: context.t('nav_me')),
+                _BackupCard(snapshot: snapshot, onTap: _openBackup),
+                if (profile != null && profile.name.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _AccountRow(
+                    profile: profile,
+                    onTap: () => _openAccount(profile),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                _GroupLabel(label: context.t('settings_title')),
+                _Group(
+                  children: [
+                    _SettingsRow(
+                      icon: Icons.palette_outlined,
+                      label: context.t('settings_appearance_title'),
+                      value: context.t(switch (preference) {
+                        ThemePreference.system => 'theme_system',
+                        ThemePreference.light => 'theme_light',
+                        ThemePreference.dark => 'theme_dark',
+                      }),
+                      onTap: _openAppearance,
+                    ),
+                    _SettingsRow(
+                      icon: Icons.language_rounded,
+                      label: context.t('settings_appearance_locale'),
+                      value: context.t('meta_language_name'),
+                      onTap: _openLanguage,
+                    ),
+                    _SettingsRow(
+                      icon: Icons.devices_outlined,
+                      label: context.t('settings_devices_title'),
+                      onTap: _openDevices,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    context.t('mobile_admin_web_only'),
+                    textAlign: TextAlign.center,
+                    style: LumemorType.caption.copyWith(
+                      fontSize: 11.5,
+                      color: colors.textFaint,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The backup card: the first thing on the page, in one of the five states.
+class _BackupCard extends StatelessWidget {
+  const _BackupCard({required this.snapshot, required this.onTap});
+
+  final BackupSnapshot snapshot;
+  final VoidCallback onTap;
+
+  String _stateKey() => switch (snapshot.phase) {
+    BackupPhase.done => 'mobile_backup_done',
+    BackupPhase.running => 'mobile_backup_running',
+    BackupPhase.waitingWifi => 'mobile_backup_waiting_wifi',
+    BackupPhase.failed => 'mobile_backup_failed',
+    BackupPhase.paused => 'mobile_backup_paused',
+  };
+
+  Color _barColor(LumemorColors colors) => switch (snapshot.phase) {
+    BackupPhase.done => colors.success,
+    BackupPhase.running => colors.accent,
+    BackupPhase.waitingWifi => colors.warning,
+    BackupPhase.failed => colors.danger,
+    BackupPhase.paused => colors.textFaint,
+  };
+
+  String _detail(BuildContext context) {
+    final parts = <String>[];
+    switch (snapshot.phase) {
+      case BackupPhase.done:
+        parts.add(
+          context.t('albums_photo_count', {'count': snapshot.backedUpCount}),
+        );
+        if (snapshot.bytes > 0) parts.add(formatBytes(context, snapshot.bytes));
+        if (snapshot.lastBackupAt != null) {
+          parts.add(formatDateTime(context, snapshot.lastBackupAt!));
+        }
+      case BackupPhase.running:
+        if (snapshot.totalCount > 0) {
+          parts.add(
+            '${formatInt(context, snapshot.backedUpCount)} / '
+            '${formatInt(context, snapshot.totalCount)}',
+          );
+        }
+      case BackupPhase.waitingWifi:
+        final remaining = snapshot.totalCount - snapshot.backedUpCount;
+        if (remaining > 0) {
+          parts.add(context.t('albums_photo_count', {'count': remaining}));
+        }
+      case BackupPhase.failed:
+      case BackupPhase.paused:
+        break;
+    }
+    return parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final title = snapshot.phase == BackupPhase.failed
+        ? context.t(_stateKey(), {'n': snapshot.failedCount})
+        : context.t(_stateKey());
+    final detail = _detail(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        button: true,
+        label: detail.isEmpty ? title : '$title · $detail',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(LumemorRadii.card),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.card,
+              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(LumemorRadii.card),
+              boxShadow: LumemorShadows.card,
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: colors.accentSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.cloud_upload_outlined,
+                        size: 21,
+                        color: colors.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: LumemorType.bodyFamily,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              height: 1.2,
+                              color: colors.text,
+                            ),
+                          ),
+                          if (detail.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: LumemorType.caption.copyWith(
+                                color: colors.textFaint,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 19,
+                      color: colors.textFaint,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(LumemorRadii.pill),
+                  child: SizedBox(
+                    height: 4,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ColoredBox(
+                            color: colors.text.withValues(alpha: .09),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: snapshot.progress,
+                            child: ColoredBox(color: _barColor(colors)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({required this.profile, required this.onTap});
+
+  final MeProfile profile;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final role = profile.isAdmin
+        ? context.t('admin_role_admin')
+        : context.t('admin_role_user');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Semantics(
+        button: true,
+        label: '${profile.name} · ${profile.email} · $role',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(LumemorRadii.card),
+          child: Container(
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: colors.card,
+              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(LumemorRadii.card),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: placeholderGradientFor(profile.id),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        profile.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: LumemorType.bodyFamily,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: colors.text,
+                        ),
+                      ),
+                      Text(
+                        '${profile.email} · $role',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: LumemorType.caption.copyWith(
+                          color: colors.textFaint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 19,
+                  color: colors.textFaint,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: LumemorType.bodyFamily,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: context.colors.textFaint,
+        ),
+      ),
+    );
+  }
+}
+
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.card,
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(LumemorRadii.card),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var index = 0; index < children.length; index++) ...[
+              if (index > 0)
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 52,
+                  color: colors.border,
+                ),
+              children[index],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      button: true,
+      label: value == null ? label : '$label · $value',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: colors.accentSoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 17, color: colors.accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: LumemorType.bodyFamily,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: colors.text,
+                  ),
+                ),
+              ),
+              if (value != null)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: Text(
+                    value!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: LumemorType.bodyFamily,
+                      fontSize: 14,
+                      color: colors.textFaint,
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: colors.textFaint.withValues(alpha: .7),
+              ),
+              const SizedBox(width: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SizedBox(
+      height: 56,
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: colors.accentSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 17, color: colors.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: LumemorType.bodyFamily,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: colors.text,
+                  ),
+                ),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: LumemorType.caption.copyWith(color: colors.textFaint),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              const SizedBox(width: 16),
+              Icon(icon, size: 20, color: colors.textSoft),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: LumemorType.bodyFamily,
+                    fontSize: 16,
+                    color: colors.text,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_rounded, size: 18, color: colors.accent),
+              const SizedBox(width: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DevicesSheet extends ConsumerWidget {
+  const _DevicesSheet();
+
+  Future<void> _revoke(
+    BuildContext context,
+    WidgetRef ref,
+    MeDevice device,
+  ) async {
+    try {
+      await ref.read(meRepositoryProvider).revokeDevice(device.id);
+    } catch (_) {
+      if (context.mounted) showLumemorToast(context, context.t('internal'));
+      return;
+    }
+    ref.invalidate(meDevicesProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final devices = ref.watch(meDevicesProvider);
+    return devices.when(
+      loading: () => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          context.t('settings_devices_note'),
+          style: LumemorType.caption.copyWith(color: colors.textFaint),
+        ),
+      ),
+      error: (error, stack) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          context.t('internal'),
+          style: LumemorType.caption.copyWith(color: colors.textSoft),
+        ),
+      ),
+      data: (rows) => Column(
+        children: [
+          for (final device in rows)
+            SizedBox(
+              height: 60,
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  Icon(
+                    device.isWeb
+                        ? Icons.desktop_mac_outlined
+                        : Icons.phone_iphone_rounded,
+                    size: 20,
+                    color: colors.textSoft,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          device.name.isEmpty
+                              ? context.t(
+                                  device.isWeb
+                                      ? 'settings_devices_kind_web'
+                                      : 'settings_devices_kind_mobile',
+                                )
+                              : device.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: LumemorType.bodyFamily,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: colors.text,
+                          ),
+                        ),
+                        Text(
+                          device.isCurrent
+                              ? context.t('settings_devices_current')
+                              : formatDateTime(context, device.lastSeenAt),
+                          style: LumemorType.caption.copyWith(
+                            color: colors.textFaint,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (device.canRevoke)
+                    TextButton(
+                      onPressed: () => _revoke(context, ref, device),
+                      child: Text(
+                        context.t('settings_devices_revoke'),
+                        style: TextStyle(color: colors.dangerText),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              context.t('settings_devices_note'),
+              style: LumemorType.caption.copyWith(color: colors.textFaint),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
