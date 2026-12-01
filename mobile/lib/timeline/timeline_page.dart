@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backup/backup_page.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../core/tokens.dart';
@@ -65,14 +66,7 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
   void _openBackup() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => LumemorPushedPage(
-          title: context.t('mobile_backup_entry'),
-          backLabel: context.t('search_back'),
-          child: LumemorStateView(
-            icon: Icons.cloud_upload_outlined,
-            body: context.t('nav_coming_later'),
-          ),
-        ),
+        builder: (_) => LumemorBackupPage(backLabel: context.t('search_back')),
       ),
     );
   }

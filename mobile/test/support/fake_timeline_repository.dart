@@ -44,7 +44,7 @@ class FakeTimelineRepository implements TimelineRepository {
 
 /// A fixed 390-wide timeline: three months, a Live Photo on each, and two
 /// memories. The dates are local and never "now", so the goldens stay put.
-TimelineData sampleTimeline() {
+TimelineData sampleTimeline({BackupSnapshot? backup}) {
   PhotoAsset asset(String id, DateTime takenAt, {bool live = false}) =>
       PhotoAsset(id: id, takenAt: takenAt, isLivePhoto: live);
 
@@ -82,6 +82,12 @@ TimelineData sampleTimeline() {
         photoCount: 6,
       ),
     ],
-    backup: const BackupSnapshot(phase: BackupPhase.running),
+    backup:
+        backup ??
+        const BackupSnapshot(
+          phase: BackupPhase.running,
+          backedUpCount: 22,
+          totalCount: 34,
+        ),
   );
 }
