@@ -288,15 +288,21 @@ func (s *server) GetAlbum(w http.ResponseWriter, r *http.Request, albumId uuid.U
 	// The source line of the edit dialog: the directory album's
 	// stored root, present exactly on the directory type (fixtures
 	// may carry a NULL root; the row is the honest source of the
-	// field). The deletion chain's faces ride the same directory
-	// arm: the probe's source-writable fact on both
-	// roles (a fact is the album's own, not a role's), and -- the
-	// owner's view alone, the write-affordance faces a viewer holds
-	// none of -- the deletability switch's stored state and the
-	// derived `deletable` conjunction (owner, writable source,
-	// switch on), computed here as pure data: no runtime probing
-	// exists, by the same pin that discovered the fact exactly once
-	// at creation.
+	// field). The deletion chain's faces ride per type (the
+	// 2026-12-01 unification): `deletable` answers ONE question --
+	// may the caller delete the photos IN this album -- so a client
+	// gates on that field and never on the type. The directory arm
+	// carries the probe's source-writable fact on both roles (a fact
+	// is the album's own, not a role's) and, on the owner's view
+	// alone, the deletability switch's stored state and the derived
+	// `deletable` conjunction (writable source and switch on). The
+	// sync arm is pure construction: every row is the caller's own
+	// library-owned blob copy, so the switch is built in and on and
+	// `deletable` is true -- derived, never stored. The memory arm
+	// stays empty: its members come from mixed sources, so the
+	// asset-side facts answer each photo rather than one album
+	// boolean. No runtime probing exists in any arm, by the same pin
+	// that discovered the directory fact exactly once at creation.
 	if album.Album.Type == dbgen.AlbumTypeDirectory {
 		if album.Album.RootPath.Valid {
 			rootPath := album.Album.RootPath.String
@@ -310,6 +316,16 @@ func (s *server) GetAlbum(w http.ResponseWriter, r *http.Request, albumId uuid.U
 			deletable := sourceWritable && allowWrites
 			detail.Deletable = &deletable
 		}
+	}
+	// The sync arm (the default album): the write faces answer true
+	// by construction. The owner's view alone, matching the
+	// directory arm -- a sync album never reaches a viewer anyway
+	// (its single shape answers 404 for every foreign id).
+	if album.Album.Type == dbgen.AlbumTypeSync && album.CallerRole == "owner" {
+		allowWrites := true
+		detail.AllowAppWrites = &allowWrites
+		deletable := true
+		detail.Deletable = &deletable
 	}
 	// The owner-only grantee list (the share management dialog's
 	// rows): the field rides the owner's view and only that view --

@@ -1205,12 +1205,15 @@ func TestAlbumDetailViewer(t *testing.T) {
 }
 
 // TestAlbumDetailDeletionFaces pins the deletion chain's detail
-// faces: the source-writable fact rides directory albums
-// on both roles, the deletability switch and the derived `deletable`
-// face ride the owner's view alone, and the derivation is honest
-// over every arm -- a read-only source or a switched-off switch
-// answers false without any runtime probing, and a viewer
-// never receives the write faces at all.
+// faces: `deletable` answers one question (may the caller delete
+// the photos IN this album) on every owner view that has a single
+// honest answer -- the sync album's built-in true and the
+// directory album's writable-source-and-switch conjunction -- while
+// the source-writable fact rides directory albums on both roles and
+// the memory album carries none of them. The derivation is honest
+// over every arm: a read-only source or a switched-off switch
+// answers false without any runtime probing, and a viewer never
+// receives the write faces at all.
 func TestAlbumDetailDeletionFaces(t *testing.T) {
 	env := newAssetEnv(t, testUploadLimit)
 	adminID := env.sessionUserID(t)
@@ -1312,6 +1315,20 @@ func TestAlbumDetailDeletionFaces(t *testing.T) {
 		}
 		if detail.Deletable != nil {
 			t.Errorf("deletable = %v, want absent on the viewer's view (a sharee holds no delete affordance)", detail.Deletable)
+		}
+	})
+
+	t.Run("SyncAlbumAnswersTrueByConstruction", func(t *testing.T) {
+		sync := env.syncAlbumIDOf(t, adminID)
+		detail := env.getAlbumDetail(t, env.cookie, sync, "")
+		if detail.SourceWritable != nil {
+			t.Errorf("sourceWritable = %v, want absent on the sync album (no external root)", detail.SourceWritable)
+		}
+		if detail.AllowAppWrites == nil || !*detail.AllowAppWrites {
+			t.Errorf("allowAppWrites = %v, want true (built in and locked on)", detail.AllowAppWrites)
+		}
+		if detail.Deletable == nil || !*detail.Deletable {
+			t.Errorf("deletable = %v, want true (the rows are the caller's own blob copies)", detail.Deletable)
 		}
 	})
 
