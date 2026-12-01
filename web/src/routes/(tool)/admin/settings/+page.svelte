@@ -159,13 +159,11 @@
 	let saveErrorKey = $state('');
 	/** The server's specific validation reason of the last failed save. */
 	let saveReason = $state('');
-	let savedNote = $state(false);
 
 	// The trash retention form.
 	let formRetentionDays = $state(30);
 	let savingTrash = $state(false);
 	let trashErrorKey = $state('');
-	let trashSaved = $state(false);
 
 	// The transcoding form.
 	let formTranscoding = $state<TranscodingSettings>({
@@ -176,7 +174,6 @@
 	});
 	let savingTranscoding = $state(false);
 	let transcodingErrorKey = $state('');
-	let transcodingSaved = $state(false);
 
 	// The image card: the settings form, the cost line and the
 	// rebuild dialog. The save recomputes nothing -- the dialog's
@@ -190,7 +187,6 @@
 	});
 	let savingImage = $state(false);
 	let imageErrorKey = $state('');
-	let imageSaved = $state(false);
 	let derivativesSummary = $state<DerivativesSummary | null>(null);
 	let summaryError = $state(false);
 
@@ -209,7 +205,6 @@
 	});
 	let savingUpdateCheck = $state(false);
 	let updateCheckErrorKey = $state('');
-	let updateCheckSaved = $state(false);
 	/** The cached check state (null until the read lands). */
 	let updateState = $state<UpdateCheckState | null>(null);
 	/** True while the manual check runs. */
@@ -225,7 +220,6 @@
 	);
 	let savingTiles = $state(false);
 	let tilesErrorKey = $state('');
-	let tilesSaved = $state(false);
 
 	// The place database block under the tile fields: the read's
 	// marker, locale set and scope counts, and the rebuild dialog's
@@ -253,7 +247,6 @@
 	});
 	let savingModels = $state(false);
 	let modelsErrorKey = $state('');
-	let modelsSaved = $state(false);
 
 	// The read, keyed on the retry tick. A superseded run -- the
 	// retry fired again, or the route left -- never applies.
@@ -366,7 +359,6 @@
 	function adoptImageSettings(next: ImageSettings): void {
 		formImage = { ...next };
 		imageErrorKey = '';
-		imageSaved = false;
 	}
 
 	/** Adopt the networking sections' read documents as their fresh state. */
@@ -377,14 +369,11 @@
 	): void {
 		formUpdateCheck = { ...updateCheck };
 		updateCheckErrorKey = '';
-		updateCheckSaved = false;
 		formTilejsonUrl = tiles.tilejsonUrl;
 		formDarkTilejsonUrl = tiles.darkTilejsonUrl;
 		tilesErrorKey = '';
-		tilesSaved = false;
 		formModels = { ...models };
 		modelsErrorKey = '';
-		modelsSaved = false;
 	}
 
 	/** Adopt the three read documents as the sections' fresh state. */
@@ -394,13 +383,10 @@
 		formPreset = presetOf(next.template);
 		saveErrorKey = '';
 		saveReason = '';
-		savedNote = false;
 		formRetentionDays = retentionDays;
 		trashErrorKey = '';
-		trashSaved = false;
 		formTranscoding = { ...transcoding };
 		transcodingErrorKey = '';
-		transcodingSaved = false;
 	}
 
 	/** The preset id of one template text, or the custom marker. */
@@ -419,7 +405,6 @@
 		formTemplate = select.value;
 		saveErrorKey = '';
 		saveReason = '';
-		savedNote = false;
 	}
 
 	function retry(): void {
@@ -440,15 +425,16 @@
 		saving = true;
 		saveErrorKey = '';
 		saveReason = '';
-		savedNote = false;
 		const outcome = await saveStorageSettings(formTemplate);
 		saving = false;
 		if (outcome.ok) {
 			// The save adopts the fresh answer (the other sections keep
 			// their own drafts: the trash and transcoding forms are
-			// untouched by this write).
+			// untouched by this write). The acknowledgment is an event
+			// (the unified-feedback rule): it rides the toast organ
+			// instead of standing as a line the reader must dismiss.
 			adoptSettings(outcome.settings, formRetentionDays, formTranscoding);
-			savedNote = true;
+			toast($_('admin_settings_saved_note'));
 			return;
 		}
 		saveErrorKey = outcome.errorKey;
@@ -466,12 +452,11 @@
 		}
 		savingTrash = true;
 		trashErrorKey = '';
-		trashSaved = false;
 		const outcome = await saveTrashSettings(days);
 		savingTrash = false;
 		if (outcome.ok) {
 			formRetentionDays = outcome.settings.retentionDays;
-			trashSaved = true;
+			toast($_('admin_settings_trash_saved'));
 			return;
 		}
 		trashErrorKey = outcome.errorKey;
@@ -484,12 +469,11 @@
 		}
 		savingTranscoding = true;
 		transcodingErrorKey = '';
-		transcodingSaved = false;
 		const outcome = await saveTranscodingSettings({ ...formTranscoding });
 		savingTranscoding = false;
 		if (outcome.ok) {
 			formTranscoding = { ...outcome.settings };
-			transcodingSaved = true;
+			toast($_('admin_settings_transcode_saved'));
 			return;
 		}
 		transcodingErrorKey = outcome.errorKey;
@@ -502,12 +486,11 @@
 		}
 		savingImage = true;
 		imageErrorKey = '';
-		imageSaved = false;
 		const outcome = await saveImageSettings({ ...formImage });
 		savingImage = false;
 		if (outcome.ok) {
 			formImage = { ...outcome.settings };
-			imageSaved = true;
+			toast($_('admin_settings_image_saved'));
 			return;
 		}
 		imageErrorKey = outcome.errorKey;
@@ -562,12 +545,11 @@
 		}
 		savingUpdateCheck = true;
 		updateCheckErrorKey = '';
-		updateCheckSaved = false;
 		const outcome = await saveUpdateCheckSettings({ ...formUpdateCheck });
 		savingUpdateCheck = false;
 		if (outcome.ok) {
 			formUpdateCheck = { ...outcome.settings };
-			updateCheckSaved = true;
+			toast($_('admin_settings_update_saved'));
 			return;
 		}
 		updateCheckErrorKey = outcome.errorKey;
@@ -598,13 +580,12 @@
 		}
 		savingTiles = true;
 		tilesErrorKey = '';
-		tilesSaved = false;
 		const outcome = await saveTilesSettings(formTilejsonUrl.trim(), formDarkTilejsonUrl.trim());
 		savingTiles = false;
 		if (outcome.ok) {
 			formTilejsonUrl = outcome.settings.tilejsonUrl;
 			formDarkTilejsonUrl = outcome.settings.darkTilejsonUrl;
-			tilesSaved = true;
+			toast($_('admin_settings_tiles_saved'));
 			return;
 		}
 		tilesErrorKey = outcome.errorKey;
@@ -619,7 +600,6 @@
 		formTilejsonUrl = '';
 		formDarkTilejsonUrl = '';
 		tilesErrorKey = '';
-		tilesSaved = false;
 	}
 
 	async function handleModelsSubmit(event: SubmitEvent): Promise<void> {
@@ -629,7 +609,6 @@
 		}
 		savingModels = true;
 		modelsErrorKey = '';
-		modelsSaved = false;
 		// The save is the whole object: the read document carried the
 		// download sources too, and the PUT replaces them wholesale.
 		const outcome = await saveModelSettings({ ...formModels, autoDownload: formAutoDownload });
@@ -637,7 +616,7 @@
 		if (outcome.ok) {
 			formModels = { ...outcome.settings };
 			formAutoDownload = outcome.settings.autoDownload;
-			modelsSaved = true;
+			toast($_('admin_settings_models_saved'));
 			return;
 		}
 		modelsErrorKey = outcome.errorKey;
@@ -830,14 +809,6 @@
 							{settings.samplePath}
 						</p>
 					</div>
-					{#if savedNote}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('admin_settings_saved_note')}
-						</p>
-					{/if}
 					{#if saveErrorKey !== ''}
 						<div class="settings__error flex flex-col gap-0.5" role="alert">
 							<p class="font-body font-medium text-[14px] leading-[1.4] text-danger-text">
@@ -919,14 +890,6 @@
 							bind:value={formRetentionDays}
 						/>
 					</div>
-					{#if trashSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('admin_settings_trash_saved')}
-						</p>
-					{/if}
 					{#if trashErrorKey !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
@@ -1043,14 +1006,6 @@
 							{$_('admin_settings_transcode_keep')}
 						</label>
 					</div>
-					{#if transcodingSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('admin_settings_transcode_saved')}
-						</p>
-					{/if}
 					{#if transcodingErrorKey !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
@@ -1186,15 +1141,6 @@
 						/>
 						<span>{$_('admin_settings_image_raw_embedded')}</span>
 					</label>
-					{#if imageSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-							data-testid="image-saved"
-						>
-							{$_('admin_settings_image_saved')}
-						</p>
-					{/if}
 					{#if imageErrorKey !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
@@ -1437,14 +1383,6 @@
 							bind:value={formUpdateCheck.intervalHours}
 						/>
 					</div>
-					{#if updateCheckSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('admin_settings_update_saved')}
-						</p>
-					{/if}
 					{#if updateCheckErrorKey !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
@@ -1546,14 +1484,6 @@
 								{$_('admin_settings_tiles_non_wgs84_warning')}
 							</span>
 						</div>
-					{/if}
-					{#if tilesSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('admin_settings_tiles_saved')}
-						</p>
 					{/if}
 					{#if tilesErrorKey !== ''}
 						<p
@@ -1663,14 +1593,6 @@
 						/>
 						{$_('admin_settings_models_auto')}
 					</label>
-					{#if modelsSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('admin_settings_models_saved')}
-						</p>
-					{/if}
 					{#if modelsErrorKey !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"

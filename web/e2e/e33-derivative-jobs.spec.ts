@@ -340,7 +340,10 @@ test.describe('the administrator scenes', () => {
 		// back.
 		await page.locator('#admin-image-thumb').selectOption('320');
 		await page.getByTestId('admin-settings-image').getByRole('button', { name: 'Save' }).click();
-		await expect(page.getByTestId('image-saved')).toBeVisible();
+		// The saved word is an event: it rides the toast organ.
+		await expect(
+			page.locator('.toast').filter({ hasText: 'New uploads derive at the new settings' })
+		).toBeVisible();
 		const api = page.request;
 		const runs = await rebuildRuns(api);
 		expect(runs).toEqual([]);
