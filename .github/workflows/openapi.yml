@@ -57,8 +57,26 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The Dart client package is a built_value package: api-gen finishes
+      # its Dart leg with `dart pub get` + `build_runner` to produce the
+      # committed *.g.dart parts, so the drift check needs the SDK too.
+      # Pinned to the exact SDK the app compiles against (Flutter 3.50.1
+      # ships Dart 3.14.0): the analyzer's findings are what the next step
+      # asserts, and they are version-dependent.
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: '3.14.0'
+
       - name: Lint the OpenAPI contract
         run: make api-lint
 
       - name: Regenerate API artifacts and check for drift
         run: make api-check
+
+      # The proof that the committed Dart package is not dead weight: it
+      # resolves, and it analyzes clean. api-check regenerates it; this
+      # step is what a consumer would do, and it fails the job on any
+      # issue (the analyzer's exit code is non-zero for warnings too).
+      - name: Analyze the generated Dart client
+        run: dart analyze openapi/generated/mobile
