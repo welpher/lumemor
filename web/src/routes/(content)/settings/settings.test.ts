@@ -1,12 +1,14 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { initI18n, setLocale } from '$lib/i18n';
-import { toasts } from '$lib/components/toast.svelte';
+import { clearToasts, toasts } from '$lib/components/toast.svelte';
 import Page from './+page.svelte';
 
 // The user settings page: the five sections over the
-// me-scoped endpoints. The profile save PATCHes and adopts the
-// answer; the password form's own confirm guard blocks a mismatched
+// me-scoped endpoints. The profile save PATCHes, adopts the
+// answer and confirms through the toast organ (never a standing
+// line in the section); the password form's own confirm guard
+// blocks a mismatched
 // pair before anything leaves the browser, and a successful change
 // shows the revocation note and refreshes the device list; the
 // appearance pair applies IMMEDIATELY (the html class flips on the
@@ -178,6 +180,8 @@ beforeEach(async () => {
 	document.documentElement.lang = 'en';
 	document.documentElement.classList.remove('dark');
 	localStorage.clear();
+	// The toast organ is shared module state: every case starts empty.
+	clearToasts();
 });
 
 afterEach(() => {
@@ -260,9 +264,15 @@ test('the profile save PATCHes the form and adopts the answer', async () => {
 		name: 'Ada King',
 		email: 'ada@lovelace.example'
 	});
-	// The form adopted the saved state and the note shows.
+	// The form adopted the saved state; the acknowledgment rides the
+	// toast organ (the transient-result rule) and no inline "saved"
+	// line stands in the section.
 	expect(document.body.querySelector<HTMLInputElement>('#settings-name')?.value).toBe('Ada King');
-	expect(document.body.textContent).toContain('Profile saved.');
+	expect(sectionOf('settings-profile').textContent).not.toContain('Profile saved.');
+	// No standing acknowledgment node survives inside the section.
+	expect(sectionOf('settings-profile').querySelector('[role="status"]')).toBeNull();
+	expect(toasts().map((entry) => entry.text)).toEqual(['Profile saved.']);
+	expect(toasts()[0]?.tone).toBe('success');
 });
 
 test('the profile save maps the 409 onto the shared i18n text', async () => {

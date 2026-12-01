@@ -17,6 +17,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import { toast } from '$lib/components/toast.svelte';
 	import {
 		changeUserPassword,
 		getUserSelf,
@@ -60,7 +61,6 @@
 	let savingProfile = $state(false);
 	/** The last failed profile save: its text, and the fields the server named. */
 	let profileError = $state<{ errorKey: string; fields: string[] } | null>(null);
-	let profileSaved = $state(false);
 
 	// The password form. The confirm field is the client's own
 	// guard; the server owns the real bounds.
@@ -146,7 +146,6 @@
 		formName = next.name;
 		formEmail = next.email;
 		profileError = null;
-		profileSaved = false;
 		passwordError = null;
 		passwordMismatch = false;
 		passwordChanged = false;
@@ -300,7 +299,6 @@
 		}
 		savingProfile = true;
 		profileError = null;
-		profileSaved = false;
 		const outcome = await updateUserSelf({
 			name: formName.trim(),
 			email: formEmail.trim()
@@ -311,7 +309,12 @@
 			return;
 		}
 		adoptSelf(outcome.self);
-		profileSaved = true;
+		// THE SAVED WORD IS AN EVENT (the unified-feedback rule): the
+		// acknowledgment rides the toast organ -- the form has adopted
+		// the stored row, so there is nothing left for a standing line
+		// to report. A failure keeps its place (the field slot, or the
+		// section's own line): an error needs somewhere to act from.
+		toast($_('settings_profile_saved'));
 	}
 
 	async function handlePasswordSubmit(event: SubmitEvent): Promise<void> {
@@ -489,14 +492,6 @@
 						bind:value={formEmail}
 						error={fieldError(profileError, 'email')}
 					/>
-					{#if profileSaved}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('settings_profile_saved')}
-						</p>
-					{/if}
 					{#if generalError(profileError) !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"

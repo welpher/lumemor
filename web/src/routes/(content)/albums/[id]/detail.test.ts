@@ -2,6 +2,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { initI18n } from '$lib/i18n';
 import { probeSession, sessionStatus } from '$lib/auth/session.svelte';
+import { clearToasts, toasts } from '$lib/components/toast.svelte';
 import { clearWallItems } from '$lib/timeline/wall-sequence.svelte';
 import type { AlbumDetail, AlbumSummary } from '$lib/api/albums';
 import type { TimelineItem } from '$lib/api/timeline';
@@ -14,7 +15,9 @@ import Page from './+page.svelte';
 // directory album the properties edit (title + the read-only
 // source row + the audience + the autonomy block of timeline
 // exclusion / deletability) / rescan trigger with its job-event
-// progress line / the remove (the un-ingest, behind its
+// progress line (the queued and scanning states in place; the
+// finish is an event and lands as a toast) / the remove (the
+// un-ingest, behind its
 // semantics-stating confirm), the owner of the sync album (the
 // default album) NOTHING -- system-managed, read-only, the
 // localized display name for the title -- a viewer the exclusion
@@ -273,6 +276,8 @@ beforeEach(async () => {
 	expect(sessionStatus()).toBe('unauthenticated');
 	await initI18n();
 	clearWallItems();
+	// The toast organ is shared module state: every case starts empty.
+	clearToasts();
 });
 
 afterEach(() => {
@@ -1144,6 +1149,8 @@ test('the rescan trigger POSTs and the job events drive the progress line', asyn
 	expect(progress?.getAttribute('aria-live')).toBe('polite');
 	expect(progress?.textContent).toContain('Rescan queued…');
 	expect(buttonByLabel('Rescan').disabled).toBe(true);
+	// The ongoing states never toast: the line is their whole surface.
+	expect(toasts()).toHaveLength(0);
 
 	// The run's progress events (keyed by the identifier the trigger
 	// answered) drive the line and the bar in place.
@@ -1190,7 +1197,10 @@ test('the rescan trigger POSTs and the job events drive the progress line', asyn
 	progress = document.body.querySelector<HTMLElement>('[data-testid="album-rescan-progress"]');
 	expect(progress?.textContent).toContain('Scanning… 4 of 12');
 
-	// The finish lands the final state and re-enables the trigger.
+	// The finish is an EVENT, not a standing result: the settled run
+	// lands one toast (the success acknowledgment) and the in-place
+	// line retires with its last live beat -- nothing is left for the
+	// reader to close. The trigger re-enables.
 	fireJobEvent({
 		id: 4,
 		name: 'job.finished',
@@ -1202,9 +1212,70 @@ test('the rescan trigger POSTs and the job events drive the progress line', asyn
 		state: 'succeeded'
 	});
 	await settle();
-	progress = document.body.querySelector<HTMLElement>('[data-testid="album-rescan-progress"]');
-	expect(progress?.textContent).toContain('Rescan complete.');
+	expect(document.body.querySelector('[data-testid="album-rescan-progress"]')).toBeNull();
+	expect(toasts().map((entry) => entry.text)).toEqual(['Rescan complete.']);
+	expect(toasts()[0]?.tone).toBe('success');
 	expect(buttonByLabel('Rescan').disabled).toBe(false);
+
+	// A repeated settled event crosses nothing: the acknowledgment is
+	// said once, never stacked.
+	fireJobEvent({
+		id: 5,
+		name: 'job.finished',
+		jobRunId: 'run-1',
+		kind: 'album_rescan',
+		total: 12,
+		done: 12,
+		failed: 0,
+		state: 'succeeded'
+	});
+	await settle();
+	expect(toasts()).toHaveLength(1);
+	unmount(page);
+	flushSync();
+});
+
+test('a run the scan left entries unresolved for lands the danger toast, once', async () => {
+	detailState = {
+		...detailState,
+		type: 'directory',
+		rootPath: '/Volumes/Photos/family',
+		itemCount: 0,
+		photoCount: 0,
+		inTimeline: true
+	};
+	const fetchMock = stubFetch(
+		detailRoutes({
+			'/api/v1/assets/timeline?albumId=0192f5b3-6c7d-8e9f-a0b1-2c3d4e5f6071&limit=100': () =>
+				jsonResponse(200, { items: [] }),
+			'/api/v1/albums/0192f5b3-6c7d-8e9f-a0b1-2c3d4e5f6071/rescan': () =>
+				jsonResponse(202, { jobRunId: 'run-bad' })
+		})
+	);
+	vi.stubGlobal('fetch', fetchMock);
+	const page = mountPage();
+	await settle();
+
+	buttonByLabel('Rescan').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	await settle();
+
+	// The run's own verdict is the reason the toast carries: the
+	// existing sentence, never a bare "failed".
+	fireJobEvent({
+		id: 1,
+		name: 'job.finished',
+		jobRunId: 'run-bad',
+		kind: 'album_rescan',
+		total: 6,
+		done: 4,
+		failed: 2,
+		state: 'failed'
+	});
+	await settle();
+
+	expect(document.body.querySelector('[data-testid="album-rescan-progress"]')).toBeNull();
+	expect(toasts().map((entry) => entry.text)).toEqual(['Rescan finished with some entries it could not resolve.']);
+	expect(toasts()[0]?.tone).toBe('danger');
 	unmount(page);
 	flushSync();
 });
@@ -1250,8 +1321,11 @@ test('a run that finishes before the trigger answers still lands its final state
 	buttonByLabel('Rescan').dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	await settle();
 
-	const progress = document.body.querySelector<HTMLElement>('[data-testid="album-rescan-progress"]');
-	expect(progress?.textContent).toContain('Rescan complete.');
+	// The race's adopt still announces: the buffered finish lands the
+	// toast the handler could not attach (it had no run yet), and no
+	// line ever stands at a settled state.
+	expect(document.body.querySelector('[data-testid="album-rescan-progress"]')).toBeNull();
+	expect(toasts().map((entry) => entry.text)).toEqual(['Rescan complete.']);
 	// A settled run re-enables the trigger.
 	expect(buttonByLabel('Rescan').disabled).toBe(false);
 	unmount(page);
