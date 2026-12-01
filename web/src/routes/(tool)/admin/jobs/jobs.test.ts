@@ -499,6 +499,9 @@ test('the pause switches live in their task rows and save the whole budget', asy
 	expect(saved.pausedJobs.places).toBe(true);
 	expect(saved.concurrencyPreset).toBe('standard');
 	expect(toasts().map((entry) => entry.text)).toContain('Place resolution jobs paused.');
+	// One save, one announcement: the switch's toast is the card's
+	// save's only word (the budget save is told not to announce).
+	expect(toasts()).toHaveLength(1);
 	// The switch itself now reads the resume posture.
 	expect(
 		taskRow('places').querySelector<HTMLButtonElement>('[data-testid="task-pause-places"]')?.textContent?.trim()
@@ -1115,6 +1118,10 @@ test('the run-settings card renders the dials and saves the whole document on ch
 	// The whole document rides: the pauses and the window too.
 	expect(saved.pausedJobs).toEqual(budgetBody().pausedJobs);
 	expect(saved.nightlyStart).toBe('02:00');
+	// The landed save confirms through the toast organ (the
+	// transient-result rule); nothing stands inline in the card.
+	expect(toasts().map((entry) => entry.text)).toEqual(['Saved.']);
+	expect(card?.querySelector('[role="status"]')).toBeNull();
 
 	unmount(page());
 	mountedPage = null;

@@ -345,9 +345,16 @@ test('a successful save adopts the response and shows the saved note', async () 
 	expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({
 		template: '{{make}}/{{model}}/{{filename}}'
 	});
-	// The sample line adopted the response's fresh render.
+	// The sample line adopted the response's fresh render; the
+	// acknowledgment is an EVENT: it rides the toast organ and no
+	// standing line survives in the section (the transient-result
+	// rule).
 	expect(samplePath()).toContain('Acme/Alpha 5/IMG_1234.jpg');
-	expect(document.body.textContent).toContain('New uploads follow the new layout');
+	expect(toasts().map((entry) => entry.text)).toEqual([
+		'Saved. New uploads follow the new layout; existing files never move.'
+	]);
+	expect(toasts()[0]?.tone).toBe('success');
+	expect(document.body.querySelector('.settings__saved')).toBeNull();
 	// The preset select follows the saved text (not a preset: custom).
 	const select = document.body.querySelector<HTMLSelectElement>('#admin-storage-preset');
 	expect(select?.value).toBe('custom');
@@ -380,8 +387,8 @@ test('the trash section renders the retention and saves the PUT body', async () 
 	);
 	expect(put).toBeDefined();
 	expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({ retentionDays: 0 });
-	// The saved note follows the adopted answer.
-	expect(document.body.textContent).toContain('The next expiry run applies the new window');
+	// The acknowledgment rides the toast organ; nothing stands inline.
+	expect(toasts().map((entry) => entry.text)).toEqual(['Saved. The next expiry run applies the new window.']);
 	expect(field?.value).toBe('0');
 });
 
@@ -428,9 +435,9 @@ test('the transcoding section renders the defaults and saves the PUT body', asyn
 		thumbnailFrame: true,
 		keepOriginal: false
 	});
-	// The scope note renders; the saved note follows the save.
+	// The scope note renders; the save confirms through the toast organ.
 	expect(document.body.textContent).toContain('never regenerated');
-	expect(document.body.textContent).toContain('Newly uploaded videos follow the new profile');
+	expect(toasts().map((entry) => entry.text)).toEqual(['Saved. Newly uploaded videos follow the new profile.']);
 });
 
 test('a rejected transcoding save shows the mapped error', async () => {
@@ -697,7 +704,7 @@ test('the tile sources and the model policy save their own bodies', async () => 
 		tilejsonUrl: 'https://tiles.example.net/osm/tilejson.json',
 		darkTilejsonUrl: 'https://tiles.example.net/osm-dark/tilejson.json'
 	});
-	expect(document.body.textContent).toContain('The map picks it up on its next load');
+	expect(toasts().map((entry) => entry.text)).toContain('Saved. The map picks it up on its next load.');
 
 	// A known Chinese basemap raises the offset warning; a standard
 	// source clears it. The URL itself is still just the saved shape.
@@ -726,6 +733,8 @@ test('the tile sources and the model policy save their own bodies', async () => 
 		mirrorBaseUrl: '',
 		params: { faceDetectMinScore: 0.6, faceRecognizeThreshold: 0.55 }
 	});
+	// Each save confirms through the toast organ; no standing line.
+	expect(toasts().map((entry) => entry.text)).toContain('Saved. It applies to the next AI job.');
 });
 
 test('the map card reads both sources, and the reset clears the drafts without saving', async () => {
@@ -780,7 +789,7 @@ test('the map card reads both sources, and the reset clears the drafts without s
 		tilejsonUrl: '',
 		darkTilejsonUrl: ''
 	});
-	expect(document.body.textContent).toContain('The map picks it up on its next load');
+	expect(toasts().map((entry) => entry.text)).toContain('Saved. The map picks it up on its next load.');
 });
 
 test('a refused dark URL maps onto the shared error table', async () => {
@@ -810,7 +819,9 @@ test('a refused dark URL maps onto the shared error table', async () => {
 
 	const card = document.body.querySelector<HTMLElement>('[data-testid="admin-settings-tiles"]');
 	expect(card?.querySelector('.settings__error')?.textContent).toContain('Please check your entries and try again.');
-	expect(card?.textContent).not.toContain('The map picks it up on its next load');
+	// A failure is not a confirmation: it stays inline and no toast
+	// claims the save.
+	expect(toasts()).toHaveLength(0);
 });
 
 // THE COLLAPSE AND THE IMAGE CARD (E33): the settings page is an

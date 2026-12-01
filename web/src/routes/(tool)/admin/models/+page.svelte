@@ -161,7 +161,6 @@
 	let hostInput = $state('');
 	let savingSources = $state(false);
 	let sourcesErrorKey = $state('');
-	let sourcesSaved = $state(false);
 
 	// The slot params' save state (E41): the field whose save failed
 	// and its mapped key -- the refusal lands inline under the slot's
@@ -639,7 +638,6 @@
 			sourceSettings = { ...sourceSettings, allowedHosts: [...sourceSettings.allowedHosts, host] };
 		}
 		hostInput = '';
-		sourcesSaved = false;
 	}
 
 	function removeHost(host: string): void {
@@ -650,7 +648,6 @@
 			...sourceSettings,
 			allowedHosts: sourceSettings.allowedHosts.filter((candidate) => candidate !== host)
 		};
-		sourcesSaved = false;
 	}
 
 	async function saveSources(): Promise<void> {
@@ -667,7 +664,7 @@
 		savingSources = false;
 		if (outcome.ok) {
 			sourceSettings = outcome.settings;
-			sourcesSaved = true;
+			toast($_('admin_models_sources_saved'));
 			retryTick += 1;
 			return;
 		}
@@ -1190,14 +1187,6 @@
 							{$_('action_save')}
 						</Button>
 					</div>
-					{#if sourcesSaved}
-						<p
-							class="models__sources-saved m-0 font-body font-normal text-[13px] text-success"
-							role="status"
-						>
-							{$_('admin_models_sources_saved')}
-						</p>
-					{/if}
 					{#if sourcesErrorKey !== ''}
 						<p
 							class="models__sources-error m-0 font-body font-medium text-[13px] text-danger-text"

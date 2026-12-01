@@ -460,8 +460,14 @@ test('a successful password change PUTs the pair, notes the revocation, and refr
 		next: 'another fine passphrase here'
 	});
 	// The note names the revocation; the list refetched and the other
-	// device's row left with it.
-	expect(document.body.textContent).toContain('Your other signed-in devices were signed out.');
+	// device's row left with it. The acknowledgment is an EVENT (the
+	// transient-result rule): it rides the toast organ, and no
+	// standing line survives in the section.
+	expect(toasts().map((entry) => entry.text)).toEqual([
+		'Password changed. Your other signed-in devices were signed out.'
+	]);
+	expect(toasts()[0]?.tone).toBe('success');
+	expect(sectionOf('settings-password').querySelector('[role="status"]')).toBeNull();
 	expect(devicesCalls).toBe(2);
 	expect(document.querySelectorAll('[data-testid="settings-device-row"]').length).toBe(1);
 });
@@ -491,6 +497,9 @@ test('a rejected password change maps the validation error, staying signed in', 
 	// the typed value stays for the correction.
 	const slot = document.body.querySelector('#settings-password-current-error');
 	expect(slot?.textContent).toContain('Please check your entries and try again.');
+	// A failure is not a confirmation: it stays inline (the field
+	// slot) and no toast claims the change.
+	expect(toasts()).toHaveLength(0);
 	expect(document.body.querySelector<HTMLInputElement>('#settings-password-current')?.value).toBe(
 		'wrong current password'
 	);

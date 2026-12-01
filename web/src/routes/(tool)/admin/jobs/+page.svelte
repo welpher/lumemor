@@ -199,7 +199,6 @@
 	let savingBudget = $state(false);
 	/** A control changed while a save was in flight: one more round. */
 	let budgetDirty = $state(false);
-	let budgetSaved = $state(false);
 	let budgetErrorKey = $state('');
 	/** Bumping re-reads the budget (a failed save's refetch arm). */
 	let budgetTick = $state(0);
@@ -359,8 +358,13 @@
 	// the server ends with. A failed save stays inline (the shared
 	// failure shape), and the values are not reverted: the next change
 	// re-saves the fresh positions. The boolean is the caller's
-	// success signal (the task rows toast only a landed switch).
-	async function saveBudget(): Promise<boolean> {
+	// success signal.
+	//
+	// THE SAVED WORD IS AN EVENT (the unified-feedback rule): a landed
+	// save confirms through the toast organ. The task rows' switches
+	// pass `announce: false` and toast their own posture instead, so
+	// one save says one thing.
+	async function saveBudget({ announce = true }: { announce?: boolean } = {}): Promise<boolean> {
 		if (savingBudget) {
 			budgetDirty = true;
 			return false;
@@ -370,17 +374,18 @@
 		do {
 			budgetDirty = false;
 			budgetErrorKey = '';
-			budgetSaved = false;
 			const outcome = await saveRunBudgetSettings({ ...formBudget });
 			if (outcome.ok) {
 				formBudget = { ...outcome.settings };
-				budgetSaved = true;
 			} else {
 				landed = false;
 				budgetErrorKey = outcome.errorKey;
 			}
 		} while (budgetDirty);
 		savingBudget = false;
+		if (landed && announce) {
+			toast($_('admin_jobs_run_saved'));
+		}
 		return landed;
 	}
 
@@ -396,7 +401,7 @@
 		}
 		const paused = !formBudget.pausedJobs[field];
 		formBudget = { ...formBudget, pausedJobs: { ...formBudget.pausedJobs, [field]: paused } };
-		const landed = await saveBudget();
+		const landed = await saveBudget({ announce: false });
 		if (!landed) {
 			return;
 		}
@@ -960,7 +965,8 @@
 								{$_('admin_jobs_run_nightly_hint')}
 							</span>
 						</div>
-						<!-- The card's own feedback: the quiet saved line, the
+						<!-- The card's own feedback: the in-flight line (an ongoing
+						     state -- the settled save rides the toast organ), and the
 						     failed save's error (the task rows' switches ride the
 						     same save). -->
 						{#if savingBudget}
@@ -969,10 +975,6 @@
 								role="status"
 							>
 								{$_('admin_jobs_run_saving')}
-							</p>
-						{:else if budgetSaved}
-							<p class="m-0 font-body font-normal text-[12px] leading-[1.4] text-text-soft" role="status">
-								{$_('admin_jobs_run_saved')}
 							</p>
 						{/if}
 						{#if budgetErrorKey !== ''}
@@ -986,7 +988,9 @@
 					</div>
 				</section>
 			{:else if budgetLoadError}
-				<p class="m-0 font-body font-normal text-[13px] leading-[1.5] text-text-faint" role="status">
+				<!-- A failure is not a status broadcast: it is an alert that
+				     stays inline where the reader can act from. -->
+				<p class="m-0 font-body font-normal text-[13px] leading-[1.5] text-text-faint" role="alert">
 					{$_('admin_jobs_run_save_failed')}
 				</p>
 			{/if}

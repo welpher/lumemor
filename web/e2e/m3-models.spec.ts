@@ -386,7 +386,8 @@ test.describe('the signed-in scenes', () => {
 		await sources.getByRole('button', { name: 'Add host', exact: true }).click();
 		await expect(chips).toHaveCount(before + 1);
 		await sources.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(sources).toContainText('The download sources are saved.');
+		// The saved word is an event: it rides the toast organ.
+		await expect(page.locator('.toast').filter({ hasText: 'The download sources are saved.' })).toBeVisible();
 		await expect(sources.locator('[data-testid="models-sources-summary"]')).toHaveText(
 			new RegExp(`^${before + 1} hosts`)
 		);
