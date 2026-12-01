@@ -1,0 +1,55 @@
+name: lumemor
+description: The lumemor mobile app for one family's own photo library.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  dio: ^5.11.1
+  intl: ^0.20.3
+  material_ui: ^1.1.0
+  shared_preferences: 2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # The display face (Nunito) and the neutral body face (Roboto) are bundled
+  # so every host and the golden runner paint the same glyphs. The licences
+  # ship beside the files (assets/fonts/).
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-400.ttf
+        - asset: assets/fonts/Nunito-600.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-700.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-800.ttf
+          weight: 800
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-400.ttf
+        - asset: assets/fonts/Roboto-500.ttf
+          weight: 500
+    # The test runner does not ship the Material icon font; bundling it keeps
+    # icon glyphs real in the goldens.
+    - family: MaterialIcons
+      fonts:
+        - asset: assets/fonts/MaterialIcons-Regular.otf
+
+# shared_preferences_foundation 2.5+ pulls the objective_c native-assets
+# package, whose build hook wants a full Xcode install; the 2.4.0 line still
+# uses method channels, keeping `flutter test` runnable on a machine with only
+# Command Line Tools. Lift this when the local toolchain gains Xcode.
+dependency_overrides:
+  shared_preferences_foundation: 2.4.0

@@ -61,6 +61,27 @@ One page so you can add a feature without spelunking.
 - `src/routes/(auth)/` — login; the first-run wizard rides `/`.
 - `e2e/` — the Playwright stories (one stack lifetime per spec).
 
+## mobile/ (Flutter)
+
+- `lib/core/` — the cross-cutting layer: `tokens.dart` (the only place a
+  colour, radius, motion or shell metric is declared; it mirrors
+  `web/src/lib/theme/theme.css`), `theme.dart`, `theme_preference.dart`
+  (the three-way `lumemor:theme` choice), `i18n.dart` (the lookup and
+  plural layer over the generated catalog), `session.dart` (the
+  `LUMEMOR_BASE_URL` / `LUMEMOR_TOKEN` dev session).
+- `tool/gen_i18n.dart` — the JSON-to-Dart catalog generator; run
+  `dart run tool/gen_i18n.dart` from `mobile/` after the shared i18n
+  files change (`test/i18n_test.dart` fails on drift).
+- `lib/shell/` — the shell: the four-tab capsule, the glass top bar and
+  its compact-title collapse, the selection bar, the pushed-page shape,
+  the bottom sheet, the state view and the toast.
+- `lib/timeline/` — the timeline: memories strip, month/day wall, photo
+  tile (long-press selection), date scrubber, selection state.
+- `lib/repository/` — the repository seam (`api_client.dart` is the hand-written
+  HTTP surface for this slice because the generated Dart package is not
+  buildable until its build_runner output lands).
+- `test/goldens/` — the 390×844 light/dark evidence.
+
 ## Root
 
 - `openapi/lumemor.yaml` — the contract (hand-edited; the generated

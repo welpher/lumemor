@@ -1,0 +1,50 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// The dev session, injected at build time:
+///
+///   flutter run \
+///     --dart-define=LUMEMOR_BASE_URL=http://192.168.1.20:8244 \
+///     --dart-define=LUMEMOR_TOKEN=the-bearer-token
+///
+/// Pairing is a later slice (§7.12); this define pair is the only way this
+/// slice reaches a real instance. There is no telemetry and no other
+/// outbound call: the generated client talks to `baseUrl + /api/v1` with the
+/// bearer token, and thumbnails are fetched from the same origin.
+class DevSession {
+  const DevSession({required this.baseUrl, required this.token});
+
+  final String baseUrl;
+  final String token;
+
+  bool get isConfigured => baseUrl.isNotEmpty && token.isNotEmpty;
+
+  /// The REST root every generated call sits under.
+  String get apiRoot => '$_trimmedBaseUrl/api/v1';
+
+  String get _trimmedBaseUrl {
+    var base = baseUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    return base;
+  }
+
+  /// The absolute thumbnail URL for a tile (`GET /assets/{id}/thumbnail`).
+  String thumbnailUrl(String assetId) =>
+      '$_trimmedBaseUrl/api/v1/assets/$assetId/thumbnail?size=tile';
+}
+
+const String _defineBaseUrl = String.fromEnvironment('LUMEMOR_BASE_URL');
+const String _defineToken = String.fromEnvironment('LUMEMOR_TOKEN');
+
+final devSessionProvider = Provider<DevSession>(
+  (ref) => const DevSession(baseUrl: _defineBaseUrl, token: _defineToken),
+);
+
+/// The headers a thumbnail request needs: the same bearer token as the API,
+/// on the same origin, and nothing else.
+final thumbnailHeadersProvider = Provider<Map<String, String>>((ref) {
+  final session = ref.watch(devSessionProvider);
+  if (!session.isConfigured) return const {};
+  return {'Authorization': 'Bearer ${session.token}'};
+});

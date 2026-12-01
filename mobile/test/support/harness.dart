@@ -1,0 +1,73 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:lumemor/app.dart';
+import 'package:lumemor/core/theme_preference.dart';
+import 'package:lumemor/repository/timeline_models.dart';
+import 'package:lumemor/repository/timeline_repository.dart';
+
+import 'fake_timeline_repository.dart';
+
+/// The golden surface: the reference phone, 1.0 device pixel ratio.
+const Size referenceSize = Size(390, 844);
+
+bool _fontsLoaded = false;
+bool _dateFormatsReady = false;
+
+Future<void> prepareTestEnvironment() async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  if (!_dateFormatsReady) {
+    await initializeDateFormatting();
+    _dateFormatsReady = true;
+  }
+  if (_fontsLoaded) return;
+  final nunito = FontLoader('Nunito');
+  for (final weight in [400, 600, 700, 800]) {
+    nunito.addFont(rootBundle.load('assets/fonts/Nunito-$weight.ttf'));
+  }
+  await nunito.load();
+  final roboto = FontLoader('Roboto');
+  for (final weight in [400, 500]) {
+    roboto.addFont(rootBundle.load('assets/fonts/Roboto-$weight.ttf'));
+  }
+  await roboto.load();
+  final icons = FontLoader('MaterialIcons')
+    ..addFont(rootBundle.load('assets/fonts/MaterialIcons-Regular.otf'));
+  await icons.load();
+  _fontsLoaded = true;
+}
+
+/// Pumps the real app over the fake repository at 390×844.
+Future<TimelineRepository> pumpLumemor(
+  WidgetTester tester, {
+  TimelineData? data,
+  TimelineRepository? repository,
+  String theme = 'light',
+  String locale = 'en',
+}) async {
+  await prepareTestEnvironment();
+  // Loading a font makes the engine announce a system-fonts change; let the
+  // message land and the relayout frame run before the widget tree exists.
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 10)),
+  );
+  await tester.pumpAndSettle();
+  tester.view.physicalSize = referenceSize;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final resolved =
+      repository ?? FakeTimelineRepository(data ?? sampleTimeline());
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        timelineRepositoryProvider.overrideWithValue(resolved),
+        themeStoreProvider.overrideWithValue(MemoryThemeStore(theme)),
+      ],
+      child: LumemorApp(locale: locale),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return resolved;
+}

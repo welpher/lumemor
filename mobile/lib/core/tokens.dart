@@ -1,0 +1,402 @@
+// The app's single source of design values.
+//
+// This file mirrors web/src/lib/theme/theme.css (the palette, the
+// theme-dependent semantic roles, the radii, the motion durations and the
+// shadows) and ui/mobile/mobile.css's medium layer (the shell's metrics).
+// Every colour in the app comes from here: no other file may declare a
+// colour literal, a Material palette entry, or a raw RGB value.
+//
+// The web's `color-mix(in srgb, a 70%, b)` runs in sRGB; `_mix` below is the
+// same arithmetic on opaque colours. `color-mix` with a transparent arm (the
+// border and soft-role mixes) becomes `withValues(alpha:)` at the same ratio,
+// because the arm is alpha-black or alpha-cream over whatever is behind it.
+//
+// The web keeps its body on the platform's system stack. A bundled font is
+// the mobile medium's deliberate departure: the app needs the same face on
+// every host for deterministic golden tests, so Roboto (the neutral system
+// face Flutter ships) is pinned for body copy beside Nunito for display.
+
+import 'package:material_ui/material_ui.dart';
+
+/// Layer 1: the raw brand palette, verbatim. Theme-independent.
+abstract final class LumemorPalette {
+  static const navy900 = Color(0xFF1B2A5B);
+  static const navy700 = Color(0xFF2A3C75);
+  static const blue800 = Color(0xFF164A96);
+  static const blue700 = Color(0xFF1D5FBF);
+  static const blue600 = Color(0xFF2F7DE1);
+  static const blue300 = Color(0xFF9DC3FF);
+  static const blue100 = Color(0xFFDCEBFF);
+  static const blue900 = Color(0xFF1C4F9C);
+  static const violet900 = Color(0xFF3F2B75);
+  static const violet700 = Color(0xFF5B3FA0);
+  static const violet300 = Color(0xFFC3B2F0);
+  static const violet100 = Color(0xFFECE6F8);
+  static const gold800 = Color(0xFF7A5A21);
+  static const gold200 = Color(0xFFF7E7C8);
+  static const sun = Color(0xFFF6C15B);
+  static const gold600 = Color(0xFFC9974F);
+  static const teal = Color(0xFF2E7D74);
+  static const ember = Color(0xFFE8694A);
+  static const paper = Color(0xFFFBF7F2);
+  static const surface = Color(0xFFFFFFFF);
+  static const night = Color(0xFF141A2E);
+  static const nightSurface = Color(0xFF1B2238);
+  static const textSecondary = Color(0xFF4A4438);
+  static const muted = Color(0xFF78705F);
+  static const creamText = Color(0xFFF5EFE2);
+
+  /// An explicit absence of colour (the unselected capsule tab's ground).
+  static const transparent = Color(0x00000000);
+}
+
+/// Layer 2: the semantic roles, one instance per theme.
+@immutable
+class LumemorColors {
+  const LumemorColors({
+    required this.page,
+    required this.card,
+    required this.text,
+    required this.textSoft,
+    required this.textFaint,
+    required this.accent,
+    required this.accentStrong,
+    required this.accentSoft,
+    required this.accentSoftText,
+    required this.accentOn,
+    required this.link,
+    required this.linkHover,
+    required this.success,
+    required this.danger,
+    required this.dangerText,
+    required this.notice,
+    required this.star,
+    required this.warning,
+    required this.warningText,
+    required this.border,
+    required this.borderStrong,
+    required this.scrim,
+    required this.toast,
+  });
+
+  final Color page;
+  final Color card;
+  final Color text;
+  final Color textSoft;
+  final Color textFaint;
+  final Color accent;
+  final Color accentStrong;
+  final Color accentSoft;
+  final Color accentSoftText;
+  final Color accentOn;
+  final Color link;
+  final Color linkHover;
+  final Color success;
+  final Color danger;
+  final Color dangerText;
+  final Color notice;
+  final Color star;
+  final Color warning;
+  final Color warningText;
+  final Color border;
+  final Color borderStrong;
+
+  /// The bottom sheet's dimmer: `night` at 48%.
+  final Color scrim;
+
+  /// The toast's ground: `night` at 94%.
+  final Color toast;
+
+  /// The photo-overlay ink. Media chrome is white in both themes (the
+  /// sample's `rgb(255 255 255 / 0.92)`); this is the palette's white, not a
+  /// new value.
+  Color get mediaInk => LumemorPalette.surface;
+
+  static final LumemorColors light = LumemorColors(
+    page: LumemorPalette.paper,
+    card: LumemorPalette.surface,
+    text: LumemorPalette.navy900,
+    textSoft: LumemorPalette.textSecondary,
+    textFaint: LumemorPalette.muted,
+    accent: LumemorPalette.violet700,
+    accentStrong: LumemorPalette.violet900,
+    accentSoft: LumemorPalette.violet100,
+    accentSoftText: LumemorPalette.violet900,
+    accentOn: LumemorPalette.surface,
+    link: LumemorPalette.violet700,
+    linkHover: LumemorPalette.violet900,
+    success: LumemorPalette.teal,
+    danger: LumemorPalette.ember,
+    dangerText: _mix(LumemorPalette.ember, LumemorPalette.navy900, .70),
+    notice: LumemorPalette.sun,
+    star: LumemorPalette.gold600,
+    warning: LumemorPalette.sun,
+    warningText: _mix(LumemorPalette.gold600, LumemorPalette.navy900, .88),
+    border: LumemorPalette.navy900.withValues(alpha: .14),
+    borderStrong: LumemorPalette.navy900.withValues(alpha: .28),
+    scrim: LumemorPalette.night.withValues(alpha: .48),
+    toast: LumemorPalette.night.withValues(alpha: .94),
+  );
+
+  static final LumemorColors dark = LumemorColors(
+    page: LumemorPalette.night,
+    card: LumemorPalette.nightSurface,
+    text: LumemorPalette.creamText,
+    textSoft: LumemorPalette.creamText.withValues(alpha: .78),
+    textFaint: LumemorPalette.creamText.withValues(alpha: .60),
+    accent: LumemorPalette.violet300,
+    accentStrong: _mix(LumemorPalette.violet300, LumemorPalette.surface, .82),
+    accentSoft: LumemorPalette.violet300.withValues(alpha: .18),
+    accentSoftText: LumemorPalette.violet300,
+    accentOn: LumemorPalette.navy900,
+    link: LumemorPalette.violet300,
+    linkHover: _mix(LumemorPalette.violet300, LumemorPalette.surface, .82),
+    success: LumemorPalette.teal,
+    danger: LumemorPalette.ember,
+    dangerText: LumemorPalette.ember,
+    notice: LumemorPalette.sun,
+    star: LumemorPalette.gold600,
+    warning: LumemorPalette.sun,
+    warningText: _mix(LumemorPalette.gold600, LumemorPalette.paper, .62),
+    border: LumemorPalette.creamText.withValues(alpha: .16),
+    borderStrong: LumemorPalette.creamText.withValues(alpha: .30),
+    scrim: LumemorPalette.night.withValues(alpha: .48),
+    toast: LumemorPalette.night.withValues(alpha: .94),
+  );
+}
+
+/// `color-mix(in srgb, a weight, b)` over opaque colours.
+Color _mix(Color a, Color b, double weight) {
+  final t = weight.clamp(0.0, 1.0);
+  return Color.from(
+    alpha: 1,
+    red: a.r * t + b.r * (1 - t),
+    green: a.g * t + b.g * (1 - t),
+    blue: a.b * t + b.b * (1 - t),
+  );
+}
+
+/// Radii (theme.css's `--radius-*` plus the mobile medium's 999 pills).
+abstract final class LumemorRadii {
+  static const double control = 12;
+  static const double card = 16;
+  static const double overlay = 20;
+  static const double pill = 999;
+}
+
+/// Motion (theme.css's `--motion-*` and the mobile gestures).
+abstract final class LumemorMotion {
+  static const Duration fast = Duration(milliseconds: 150);
+  static const Duration base = Duration(milliseconds: 200);
+  static const Duration sheet = Duration(milliseconds: 240);
+  static const Duration readoutHold = Duration(seconds: 1);
+  static const Duration longPress = Duration(milliseconds: 420);
+  static const Duration toast = Duration(milliseconds: 2600);
+}
+
+/// The shell's metrics, from ui/mobile/mobile.css and the mobile IA pins.
+abstract final class LumemorMetrics {
+  /// A control's minimum touch target.
+  static const double tapTarget = 44;
+
+  /// The capsule leaves the layout by this much (§7.2, 2026-11-27).
+  static const double capsuleInset = 14;
+
+  /// The capsule's distance from the safe-area edge (mobile.css's 6px).
+  static const double capsuleEdge = 6;
+
+  /// The home-indicator strip below the capsule (mobile.css's `.m-home`).
+  static const double homeStrip = 14;
+
+  /// The floating bar's height: 4px padding + a 50px tab.
+  static const double capsuleHeight = 58;
+
+  /// The glass recipe both bars share: 94% card over a 20px blur.
+  static const double glassOpacity = .94;
+  static const double glassBlur = 20;
+
+  /// The top bar's height under the safe area.
+  static const double topBarHeight = 44;
+
+  /// The large title collapses after this much scroll.
+  static const double collapseThreshold = 12;
+
+  /// The photo wall: three square columns, a 2px seam, 2px edge padding.
+  static const int tileColumns = 3;
+  static const double tileSeam = 2;
+  static const double tileEdge = 2;
+
+  /// The selection tile's retreat and ring.
+  static const double selectedScale = .9;
+  static const double selectedRing = 3;
+
+  /// The scrubber (mobile.css + §7.3's 2026-11-30 pin).
+  static const double scrubberWidth = 24;
+  static const double scrubberTrackWidth = 2;
+  static const double scrubberHandleWidth = 3;
+  static const double scrubberHandleHeight = 26;
+  static const double scrubberTickWidth = 6;
+  static const double scrubberBubbleGap = 26;
+
+  /// The sheet's ceiling.
+  static const double sheetMaxHeight = .86;
+
+  /// The end-of-scroll breathing room above the floating capsule: one
+  /// screenful's worth of the sample's `h-24` plus the capsule itself.
+  static const double contentBottomSpace = 104;
+
+  /// The memories card (§7.3).
+  static const double memoryCardWidth = 246;
+  static const double memoryCardHeight = 148;
+  static const double memoryCardGap = 10;
+}
+
+/// Type: the web's display face plus the mobile body face (see the header).
+abstract final class LumemorType {
+  static const String displayFamily = 'Nunito';
+  static const String bodyFamily = 'Roboto';
+
+  /// 30 · 800, the tab page's large title.
+  static const TextStyle largeTitle = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 30,
+    fontWeight: FontWeight.w800,
+    height: 1.16,
+    letterSpacing: -0.36,
+  );
+
+  /// 16 · 700, the compact title the top bar shows once content scrolls.
+  static const TextStyle compactTitle = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+    height: 1.2,
+  );
+
+  /// 19 · 700, a sheet's panel title.
+  static const TextStyle panelTitle = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 19,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// 17 · 700, a group heading.
+  static const TextStyle sectionTitle = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
+    height: 1.3,
+  );
+
+  /// 15 · 600, the selection bar's words.
+  static const TextStyle barAction = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// 12.5, an explanatory line.
+  static const TextStyle caption = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 12.5,
+    height: 1.4,
+  );
+
+  /// 12 · 600, a day subsection.
+  static const TextStyle dayLabel = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    letterSpacing: .24,
+  );
+
+  /// 12 · 500, the month header's count.
+  static const TextStyle monthCount = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+  );
+
+  /// 11 · 500, an action capsule's label.
+  static const TextStyle actionLabel = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 11,
+    fontWeight: FontWeight.w500,
+  );
+
+  /// 10.5 · 600, a tab label.
+  static const TextStyle tabLabel = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 10.5,
+    fontWeight: FontWeight.w600,
+    letterSpacing: .1,
+  );
+
+  /// 16 · 700, the memory card's caption.
+  static const TextStyle memoryTitle = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+    height: 1.2,
+  );
+
+  /// 12, the memory card's count line.
+  static const TextStyle memoryMeta = TextStyle(
+    fontFamily: bodyFamily,
+    fontSize: 12,
+    height: 1.3,
+  );
+}
+
+/// Shadows (theme.css's `--shadow-*` and the capsule's two-step drop).
+abstract final class LumemorShadows {
+  static final List<BoxShadow> card = [
+    BoxShadow(
+      color: LumemorPalette.navy900.withValues(alpha: .05),
+      offset: const Offset(0, 1),
+      blurRadius: 2,
+    ),
+    BoxShadow(
+      color: LumemorPalette.navy900.withValues(alpha: .07),
+      offset: const Offset(0, 2),
+      blurRadius: 12,
+    ),
+  ];
+
+  static final List<BoxShadow> overlay = [
+    BoxShadow(
+      color: LumemorPalette.night.withValues(alpha: .18),
+      offset: const Offset(0, 12),
+      blurRadius: 40,
+    ),
+    BoxShadow(
+      color: LumemorPalette.night.withValues(alpha: .12),
+      offset: const Offset(0, 2),
+      blurRadius: 8,
+    ),
+  ];
+
+  static final List<BoxShadow> capsule = [
+    BoxShadow(
+      color: LumemorPalette.night.withValues(alpha: .26),
+      offset: const Offset(0, 12),
+      blurRadius: 30,
+      spreadRadius: -10,
+    ),
+    BoxShadow(
+      color: LumemorPalette.night.withValues(alpha: .08),
+      offset: const Offset(0, 2),
+      blurRadius: 6,
+    ),
+  ];
+
+  static final List<BoxShadow> bubble = card;
+}
+
+extension LumemorColorsContext on BuildContext {
+  LumemorColors get colors => Theme.of(this).brightness == Brightness.dark
+      ? LumemorColors.dark
+      : LumemorColors.light;
+
+  bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;
+}
