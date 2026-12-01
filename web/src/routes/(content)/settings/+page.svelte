@@ -71,7 +71,6 @@
 	/** The last failed password change: its text, and the fields the server named. */
 	let passwordError = $state<{ errorKey: string; fields: string[] } | null>(null);
 	let passwordMismatch = $state(false);
-	let passwordChanged = $state(false);
 
 	// The appearance and download sections' own error lines: the
 	// immediate-apply patches are small and their failures stay
@@ -148,7 +147,6 @@
 		profileError = null;
 		passwordError = null;
 		passwordMismatch = false;
-		passwordChanged = false;
 		appearanceErrorKey = '';
 		downloadErrorKey = '';
 	}
@@ -330,7 +328,6 @@
 		}
 		changingPassword = true;
 		passwordError = null;
-		passwordChanged = false;
 		const outcome = await changeUserPassword(currentPassword, newPassword);
 		changingPassword = false;
 		if (!outcome.ok) {
@@ -339,8 +336,10 @@
 		}
 		// The contract's revocation note: the other devices were
 		// signed out; this one stays. Refresh the list so the rows
-		// match reality, and clear the form.
-		passwordChanged = true;
+		// match reality, and clear the form. The acknowledgment is an
+		// event (the unified-feedback rule): it rides the toast organ,
+		// not a standing line in the section.
+		toast($_('settings_password_changed'));
 		currentPassword = '';
 		newPassword = '';
 		confirmPassword = '';
@@ -558,14 +557,6 @@
 						bind:value={confirmPassword}
 						error={passwordMismatch ? $_('settings_password_mismatch') : ''}
 					/>
-					{#if passwordChanged}
-						<p
-							class="settings__saved font-body font-normal text-[13px] leading-[1.5] text-text-soft"
-							role="status"
-						>
-							{$_('settings_password_changed')}
-						</p>
-					{/if}
 					{#if generalError(passwordError) !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
