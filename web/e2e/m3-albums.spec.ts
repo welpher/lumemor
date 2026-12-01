@@ -1531,12 +1531,14 @@ test.describe('the writable source scenes', () => {
 		await expect(page.locator('.album-bar .album-detail__count')).toHaveAttribute('aria-label', '2 photos');
 
 		// The container's unarchive entry: the button renders for the
-		// archived selection alone, and the landing confirms.
+		// archived selection, beside the same own-asset subset the
+		// `deletable` wall opens (the archive toggle is one of its
+		// pair, so it stays), and the landing confirms.
 		await page.getByRole('checkbox', { name: `Select: ${PHOTO_RW_A_NAME}`, exact: true }).click();
 		const bar = page.getByRole('toolbar', { name: '1 selected' });
 		await expect(bar).toBeVisible();
 		await expect(bar.getByRole('button', { name: 'Unarchive', exact: true })).toBeVisible();
-		await expect(bar.getByRole('button', { name: 'Archive', exact: true })).toHaveCount(0);
+		await expect(bar.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
 		await bar.getByRole('button', { name: 'Unarchive', exact: true }).click();
 		await expect(page.getByText('Unarchived 1 photo.')).toBeVisible();
 		// The container keeps the tile (unarchiving ends no album
