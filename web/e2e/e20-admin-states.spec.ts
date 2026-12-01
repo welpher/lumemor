@@ -26,10 +26,10 @@
 //     under the input they belong to, with the typed text intact and
 //     no toast. Both refusals come from the real server.
 //  4. A failing job on the real stack: a directory album whose source
-//     is removed fails its rescan; the task panel renders the failed
-//     row with a reason and no retry (the rescan's run row carries no
-//     album id, so the trigger is not this panel's), while a stubbed
-//     listing shows all four states' shapes side by side.
+//     is removed fails its rescan; the recent-runs tab renders the
+//     failed row with a reason and no retry (the rescan's run row
+//     carries no album id, so the trigger is not this panel's), while
+//     a stubbed listing shows all four states' shapes side by side.
 
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -336,13 +336,16 @@ test.describe('the administrator scenes', () => {
 		const rescan = await page.request.post(`/api/v1/albums/${encodeURIComponent(albumId)}/rescan`);
 		expect([200, 202]).toContain(rescan.status());
 
-		// The run closes failed: the panel renders the reason, the
-		// danger bar, and NO retry (the rescan's trigger belongs to
-		// the album page -- this listing carries no album id to
-		// re-post). The row SPEAKS its subject (E41): even the failure
-		// names the album it walked.
-		await page.goto('/admin/jobs');
-		const failedRow = page.locator('article.jobs__row').filter({ hasText: 'Album rescan' }).first();
+		// The run closes failed: the recent-runs tab renders the
+		// reason, the danger bar, and NO retry (the rescan's trigger
+		// belongs to the album page -- this listing carries no album
+		// id to re-post). The catalog's card states only the task's
+		// latest line, so the row is read on the history face, scoped
+		// to the history's own list (the cards share the row class).
+		// The row SPEAKS its subject (E41): even the failure names the
+		// album it walked.
+		await page.goto('/admin/jobs?tab=runs');
+		const failedRow = page.locator('.jobs__rows article.jobs__row').filter({ hasText: 'Album rescan' }).first();
 		await expect(failedRow).toBeVisible({ timeout: 60_000 });
 		await expect(failedRow).toContainText('Album rescan · E20 vanishing source');
 		await expect(failedRow.locator('.jobs__badge--failed')).toHaveText('Failed');
@@ -430,9 +433,11 @@ test.describe('the administrator scenes', () => {
 				}
 			})
 		);
-		await page.goto('/admin/jobs');
+		// The run rows render on the recent-runs tab (the catalog is the
+		// default face and its cards would share the row class).
+		await page.goto('/admin/jobs?tab=runs');
 
-		const rowOf = (kind: string) => page.locator('article.jobs__row').filter({ hasText: kind }).first();
+		const rowOf = (kind: string) => page.locator('.jobs__rows article.jobs__row').filter({ hasText: kind }).first();
 
 		// Running: the live bar, the counts in the run's own units and
 		// the start.

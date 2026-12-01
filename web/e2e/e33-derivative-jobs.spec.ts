@@ -25,7 +25,8 @@
 //     rebuild run appears behind the save's back (the job listing
 //     stays empty of the kind). The rebuild dialog opens over the
 //     collapsed card (the deep link), the missing scope is the
-//     default, and the started run converges on the task panel.
+//     default, and the started run converges on the recent-runs
+//     tab.
 //  4. The two scopes pay differently: with two photos whose
 //     derivatives are already on disk at the shipped tile size and
 //     the tile setting then widened, the missing rebuild skips
@@ -358,10 +359,14 @@ test.describe('the administrator scenes', () => {
 		await page.getByTestId('rebuild-start').click();
 		await expect(page.getByTestId('rebuild-dialog')).toBeHidden();
 
-		// The run converges on the task panel with its honest counts:
-		// an empty library's scope is zero assets, visited zero times.
-		await page.goto('/admin/jobs');
-		const row = page.locator('article.jobs__row').filter({ hasText: 'Derivative rebuild' }).first();
+		// The run converges on the recent-runs tab with its honest
+		// counts: an empty library's scope is zero assets, visited zero
+		// times. The catalog's card states only the task's latest
+		// line, so the run's row is read on the history face (and
+		// scoped to the history's own list: the cards share the row
+		// class).
+		await page.goto('/admin/jobs?tab=runs');
+		const row = page.locator('.jobs__rows article.jobs__row').filter({ hasText: 'Derivative rebuild' }).first();
 		await expect(row).toBeVisible();
 		await expect(row.getByText('Succeeded', { exact: true })).toBeVisible({ timeout: 60_000 });
 	});
@@ -454,9 +459,14 @@ test.describe('the administrator scenes', () => {
 		await page.waitForTimeout(5_000);
 		expect((await thumbnailHead(api, photoC)).status).toBe(404);
 
-		// The strip reflects the held switch (the admin sees WHY).
+		// The catalog reflects the held switch (the admin sees WHY):
+		// the pause lives in the task's own row now, which reads Paused
+		// and offers the resume; the clock dial keeps the saved preset
+		// beside it.
 		await page.goto('/admin/jobs');
-		await expect(page.getByTestId('run-pause-thumbnail')).toBeChecked();
+		const thumbnailTask = page.locator('[data-task="thumbnail"]');
+		await expect(thumbnailTask).toContainText('Paused');
+		await expect(thumbnailTask.getByTestId('task-pause-thumbnail')).toHaveText('Resume');
 		await expect(page.getByTestId('run-dial-standard')).toHaveAttribute('aria-pressed', 'true');
 
 		// Lifting the pause: the held job wakes within the hold's
