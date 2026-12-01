@@ -179,9 +179,11 @@
 //     album's pair (created excluded) -- the preference landed in
 //     the creation itself scopes the aggregate, never the album's
 //     own view (scene 11's membership is complete either way).
-// 13. The deletability chain: the deletable wall curates a
-//     DELETE-ONLY selection (the hover check, the batch bar offering
-//     Trash alone), the trash moves the file out of the source, the
+// 13. The deletability chain: the deletable wall curates the
+//     own-asset selection (the hover check, the batch bar offering
+//     favorite / archive / trash -- the one subset the
+//     server-derived `deletable` field opens, whatever the album's
+//     type), the trash moves the file out of the source, the
 //     album's live membership converges to the survivor, the trash
 //     view carries the row, and the restore returns the file -- the
 //     album's fresh answer carries both photos again (the fixture
@@ -1208,7 +1210,7 @@ test.describe('the member viewer scenes', () => {
 // The writable arm of the story (the autonomy chain): the admin's
 // session replays; the scenes walk the probe's TRUE fact, the
 // deletability row it renders (both dialogs), the create-time
-// exclusion's convergence, the delete-only selection the derived
+// exclusion's convergence, the own-asset selection the derived
 // face arms, and the trash/restore round trip that moves the source
 // file itself.
 test.describe('the writable source scenes', () => {
@@ -1395,21 +1397,24 @@ test.describe('the writable source scenes', () => {
 		await expect(page.getByRole('link', { name: PHOTO_RW_A_NAME, exact: true })).toBeVisible();
 		await expect(page.getByRole('link', { name: PHOTO_RW_B_NAME, exact: true })).toBeVisible();
 
-		// The delete-only selection (the wall's capability gate rides
-		// the server-derived `deletable` face -- owner AND writable
-		// AND the switch, the two-layer story's data half: the setting
-		// gates the affordance, the operating system gates the
-		// execution): the hover-reveal check is the selection entry,
-		// one click selects the tile.
+		// The selection (the wall's capability gate rides the
+		// server-derived `deletable` field alone -- the writable
+		// source's conjunction, never the type: the two-layer story's
+		// data half, where the setting gates the affordance and the
+		// operating system gates the execution): the hover-reveal
+		// check is the selection entry, one click selects the tile.
 		await page.getByRole('checkbox', { name: `Select: ${PHOTO_RW_A_NAME}`, exact: true }).click();
 
-		// The batch bar rises with the DELETE-ONLY subset: Trash is
-		// the one action it offers (the album's wall curates deletion
-		// alone -- every other curatable wall's action is absent).
+		// The batch bar rises with the own-asset subset -- the one
+		// subset `deletable` opens (favorite / archive / trash), the
+		// unarchive entry held back by the archived-selection gate
+		// and every album-level or per-row-only affordance absent.
 		const bar = page.getByRole('toolbar', { name: '1 selected' });
 		await expect(bar).toBeVisible();
-		await expect(bar.getByRole('button', { name: 'Trash', exact: true })).toBeVisible();
-		for (const label of ['Favorite', 'Unfavorite', 'Archive', 'Unarchive', 'Restore', 'Add tag']) {
+		for (const label of ['Favorite', 'Archive', 'Trash']) {
+			await expect(bar.getByRole('button', { name: label, exact: true })).toBeVisible();
+		}
+		for (const label of ['Unarchive', 'Restore', 'Add tag']) {
 			await expect(bar.getByRole('button', { name: label, exact: true })).toHaveCount(0);
 		}
 
