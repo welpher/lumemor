@@ -412,6 +412,15 @@ abstract final class LumemorShadows {
   ];
 
   static final List<BoxShadow> bubble = card;
+
+  /// The row switch's knob (mobile.css's `.m-switch::after`).
+  static final List<BoxShadow> switchKnob = [
+    BoxShadow(
+      color: LumemorPalette.night.withValues(alpha: .25),
+      offset: const Offset(0, 2),
+      blurRadius: 4,
+    ),
+  ];
 }
 
 extension LumemorColorsContext on BuildContext {

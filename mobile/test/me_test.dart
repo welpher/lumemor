@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumemor/core/tokens.dart';
 import 'package:lumemor/repository/me_models.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/shell/app_shell.dart';
@@ -127,6 +128,12 @@ void main() {
   ) async {
     await pumpLumemor(tester);
     await _openMe(tester);
+    // The footer sits under the browse, settings and about groups now.
+    await tester.scrollUntilVisible(
+      find.text('Server management lives in the web app, not here.'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(
       find.text('Server management lives in the web app, not here.'),
       findsOneWidget,
@@ -147,6 +154,7 @@ void main() {
           isAdmin: false,
         ),
         deviceRows: const [],
+        instanceData: const MeInstance(address: ''),
       ),
     );
     await _openMe(tester);
@@ -154,4 +162,83 @@ void main() {
     expect(find.text('Xiaoyu'), findsNothing);
     expect(find.text('Light'), findsOneWidget);
   });
+
+  testWidgets('the three groups are Browse, Settings and About', (
+    tester,
+  ) async {
+    await pumpLumemor(tester);
+    await _openMe(tester);
+
+    expect(find.text('Browse'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    // The browse rows reuse the desktop navigation keys (§7.13), and carry no
+    // count: the contract's list responses have no total, so the row exposes
+    // the label alone (a counted row would expose "label · count").
+    for (final label in ['Places', 'Favorites', 'Archive', 'Trash']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^$label · ')), findsNothing);
+    }
+
+    await _scrollMeToBottom(tester);
+    expect(find.text('About'), findsOneWidget);
+    expect(find.text('Instance'), findsOneWidget);
+    expect(find.text('Version'), findsOneWidget);
+    expect(find.text('http://192.168.1.20:8244'), findsOneWidget);
+    expect(find.text('0.1.0'), findsOneWidget);
+  });
+
+  testWidgets('a browse row opens the honest later sheet', (tester) async {
+    await pumpLumemor(tester);
+    await _openMe(tester);
+    await tester.tap(find.text('Favorites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Favorites'), findsWidgets);
+    expect(
+      find.text('The remaining sections arrive in a later update.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the pair row says pairing arrives later', (tester) async {
+    await pumpLumemor(tester);
+    await _openMe(tester);
+    await _scrollMeToBottom(tester);
+    await tester.tap(find.text('Pair a new device'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pair a new device'), findsWidgets);
+    expect(
+      find.text('The remaining sections arrive in a later update.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sign-out is red and says the session store is not here yet', (
+    tester,
+  ) async {
+    await pumpLumemor(tester);
+    await _openMe(tester);
+    await _scrollMeToBottom(tester);
+
+    final label = tester.widget<Text>(find.text('Sign out'));
+    expect(label.style?.color, LumemorColors.light.dangerText);
+
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The remaining sections arrive in a later update.'),
+      findsOneWidget,
+    );
+  });
+}
+
+/// Scrolls the me list to its end (the admin footer), so the groups below the
+/// fold are above the capsule bar and can be tapped.
+Future<void> _scrollMeToBottom(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+    find.text('Server management lives in the web app, not here.'),
+    240,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
 }

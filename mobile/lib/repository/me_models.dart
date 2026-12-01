@@ -22,6 +22,25 @@ class MeProfile {
   final bool isAdmin;
 }
 
+/// The instance this app talks to: its address and the server's own build
+/// version, read for the me page's About group (§7.7).
+///
+/// The contract has no instance-NAME field, so the address is the honest
+/// identity the phone can show; the version comes from the unauthenticated
+/// `GET /server/info`.
+@immutable
+class MeInstance {
+  const MeInstance({required this.address, this.version});
+
+  /// The configured address, or an empty string when the app is not paired.
+  final String address;
+
+  /// The server's build version; null when the instance did not answer.
+  final String? version;
+
+  bool get isConfigured => address.isNotEmpty;
+}
+
 @immutable
 class MeDevice {
   const MeDevice({

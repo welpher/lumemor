@@ -11,6 +11,10 @@ class FakeMeRepository implements MeRepository {
       email: 'xiaoyu@example.com',
       isAdmin: false,
     ),
+    this.instanceData = const MeInstance(
+      address: 'http://192.168.1.20:8244',
+      version: '0.1.0',
+    ),
     List<MeDevice>? deviceRows,
   }) : deviceRows = [
          ...(deviceRows ??
@@ -33,6 +37,7 @@ class FakeMeRepository implements MeRepository {
        ];
 
   final MeProfile profileData;
+  final MeInstance instanceData;
   final List<MeDevice> deviceRows;
 
   /// Every revoke lands here in order.
@@ -40,6 +45,9 @@ class FakeMeRepository implements MeRepository {
 
   @override
   Future<MeProfile> profile() async => profileData;
+
+  @override
+  Future<MeInstance> instance() async => instanceData;
 
   @override
   Future<List<MeDevice>> devices() async => List.unmodifiable(deviceRows);

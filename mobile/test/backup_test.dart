@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumemor/repository/timeline_models.dart';
+import 'package:lumemor/shell/capsule_bar.dart';
+import 'package:lumemor/shell/toggle_switch.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_timeline_repository.dart';
@@ -124,5 +126,103 @@ void main() {
       find.text('The remaining sections arrive in a later update.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the four switches carry their reasons and the design defaults', (
+    tester,
+  ) async {
+    await pumpLumemor(
+      tester,
+      data: _snapshot(const BackupSnapshot(phase: BackupPhase.paused)),
+    );
+    await _openBackup(tester);
+
+    final switches = tester
+        .widgetList<LumemorToggleSwitch>(find.byType(LumemorToggleSwitch))
+        .toList();
+    expect(switches.map((row) => row.semanticLabel), [
+      'Automatic backup',
+      'Wi-Fi only',
+      'Only while charging',
+      'Delete originals after upload',
+    ]);
+    // Three on, delete-originals off (§7.8's default).
+    expect(switches.map((row) => row.value), [true, true, true, false]);
+
+    // The reason line under each label is part of the row, not decoration.
+    expect(find.text('Keeps going with the app closed.'), findsOneWidget);
+    expect(find.text('Mobile data is expensive.'), findsOneWidget);
+    expect(
+      find.text('Saves battery; plug in overnight and it uploads.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Only deleted once the server verifies the checksum.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a switch flips in local state -- nothing is persisted', (
+    tester,
+  ) async {
+    await pumpLumemor(
+      tester,
+      data: _snapshot(const BackupSnapshot(phase: BackupPhase.paused)),
+    );
+    await _openBackup(tester);
+
+    await tester.tap(find.text('Automatic backup'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete originals after upload'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widgetList<LumemorToggleSwitch>(find.byType(LumemorToggleSwitch))
+          .map((row) => row.value),
+      [false, true, true, true],
+    );
+  });
+
+  testWidgets('the background note is the page footer', (tester) async {
+    await pumpLumemor(
+      tester,
+      data: _snapshot(const BackupSnapshot(phase: BackupPhase.paused)),
+    );
+    await _openBackup(tester);
+
+    final note = find.textContaining('Backup runs in the background');
+    await tester.scrollUntilVisible(
+      note,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(note, findsOneWidget);
+    // It sits below the range/cleanup rows, not above them.
+    expect(
+      tester.getTopLeft(note).dy,
+      greaterThan(tester.getTopLeft(find.text('Which albums to back up')).dy),
+    );
+  });
+
+  testWidgets('the pushed backup page says "back", not "close"', (
+    tester,
+  ) async {
+    await pumpLumemor(
+      tester,
+      data: _snapshot(const BackupSnapshot(phase: BackupPhase.paused)),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LumemorCapsule),
+        matching: find.text('Me'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Backup is off'));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('Back'), findsOneWidget);
+    expect(find.bySemanticsLabel('Close'), findsNothing);
   });
 }

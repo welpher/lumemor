@@ -6,8 +6,10 @@ import 'me_repository.dart';
 /// The "me" surface over the generated HTTP client.
 class ApiMeRepository implements MeRepository {
   ApiMeRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+    : _session = session,
+      _client = LumemorApiClient(session);
 
+  final DevSession _session;
   final LumemorApiClient _client;
 
   @override
@@ -15,6 +17,12 @@ class ApiMeRepository implements MeRepository {
 
   @override
   Future<List<MeDevice>> devices() => _client.fetchDevices();
+
+  @override
+  Future<MeInstance> instance() async => MeInstance(
+    address: _session.address,
+    version: await _client.fetchServerVersion(),
+  );
 
   @override
   Future<void> revokeDevice(String id) => _client.revokeDevice(id);

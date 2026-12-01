@@ -14,6 +14,9 @@ abstract interface class MeRepository {
 
   Future<List<MeDevice>> devices();
 
+  /// The instance's address and build version (the About group).
+  Future<MeInstance> instance();
+
   Future<void> revokeDevice(String id);
 }
 
@@ -27,6 +30,9 @@ class EmptyMeRepository implements MeRepository {
 
   @override
   Future<List<MeDevice>> devices() async => const [];
+
+  @override
+  Future<MeInstance> instance() async => const MeInstance(address: '');
 
   @override
   Future<void> revokeDevice(String id) async {}
@@ -44,4 +50,8 @@ final meProfileProvider = FutureProvider<MeProfile>(
 
 final meDevicesProvider = FutureProvider<List<MeDevice>>(
   (ref) => ref.watch(meRepositoryProvider).devices(),
+);
+
+final meInstanceProvider = FutureProvider<MeInstance>(
+  (ref) => ref.watch(meRepositoryProvider).instance(),
 );

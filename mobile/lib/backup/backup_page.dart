@@ -9,19 +9,22 @@ import '../repository/timeline_repository.dart';
 import '../shell/bottom_sheet.dart';
 import '../shell/pushed_page.dart';
 import '../shell/state_view.dart';
+import '../shell/toggle_switch.dart';
 
-/// The backup detail (§7.8): the state hero, then the range/cleanup/conflict
-/// rows a phone can honestly offer today.
+/// The backup detail (§7.8): the state hero, the switch group, then the
+/// range/cleanup/conflict rows a phone can honestly offer today.
 ///
 /// NO BACKUP ENDPOINT YET: the snapshot comes from the timeline repository --
 /// the same dev-session seam the timeline's backup entry reads -- and
 /// `LUMEMOR_BACKUP_STATE` flips the five-state card for a device walk-through.
-/// The README records this; nothing here invents an API.
+/// The four switches flip in local state only; they persist nowhere until the
+/// backup engine owns them. The README records this; nothing here invents an
+/// API.
 class LumemorBackupPage extends ConsumerWidget {
   const LumemorBackupPage({super.key, this.backLabel});
 
   /// The pushed page's back label: the timeline entry says "back to the
-  /// timeline", the me card says "close" (there is no generic back key yet).
+  /// timeline"; the me card says the generic "back" (the default).
   final String? backLabel;
 
   @override
@@ -29,7 +32,7 @@ class LumemorBackupPage extends ConsumerWidget {
     final async = ref.watch(timelineProvider);
     return LumemorPushedPage(
       title: context.t('mobile_backup_entry'),
-      backLabel: backLabel ?? context.t('common_close'),
+      backLabel: backLabel,
       child: async.when(
         loading: () =>
             LumemorStateView.loading(body: context.t('timeline_loading')),
@@ -72,6 +75,8 @@ class _BackupBody extends StatelessWidget {
       children: [
         _BackupHero(snapshot: snapshot),
         const SizedBox(height: 16),
+        const _BackupSwitchGroup(),
+        const SizedBox(height: 20),
         _Group(
           children: [
             _BackupRow(
@@ -97,7 +102,76 @@ class _BackupBody extends StatelessWidget {
               ),
           ],
         ),
+        const SizedBox(height: 16),
+        Text(
+          context.t('mobile_backup_background_note'),
+          style: LumemorType.caption.copyWith(
+            fontSize: 11.5,
+            height: 1.45,
+            color: context.colors.textFaint,
+          ),
+        ),
         const SizedBox(height: 20),
+      ],
+    );
+  }
+}
+
+/// The four switches (§7.8). The reason line under each label is not
+/// decoration: it is why the default is what it is. Delete-originals defaults
+/// off and its reason is painted in the danger role -- the one switch that
+/// removes something from the phone.
+///
+/// LOCAL STATE ONLY: there is no backup endpoint in this slice, so the four
+/// values live here and vanish with the page. They persist nowhere until the
+/// backup engine owns them (the README says so).
+class _BackupSwitchGroup extends StatefulWidget {
+  const _BackupSwitchGroup();
+
+  @override
+  State<_BackupSwitchGroup> createState() => _BackupSwitchGroupState();
+}
+
+class _BackupSwitchGroupState extends State<_BackupSwitchGroup> {
+  // The design specimen's defaults (§7.8): three on, delete-originals off.
+  bool _auto = true;
+  bool _wifiOnly = true;
+  bool _chargingOnly = true;
+  bool _deleteOriginals = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Group(
+      children: [
+        _BackupSwitchRow(
+          icon: Icons.cloud_upload_outlined,
+          labelKey: 'mobile_backup_auto',
+          noteKey: 'mobile_backup_auto_note',
+          value: _auto,
+          onChanged: (value) => setState(() => _auto = value),
+        ),
+        _BackupSwitchRow(
+          icon: Icons.wifi_rounded,
+          labelKey: 'mobile_backup_wifi_only',
+          noteKey: 'mobile_backup_wifi_only_note',
+          value: _wifiOnly,
+          onChanged: (value) => setState(() => _wifiOnly = value),
+        ),
+        _BackupSwitchRow(
+          icon: Icons.battery_charging_full_rounded,
+          labelKey: 'mobile_backup_charging_only',
+          noteKey: 'mobile_backup_charging_only_note',
+          value: _chargingOnly,
+          onChanged: (value) => setState(() => _chargingOnly = value),
+        ),
+        _BackupSwitchRow(
+          icon: Icons.delete_outline_rounded,
+          labelKey: 'mobile_backup_delete_originals',
+          noteKey: 'mobile_backup_delete_originals_note',
+          value: _deleteOriginals,
+          danger: true,
+          onChanged: (value) => setState(() => _deleteOriginals = value),
+        ),
       ],
     );
   }
@@ -277,6 +351,98 @@ class _Group extends StatelessWidget {
             children[index],
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// One switch row: the icon, the label with its reason line, and the switch.
+/// The whole row toggles, so the switch and its explanation cannot disagree
+/// about what the tap did.
+class _BackupSwitchRow extends StatelessWidget {
+  const _BackupSwitchRow({
+    required this.icon,
+    required this.labelKey,
+    required this.noteKey,
+    required this.value,
+    required this.onChanged,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String labelKey;
+  final String noteKey;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final label = context.t(labelKey);
+    final note = context.t(noteKey);
+    return Semantics(
+      toggled: value,
+      label: '$label. $note',
+      onTap: () => onChanged(!value),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: danger
+                      ? colors.danger.withValues(alpha: .12)
+                      : colors.accentSoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: 17,
+                  color: danger ? colors.dangerText : colors.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: LumemorType.bodyFamily,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: colors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      note,
+                      style: LumemorType.caption.copyWith(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: danger ? colors.dangerText : colors.textFaint,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              LumemorToggleSwitch(
+                value: value,
+                onChanged: onChanged,
+                semanticLabel: label,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

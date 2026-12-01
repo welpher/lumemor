@@ -5,8 +5,9 @@ instance. This tree currently holds the **shell, timeline, people, albums,
 me and backup slice**: the app skeleton, the shell (tabs, collapsed top bar,
 sheet, states), the timeline with long-press selection, the people tab with
 the unnamed groups and the naming dialog, the read-only album wall and album
-detail, the me tab with the backup card, and the backup detail's five-state
-hero. Viewer, search, places, pairing and memory playback are later slices.
+detail, the me tab with the backup card, its three groups and the backup
+detail's five-state hero and switch group. Viewer, search, places, pairing
+and memory playback are later slices.
 
 ## Running it
 
@@ -65,10 +66,10 @@ repository with `test/support/fake_timeline_repository.dart`.
   pick a different face. The web's `system-ui` body stack becomes the
   bundled neutral face on mobile; the @fontsource OFL text ships beside the
   files. MaterialIcons is bundled for the same golden reason.
-- **Copy**: the shared files now carry the mobile key table (47 keys,
+- **Copy**: the shared files now carry the mobile key table (64 keys,
   landed 2026-12-01: the `mobile_*` family, `nav_me`, `action_more`,
-  `mobile_favorite_done`, `mobile_trash_done`, and the people family
-  `mobile_unnamed_*` / `mobile_name_*`). `tool/gen_i18n.dart`
+  `action_back`, `mobile_favorite_done`, `mobile_trash_done`, and the people
+  family `mobile_unnamed_*` / `mobile_name_*`). `tool/gen_i18n.dart`
   compiles `i18n/en.json` and `i18n/zh-Hans.json` into
   `lib/core/i18n_catalog.g.dart` (committed; a test fails on drift), and
   `lib/core/i18n.dart` is the tiny lookup layer with the ICU plural subset
@@ -83,6 +84,11 @@ repository with `test/support/fake_timeline_repository.dart`.
 - **Icons**: Material's icon set is the app's icon language: 24px tab
   icons, 22px top-bar icons, and a custom dashed ring for the Live Photo
   badge.
+- **The switch**: `lib/shell/toggle_switch.dart` rebuilds the design's
+  `.m-switch` (51×31 track, 27px knob, `success` when on, text at 18% when
+  off) on the tokens; Material's `Switch` is not used for the same reason as
+  its palette. The whole row toggles, so the label and its reason line and
+  the switch cannot disagree about what a tap did.
 - **HTTP client**: the app uses the contract's **generated Dart client**
   (`openapi/generated/mobile`, package `lumemor_api`, a path dependency).
   The codegen leg now runs `build_runner`, so the package analyzes and
@@ -171,19 +177,35 @@ the timeline; the album itself is never the target.
 
 Me (§7.7): the backup card first, in one of the five states; the account row
 (name / email / role) opening a read-only account sheet with no password
-change; the settings group with the three-way appearance (the shared
-`lumemor:theme` key), the resolved language, and the signed-in device list
-(current marker, last seen, sign-out for the others); and the footer line
-that says server management lives in the web app.
+change; then the three groups the design pins -- **Browse** (places /
+favorites / archive / trash, reusing the desktop `nav_*` keys and carrying no
+counts), **Settings** (the three-way appearance on the shared `lumemor:theme`
+key, the resolved language, the signed-in device list with its real revoke,
+and the pair-a-new-device row), and **About** (the instance's address and its
+own build version from `GET /server/info`); the red sign-out row; and the
+footer line that says server management lives in the web app.
 
 Backup (§7.8): the five-state hero (completed / running / waiting for Wi-Fi /
 failed / paused) with the count, size, last time, a progress bar derived
-from the state and the batch line; the scope and cleanup rows; and the
-duplicate-in-trash row with its remaining days. The snapshot comes from the
-timeline repository until a backup engine exists -- no endpoint is invented.
+from the state and the batch line; the four-switch group (automatic backup /
+Wi-Fi only / only while charging / delete originals, each with the one-line
+reason the design pins, delete-originals default off and painted in the
+danger role); the scope and cleanup rows; the duplicate-in-trash row with its
+remaining days; and the background-limits note at the foot. The snapshot comes
+from the timeline repository until a backup engine exists -- no endpoint is
+invented.
+
+Pushed pages now carry `action_back` as their back button's name; the
+timeline's backup entry and the person detail keep their more specific
+"back to the timeline" / "back to people" labels.
 
 Known limits of this slice:
 
+- **The four backup switches hold local state only.** There is no backup
+  endpoint in this slice, so a flip lives in the page's `State` and is gone
+  when the page is gone -- nothing is written to the phone or the server. The
+  values persist once the backup engine owns the settings (the same block that
+  wires the real snapshot).
 - The unnamed list's contract (`GET /people/unnamed`) carries the face
   count, the crop and the id -- no photo count and no years. The row's
   "N photos · most often in Y" therefore comes from one
@@ -196,24 +218,23 @@ Known limits of this slice:
   timeline today.
 - The people tab's empty/loading/error faces come from the two people
   providers; there is no pull-to-refresh (§7.3's rule for the timeline).
-
-- **The backup switch group is not rendered.** §7.13 lists the five state
-  keys, the scope/cleanup/conflict rows and `mobile_trash_days`, but it has
-  no keys for the four switch labels (automatic backup, Wi-Fi only, charging
-  only, delete originals) or their one-line reasons, and no key for the
-  background-limits footer. Per the slice's key rule, the switches were not
-  added to `i18n/*.json`; they wait for the design table's ratification.
-  The scope and cleanup rows open the honest "arrives later" sheet: listing
-  the system album library and deleting phone originals needs the asset
-  library plugin and an OS delete seam, neither of which this slice adds.
-- **The me page's browse and about groups, the pair-a-new-device row and
-  sign-out are deferred** for the same key reason: §7.13 has no section
-  labels ("Browse"/"About"), no instance/version rows, no pair-new-device
-  label, and the app has no sign-in/session store to sign out of yet. The
-  device list keeps its real action (revoking another session).
+- **The browse rows open the honest "arrives later" sheet**, and so do the
+  pair-a-new-device and sign-out rows. Places, favorites, archive and trash
+  have no mobile surface yet; pairing is its own slice (§7.12); and the app
+  has no session store to sign out of -- its token is a build-time define.
+  None of the three pretends to work: each says what is missing.
+- **The scope and cleanup rows open the honest "arrives later" sheet**:
+  listing the system album library and deleting phone originals needs the
+  asset library plugin and an OS delete seam, neither of which this slice
+  adds.
 - **The browse counts** (places / favorites / archive / trash) are not shown:
   the contract's list responses carry no total, and walking every page to
   fake one would be dishonest. A counts field or endpoint closes this.
+- **The About group's instance row shows the address, not a name**: the
+  contract has no instance-name field, so the address the app was pointed at
+  is the honest identity. The version row is the instance's own build version
+  (`GET /server/info`, unauthenticated); a dash stands where either is
+  missing rather than a placeholder value.
 - The album wall loads the first member page (60); incremental paging is not
   wired in this slice. An album keeps its archived members (the contract's
   container rule), so after Archive the detail keeps the photos on screen
@@ -229,9 +250,10 @@ sheet (playback is a later slice).
 
 ## The mobile key table
 
-The 47 keys the mobile surfaces own are in both locales (922 keys each;
-`python3 scripts/check_i18n.py` reports 922). This slice added **no keys**:
-albums, me and backup render only §7.13's existing values plus desktop keys
+The 64 keys the mobile surfaces own are in both locales (939 keys each;
+`python3 scripts/check_i18n.py` reports 939). This follow-up added the 17
+keys §7.13's 2026-12-01 pin three ratified -- nothing else: the albums, me and
+backup surfaces still render the pin's values plus desktop keys
 (`albums_own_section` / `albums_shared_section` / `albums_shared_by` /
 `albums_excluded_badge` / `shared_readonly_badge` / `albums_photo_count` /
 `album_all_photos`, `account_menu`, `settings_*`, `theme_*`, `nav_*`).
@@ -241,7 +263,14 @@ albums, me and backup render only §7.13's existing values plus desktop keys
 | 4th tab and its page title | `nav_me` |
 | Select all / cancel / count | `mobile_select_all` / `mobile_select_cancel` / `mobile_select_count` |
 | Backup entry name + five states | `mobile_backup_entry` + `mobile_backup_done` / `_running` / `_waiting_wifi` / `_failed` / `_paused` |
+| Backup switches and their reasons | `mobile_backup_auto` / `_auto_note` / `_wifi_only` / `_wifi_only_note` / `_charging_only` / `_charging_only_note` / `_delete_originals` / `_delete_originals_note` |
+| Backup background note | `mobile_backup_background_note` |
 | Backup rows | `mobile_backup_scope` / `mobile_backup_cleanup` / `mobile_backup_conflict` / `mobile_trash_days` |
+| Me group labels | `mobile_me_browse` / `mobile_me_settings` / `mobile_me_about` |
+| Me rows | `mobile_me_pair_device` / `mobile_me_sign_out` / `mobile_me_instance` / `mobile_me_version` |
+| Browse rows (reused desktop keys) | `nav_places` / `nav_favorites` / `nav_archived` / `nav_trash` |
+| Settings rows (reused desktop keys) | `settings_appearance_title` / `settings_appearance_locale` / `settings_devices_title` |
+| Generic back (pushed pages) | `action_back` |
 | Favorite echo | `mobile_favorite_done` (`{count}` plural) |
 | Trash echo | `mobile_trash_done` (`{count}` plural) |
 | Fourth action | `action_more` (the sheet body reuses `nav_coming_later`) |
@@ -254,6 +283,15 @@ The rest are for later slices: the pairing family
 `mobile_pair_found_hint`, `mobile_pair_connect`, `mobile_pair_rescan`,
 `mobile_pair_qr`, `mobile_pair_manual`) and the places family
 (`mobile_places_list`, `mobile_places_map`).
+
+**One naming note**: the pin three refers to the reused desktop keys as
+`settings_appearance` / `settings_language` / `settings_devices`, but those
+exact names do not exist in the catalog -- the desktop's real keys for those
+three labels are `settings_appearance_title` ("Appearance"),
+`settings_appearance_locale` ("Language") and `settings_devices_title`
+("Signed-in devices"). The me rows read those three, i.e. the same values the
+web settings page renders, so no copy was invented and no key was added; only
+the pin's spelling of the key names is looser than the file.
 
 ## Goldens
 
