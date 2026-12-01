@@ -458,11 +458,11 @@ function detailFrom(body: unknown, albumId: string): AlbumDetail | null {
 	if (candidate.inTimeline !== undefined && candidate.inTimeline !== true && candidate.inTimeline !== false) {
 		return null;
 	}
-	// The deletion faces ride the directory albums: the probe's
-	// `sourceWritable` fact (both roles), the owner's
-	// `allowAppWrites` switch and the derived `deletable`
-	// affordance (the owner's view alone) -- each optional, but a
-	// present value must be the boolean it names.
+	// The deletion faces: the probe's `sourceWritable` fact rides
+	// the directory albums (both roles), the owner's `allowAppWrites`
+	// switch the directory and sync albums, and `deletable` every
+	// type with one honest answer -- each optional, but a present
+	// value must be the boolean it names.
 	if (candidate.sourceWritable !== undefined && typeof candidate.sourceWritable !== 'boolean') {
 		return null;
 	}
@@ -533,12 +533,15 @@ export async function listAlbums(fetcher: typeof fetch = globalThis.fetch): Prom
 /**
  * GET /api/v1/albums/{albumId}: the album's metadata as the caller
  * sees it -- `callerRole` decides the write affordances, `shares`
- * rides the owner's view alone, `rootPath` and the deletion faces
- * (`sourceWritable`, the owner's `allowAppWrites` and the derived
- * `deletable`) the directory albums, `inTimeline` the excludable
- * kinds. The caller's OWN sync album answers here (read-only, the
- * default album); a 404 is the anti-enumeration pair (unknown id,
- * another account's unshared album, every foreign sync album).
+ * rides the owner's view alone, `rootPath` and `sourceWritable` the
+ * directory albums, the photo-level `deletable` (and the owner's
+ * `allowAppWrites` switch) every type that has one honest answer --
+ * the sync album's built-in true, the directory album's conjunction;
+ * a memory album omits it -- and `inTimeline` the excludable kinds.
+ * The caller's OWN sync album answers here (system-managed at the
+ * album level, its photos the caller's own -- the default album); a
+ * 404 is the anti-enumeration pair (unknown id, another account's
+ * unshared album, every foreign sync album).
  */
 export async function fetchAlbumDetail(
 	albumId: string,

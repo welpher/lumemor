@@ -19,18 +19,16 @@ import Page from './+page.svelte';
 // finish is an event and lands as a toast) / the remove (the
 // un-ingest, behind its
 // semantics-stating confirm), the owner of the sync album (the
-// default album) NOTHING album-level -- system-managed, read-only,
+// default album) NOTHING album-level -- system-managed at that level,
 // the localized display name for the title -- a viewer the exclusion
 // toggle alone (the departure went with the revoke endpoint it
 // rode) -- over the wall that pages the album's own timeline,
-// curating the ROWS' ownership: the sync album's every row is the
-// caller's own blob copy, so its owner curates the own-asset subset
-// (favorite / archive / trash, the unarchive entry behind the
-// archived-selection gate) whatever `deletable` says (that face
-// answers the disk-facing directory question); the directory album
-// keeps the unarchive-and-delete pair exactly when the
-// server-derived `deletable` face holds (owner AND
-// writable AND the switch), a member's per-user favorite toggle
+// curating the ROWS' ownership behind ONE server-derived field: an
+// owner's `deletable === true` (the sync album's built-in true, the
+// directory album's writable-source conjunction) opens the
+// own-asset subset (favorite / archive / trash, the unarchive entry
+// behind the archived-selection gate) -- the type never enters the
+// gate -- a member's per-user favorite toggle
 // alone (the archive switch resolves the caller's own rows, so
 // another account's album has none to write). The album is a
 // reference container: its wall keeps archived members, and the
@@ -332,10 +330,9 @@ test('the owner detail renders the contextual bar, the count and the items grid'
 		expect(() => buttonByLabel(label), label).toThrow();
 	}
 
-	// THE NO-SELECTION WALL: a read-only source's tiles are pure
-	// navigation -- no hover checkbox, no select-mode entry, no
-	// batch bar ever rises (the deletable face is the writable
-	// directory album's own).
+	// THE NO-SELECTION WALL: a read-only source answers `deletable`
+	// false, so its tiles are pure navigation -- no hover checkbox,
+	// no select-mode entry, no batch bar ever rises.
 	expect(tiles()).toHaveLength(2);
 	expect(document.body.querySelector('.tile__check')).toBeNull();
 	expect(document.body.querySelector('.batchbar')).toBeNull();
@@ -574,9 +571,9 @@ test('the directory detail: the edit dialog, the autonomy faces and the live res
 	// THE DELETABLE WALL: the derived face holds, so the wall's
 	// selection machinery is wired -- the tiles carry the hover
 	// check affordance and a selection raises the batch bar with the
-	// delete action (no favorite, no archive, no restore) beside the
-	// container's unarchive entry, which stays out of sight while the
-	// selection holds no archived member.
+	// own-asset subset (the one subset `deletable` opens, whatever
+	// the album's type), the container's unarchive entry staying out
+	// of sight while the selection holds no archived member.
 	const check = tiles()[0]?.querySelector<HTMLElement>('.tile__check');
 	expect(check).not.toBeNull();
 	check?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -584,10 +581,12 @@ test('the directory detail: the edit dialog, the autonomy faces and the live res
 	const bar = document.body.querySelector<HTMLElement>('.batchbar');
 	expect(bar).not.toBeNull();
 	expect(bar?.getAttribute('role')).toBe('toolbar');
-	for (const label of ['Favorite', 'Archive', 'Unarchive', 'Restore']) {
+	for (const label of ['Unarchive', 'Restore', 'Add tag']) {
 		expect(() => buttonByLabel(label, bar as ParentNode), label).toThrow();
 	}
-	expect(() => buttonByLabel('Trash', bar as ParentNode)).not.toThrow();
+	for (const label of ['Favorite', 'Archive', 'Trash']) {
+		expect(() => buttonByLabel(label, bar as ParentNode), label).not.toThrow();
+	}
 	unmount(page);
 	flushSync();
 });
@@ -647,13 +646,18 @@ test('the sync album detail: the localized title, zero album-level actions, the 
 	// set's sync arm renders NOTHING album-level: system-managed, no
 	// rename, no cover, no audience, no album delete, no exclusion
 	// toggle, no rescan -- absent never disabled. The WALL, though,
-	// is the caller's own assets: the own-asset subset curates there.
+	// is the caller's own assets: the server answers `deletable`
+	// true by construction (the built-in, locked-on switch), and
+	// that field alone opens the own-asset subset.
 	detailState = {
 		...detailState,
 		title: 'Sync',
 		type: 'sync',
 		coverAssetIds: [],
-		shares: []
+		shares: [],
+		sourceWritable: undefined,
+		allowAppWrites: true,
+		deletable: true
 	};
 	const batchPosts: Array<{ action: string; ids: string[] }> = [];
 	const fetchMock = stubFetch(
@@ -729,7 +733,16 @@ test('the sync album’s unarchive entry appears only for an archived selection'
 	// The same own-asset subset: `unhide` rides the array, and the
 	// bar's existing archived-selection gate decides whether it
 	// renders -- exactly the timeline's behaviour.
-	detailState = { ...detailState, title: 'Sync', type: 'sync', coverAssetIds: [], shares: [] };
+	detailState = {
+		...detailState,
+		title: 'Sync',
+		type: 'sync',
+		coverAssetIds: [],
+		shares: [],
+		sourceWritable: undefined,
+		allowAppWrites: true,
+		deletable: true
+	};
 	const archivedItems = [
 		item('a1', '2026-11-02T10:00:00Z', { isArchived: true }),
 		item('a2', '2026-10-13T12:30:00Z')
