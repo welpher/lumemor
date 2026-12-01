@@ -1,0 +1,25 @@
+# The repository's override of the generator's own analysis_options
+# template (wired in by `templateDir` in openapi/codegen/mobile.yaml).
+#
+# WHY AN OVERRIDE: this package is committed so that it can be analyzed and
+# compiled -- `dart analyze openapi/generated/mobile` is the proof, and it
+# has to exit clean. The generator's API templates import `error.dart` and
+# `json_object.dart` unconditionally and keep one serializer field that some
+# operations never read, which the Dart 3.14 analyzer reports as hints
+# (unused_import, duplicate_import, unused_field). The alternative to
+# silencing them here is editing lib/ after every regeneration, which this
+# package forbids; suppressing three hints for a generated-only tree keeps
+# lib/ byte-for-byte the generator's output.
+analyzer:
+  language:
+    strict-inference: true
+    strict-raw-types: true
+    strict-casts: false
+  exclude:
+    - test/*.dart{{#useJsonSerializable}}
+    - lib/{{sourceFolder}}/model/*.g.dart{{/useJsonSerializable}}
+  errors:
+    deprecated_member_use_from_same_package: ignore
+    duplicate_import: ignore
+    unused_import: ignore
+    unused_field: ignore
