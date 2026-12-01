@@ -222,9 +222,18 @@
 //     listing is empty, the unnamed region carries exactly the
 //     read-only pair's cluster, and the purged cluster's detail is a
 //     404 like an unknown id.
+// 17. The count idiom's two numbers: one photo and one video are
+//     uploaded into the sync album (two live members, one photo), and
+//     the card's and the bar's "N photos" read the photo count while
+//     the wall keeps both tiles.
+// 18. The sync album's wall curates the caller's own assets: the two
+//     members are checked, the batch bar carries the own-asset subset
+//     (favorite / archive / trash -- no unarchive without an archived
+//     row, and nothing album-level), one favorite lands with no
+//     confirm, the selection clears, and the stored state reads back.
 //
 // THE STATE HANDOFF: the scenes are serial (one stack, one story --
-// see playwright.config.ts). Scenes 1-7, 10-13 and 14-16 share the
+// see playwright.config.ts). Scenes 1-7, 10-13 and 14-18 share the
 // admin's browser session (scene 1 signs in and saves the storage
 // state); scene 8 signs the member in through a fresh context and
 // saves their own; scene 9 replays the member's, and the removal
@@ -1990,5 +1999,55 @@ test.describe('the removal scenes', () => {
 		await expect(page.locator('.album-detail__count')).toHaveAttribute('aria-label', '1 photo');
 		await expect(page.locator('a.tile__link')).toHaveCount(2);
 		await expect(page.locator('.tile__badge--video')).toHaveCount(1);
+	});
+
+	test('scene 18: the sync album’s wall curates the caller’s own assets', async ({ page }) => {
+		// The 2026-12-01 pin: the sync album's rows are the caller's
+		// own blob copies, so the wall supports multi-select with the
+		// own-asset subset -- while the ALBUM-level actions stay at
+		// zero. The two members scene 17 uploaded are the selection.
+		// (Runs last: the favorite flips the two rows' per-user state,
+		// and no earlier scene reads it.)
+		await page.goto('/albums');
+		await page.locator('a.album-card').filter({ hasText: 'My photos' }).click();
+		await expect(page).toHaveURL(/\/albums\/[0-9a-f-]+$/);
+		await expect(page.locator('a.tile__link')).toHaveCount(2);
+
+		// Album-level: the contextual bar's action slot holds nothing
+		// (no properties, no cover, no rescan, no remove) -- the
+		// system-managed face, absent never disabled.
+		await expect(page.locator('.album-detail__actions button')).toHaveCount(0);
+
+		// The selection entry is the tiles' checks; each click raises
+		// the bar with the honest count.
+		await page.getByRole('checkbox', { name: `Select: ${MIXED_PHOTO_NAME}`, exact: true }).click();
+		await expect(page.getByRole('toolbar', { name: '1 selected' })).toBeVisible();
+		await page.getByRole('checkbox', { name: `Select: ${MIXED_VIDEO_NAME}`, exact: true }).click();
+		const bar = page.getByRole('toolbar', { name: '2 selected' });
+		await expect(bar).toBeVisible();
+
+		// The own-asset subset: favorite / archive / trash, the
+		// unarchive entry held back by the archived-selection gate,
+		// and no album-level or dialog affordance on the bar.
+		await expect(bar.getByRole('button', { name: 'Favorite', exact: true })).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Trash', exact: true })).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Clear selection', exact: true })).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Unarchive', exact: true })).toHaveCount(0);
+		await expect(bar.getByRole('button', { name: 'Add tag', exact: true })).toHaveCount(0);
+		await expect(bar.getByRole('button', { name: 'Remove from album', exact: true })).toHaveCount(0);
+
+		// The safe, reversible action: favorite needs no confirm, the
+		// pass lands and the success arm clears the selection.
+		await bar.getByRole('button', { name: 'Favorite', exact: true }).click();
+		await expect(page.getByRole('toolbar', { name: '2 selected' })).toHaveCount(0);
+
+		// Re-selecting reads the stored state back (the toggle now
+		// offers Unfavorite), then the bar's own Clear drops it.
+		await page.getByRole('checkbox', { name: `Select: ${MIXED_PHOTO_NAME}`, exact: true }).click();
+		const again = page.getByRole('toolbar', { name: '1 selected' });
+		await expect(again.getByRole('button', { name: 'Unfavorite', exact: true })).toBeVisible();
+		await again.getByRole('button', { name: 'Clear selection', exact: true }).click();
+		await expect(page.getByRole('toolbar')).toHaveCount(0);
 	});
 });
