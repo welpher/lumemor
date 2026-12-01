@@ -19,12 +19,17 @@ import Page from './+page.svelte';
 // finish is an event and lands as a toast) / the remove (the
 // un-ingest, behind its
 // semantics-stating confirm), the owner of the sync album (the
-// default album) NOTHING -- system-managed, read-only, the
-// localized display name for the title -- a viewer the exclusion
+// default album) NOTHING album-level -- system-managed, read-only,
+// the localized display name for the title -- a viewer the exclusion
 // toggle alone (the departure went with the revoke endpoint it
 // rode) -- over the wall that pages the album's own timeline,
-// curating the role's action subset: the unarchive-and-delete pair
-// exactly when the server-derived `deletable` face holds (owner AND
+// curating the ROWS' ownership: the sync album's every row is the
+// caller's own blob copy, so its owner curates the own-asset subset
+// (favorite / archive / trash, the unarchive entry behind the
+// archived-selection gate) whatever `deletable` says (that face
+// answers the disk-facing directory question); the directory album
+// keeps the unarchive-and-delete pair exactly when the
+// server-derived `deletable` face holds (owner AND
 // writable AND the switch), a member's per-user favorite toggle
 // alone (the archive switch resolves the caller's own rows, so
 // another account's album has none to write). The album is a
@@ -635,12 +640,14 @@ test('the container keeps an archived member, and the owner unarchives it from t
 	flushSync();
 });
 
-test('the sync album detail: the localized title, the grid, and zero write affordances', async () => {
+test('the sync album detail: the localized title, zero album-level actions, the owner’s own-asset wall', async () => {
 	// The caller's own sync album -- the default album. The stored
 	// title is the internal system label; the header (and the
 	// document title) render the localized display name. The action
-	// set's sync arm renders NOTHING: system-managed, no write
-	// affordance of any arm, absent never disabled.
+	// set's sync arm renders NOTHING album-level: system-managed, no
+	// rename, no cover, no audience, no album delete, no exclusion
+	// toggle, no rescan -- absent never disabled. The WALL, though,
+	// is the caller's own assets: the own-asset subset curates there.
 	detailState = {
 		...detailState,
 		title: 'Sync',
@@ -648,7 +655,16 @@ test('the sync album detail: the localized title, the grid, and zero write affor
 		coverAssetIds: [],
 		shares: []
 	};
-	vi.stubGlobal('fetch', stubFetch(detailRoutes()));
+	const batchPosts: Array<{ action: string; ids: string[] }> = [];
+	const fetchMock = stubFetch(
+		detailRoutes({
+			'/api/v1/assets/batch': (init?: RequestInit) => {
+				batchPosts.push(JSON.parse(String(init?.body)));
+				return jsonResponse(200, { affected: 2, missing: [] });
+			}
+		})
+	);
+	vi.stubGlobal('fetch', fetchMock);
 	const page = mountPage();
 	await settle();
 
@@ -679,6 +695,63 @@ test('the sync album detail: the localized title, the grid, and zero write affor
 	]) {
 		expect(() => buttonByLabel(label), label).toThrow();
 	}
+
+	// The wall curates the owner's own assets: the hover checks are
+	// the entry, and the bar carries the own-asset subset.
+	expect(tiles()[0]?.querySelector('.tile__check')).not.toBeNull();
+	for (const index of [0, 1]) {
+		const check = tiles()[index]?.querySelector<HTMLElement>('.tile__check');
+		check?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	}
+	await settle();
+	const bar = document.body.querySelector<HTMLElement>('.batchbar');
+	expect(bar?.textContent).toContain('2 selected');
+	for (const label of ['Favorite', 'Archive', 'Trash', 'Clear selection']) {
+		expect(() => buttonByLabel(label, bar as ParentNode), label).not.toThrow();
+	}
+	// The unarchive entry stays behind the archived-selection gate,
+	// and no album-level or dialog affordance joins the bar.
+	for (const label of ['Unarchive', 'Restore', 'Add tag', 'Add to memory', 'Remove from album']) {
+		expect(() => buttonByLabel(label, bar as ParentNode), label).toThrow();
+	}
+
+	// The reversible, confirm-free action lands: one batch POST over
+	// the checked ids, the optimistic flip, the bar clearing.
+	buttonByLabel('Favorite', bar as ParentNode).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	await settle();
+	expect(batchPosts).toEqual([{ action: 'favorite', ids: ['a1', 'a2'] }]);
+	expect(document.body.querySelector('.batchbar')).toBeNull();
+	unmount(page);
+	flushSync();
+});
+
+test('the sync album’s unarchive entry appears only for an archived selection', async () => {
+	// The same own-asset subset: `unhide` rides the array, and the
+	// bar's existing archived-selection gate decides whether it
+	// renders -- exactly the timeline's behaviour.
+	detailState = { ...detailState, title: 'Sync', type: 'sync', coverAssetIds: [], shares: [] };
+	const archivedItems = [
+		item('a1', '2026-11-02T10:00:00Z', { isArchived: true }),
+		item('a2', '2026-10-13T12:30:00Z')
+	];
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			detailRoutes({
+				'/api/v1/assets/timeline?albumId=0192f5b3-6c7d-8e9f-a0b1-2c3d4e5f6071&limit=100': () =>
+					jsonResponse(200, { items: archivedItems })
+			})
+		)
+	);
+	const page = mountPage();
+	await settle();
+
+	tiles()[0]
+		?.querySelector<HTMLElement>('.tile__check')
+		?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	await settle();
+	const bar = document.body.querySelector<HTMLElement>('.batchbar');
+	expect(bar?.querySelector('button[aria-label="Unarchive"]')).not.toBeNull();
 	unmount(page);
 	flushSync();
 });
