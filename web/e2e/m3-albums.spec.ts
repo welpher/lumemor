@@ -129,9 +129,11 @@
 //     complete through the job events, the membership unchanged.
 //     The bar's count holds at a narrow viewport too (it rides the
 //     title's truncation instead of vanishing).
-//  6. The task panel: the rescan's job_runs row lists with its own
-//     label (the contract's JobRunKind carries album_rescan -- the
-//     row must never fall to the panel's generic failure).
+//  6. The recent-runs tab: the rescan's job_runs row lists with its
+//     own label (the contract's JobRunKind carries album_rescan --
+//     the row must never fall to the panel's generic failure). The
+//     default catalog tab states each task's latest line instead, so
+//     the history is where the row is read.
 //  7. The edit dialog: the autonomy block -- the caller's own
 //     timeline-exclusion toggle rides the dialog and the LOCK
 //     TOGGLE IS GONE (the lock retired whole: no lock affordance
@@ -722,16 +724,20 @@ test.describe('the administrator scenes', () => {
 			.toBe(2);
 	});
 
-	test("scene 6: the task panel lists the rescan's row with its own label", async ({ page }) => {
-		await page.goto('/admin/jobs');
+	test("scene 6: the recent runs list the rescan's row with its own label", async ({ page }) => {
+		// The execution history has its own tab (the default catalog
+		// states the tasks' latest lines; the rows are the history).
+		await page.goto('/admin/jobs?tab=runs');
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs', exact: true })).toBeVisible();
 
 		// The rescan's job_runs row: its own kind label (the
 		// contract's JobRunKind carries album_rescan -- the panel's
 		// listing validator accepts the row, so the panel renders the
 		// runs instead of the generic failure), the succeeded state,
-		// and the resolved-entry counts in the run's own units.
-		const row = page.locator('article.jobs__row').filter({ hasText: 'Album rescan' }).first();
+		// and the resolved-entry counts in the run's own units. The
+		// task cards share the row class, so the run is the one
+		// carrying the run id.
+		const row = page.locator('article.jobs__row[data-job-run-id]').filter({ hasText: 'Album rescan' }).first();
 		await expect(row).toBeVisible();
 		await expect(row.getByText('Succeeded', { exact: true })).toBeVisible();
 		// The completed rescan's row reads its current copy: a clean
