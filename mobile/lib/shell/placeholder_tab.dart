@@ -6,8 +6,8 @@ import 'state_view.dart';
 import 'top_bar.dart';
 
 /// A tab this slice does not implement yet: the shell's large title and the
-/// state face, so the tab still has somewhere to grow (M4a-2 owns the real
-/// albums/people/me surfaces).
+/// state face, so the tab still has somewhere to grow (a later slice owns
+/// the real albums/people/me surfaces).
 class LumemorPlaceholderTab extends StatefulWidget {
   const LumemorPlaceholderTab({
     super.key,
