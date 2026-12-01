@@ -1127,6 +1127,59 @@ test('the run-settings card renders the dials and saves the whole document on ch
 	mountedPage = null;
 });
 
+test('a failed budget read names the read, not the save', async () => {
+	const fetchMock = stubFetch([], {
+		extra: (input, init) => {
+			if (String(input) === '/api/v1/admin/settings/run-budget' && init?.method !== 'PUT') {
+				return jsonResponse(500, { code: 'INTERNAL', message: 'the budget could not be read' });
+			}
+			return undefined;
+		}
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	mountPage();
+	await settle();
+
+	// The card and its controls do not render on a failed read; the
+	// alert names the read -- a save's sentence would send the reader
+	// looking for a save that never happened.
+	expect(document.body.querySelector('[data-testid="run-settings"]')).toBeNull();
+	expect(document.body.textContent).toContain(
+		'The run budget could not be loaded. Check the connection and try again.'
+	);
+	expect(document.body.textContent).not.toContain('The save did not land.');
+
+	unmount(page());
+	mountedPage = null;
+});
+
+test('a failed budget save keeps the save sentence', async () => {
+	const fetchMock = stubFetch([], {
+		extra: (input, init) => {
+			if (String(input) === '/api/v1/admin/settings/run-budget' && init?.method === 'PUT') {
+				return jsonResponse(500, { code: 'INTERNAL', message: 'the budget could not be saved' });
+			}
+			return undefined;
+		}
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	mountPage();
+	await settle();
+
+	document.body.querySelector<HTMLButtonElement>('[data-testid="run-dial-light"]')?.click();
+	await settle();
+
+	// The card stays, the failure speaks beside it in the error's own
+	// words -- the read's sentence does not stand in for it.
+	const card = document.body.querySelector<HTMLElement>('[data-testid="run-settings"]');
+	expect(card).not.toBeNull();
+	expect(card?.textContent).toContain('Something went wrong. Please try again.');
+	expect(document.body.textContent).not.toContain('The run budget could not be loaded.');
+
+	unmount(page());
+	mountedPage = null;
+});
+
 test("the night window's time inputs go dead while the switch is off", async () => {
 	const fetchMock = stubFetch([], { budget: budgetBody({ nightlyEnabled: false }) });
 	vi.stubGlobal('fetch', fetchMock);

@@ -989,9 +989,11 @@
 				</section>
 			{:else if budgetLoadError}
 				<!-- A failure is not a status broadcast: it is an alert that
-				     stays inline where the reader can act from. -->
+				     stays inline where the reader can act from. The read's
+				     failure names the read: a save's failure is a different
+				     action, and a different line. -->
 				<p class="m-0 font-body font-normal text-[13px] leading-[1.5] text-text-faint" role="alert">
-					{$_('admin_jobs_run_save_failed')}
+					{$_('admin_jobs_run_load_failed')}
 				</p>
 			{/if}
 
