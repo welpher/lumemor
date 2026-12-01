@@ -82,7 +82,7 @@
 	// viewer. `aria-checked` and the keyboard semantics stay exactly
 	// as they were -- only the visuals moved. A caller that wires NO
 	// onselect callback gets NO check circle at all (the
-	// no-selection walls: the sync album, the trash grid).
+	// no-selection walls: a read-only album source, the trash grid).
 	import { decode } from 'blurhash';
 	import { _ } from 'svelte-i18n';
 	import type { TimelineItem } from '$lib/api/timeline';
@@ -391,8 +391,8 @@
 
 	<!-- The selection checkbox: rendered ONLY on surfaces that wired
 	     a selection callback (the timeline, the curated walls) --
-	     absent on the no-selection walls (the sync album, the
-	     trash grid), which never show a check at all. On the walls
+	     absent on the no-selection walls (a read-only album source,
+	     the trash grid), which never show a check at all. On the walls
 	     that carry it, the check is revealed on hover (the group on
 	     the tile, for pointer users) and whenever selection is
 	     active (touch users, mid-selection) -- an opaque night

@@ -1,8 +1,9 @@
 <script lang="ts">
 	// THE UNIFIED WALL: ONE rendering
 	// component every photo surface composes -- the timeline, the
-	// sync album (a pure-navigation wall, no selection), the
-	// favorites and hidden wrappers, the search browse mode. The
+	// album detail (directory and sync alike; a read-only source's
+	// wall is pure navigation), the favorites and hidden wrappers,
+	// the search browse mode. The
 	// component takes bare ITEMS: the month/day fold, the row layout
 	// engine, the ResizeObserver re-pack, the PhotoTile tree and the
 	// month axis all live inside -- the wall's density language is
@@ -38,9 +39,9 @@
 	// the tiles' check affordance (the hover-reveal entry, the
 	// select-mode reveal, the mid-selection tile-toggle) and composes
 	// the bar; a wall with neither renders NO check at all -- the
-	// tiles are pure click-to-viewer navigation (the sync album's
-	// wall, the sync-album read-only pin). No page ever wires a dead
-	// affordance. `selectMode` is the one bindable: a page-level
+	// tiles are pure click-to-viewer navigation (the owner's
+	// read-only directory source, the sync-album read-only pin). No
+	// page ever wires a dead affordance. `selectMode` is the one bindable: a page-level
 	// arming writes it; the wall owns the drops (Escape, the bar's
 	// clear) and mirrors the armed state on its root as
 	// `is-selecting`. Disarming the bound mode (the page bar's
@@ -153,9 +154,9 @@
 		 * Run one batch action over the wall's selection (the page's
 		 * client owns the write and its optimistic convergence). ABSENT
 		 * = this wall offers no curation: no check renders, no bar
-		 * ever rises, the tiles are pure navigation (the album
-		 * detail's wall). The callback's presence is the capability,
-		 * so no caller ever wires a dead affordance.
+		 * ever rises, the tiles are pure navigation (a read-only
+		 * source's album wall). The callback's presence is the
+		 * capability, so no caller ever wires a dead affordance.
 		 */
 		onbatch?: (action: BatchAction, ids: readonly string[]) => Promise<WallBatchOutcome>;
 		/**
