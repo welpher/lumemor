@@ -654,6 +654,7 @@ NON_ERROR_KEYS = {
     "admin_jobs_run_pause_places",
     "admin_jobs_run_saving",
     "admin_jobs_run_saved",
+    "admin_jobs_run_load_failed",
     "admin_jobs_run_save_failed",
     # The fixed task catalog (the two tabs, the task rows' state
     # and actions, the pause toasts and the sweep's start copy).
