@@ -254,12 +254,14 @@ class LumemorBackupEntry extends StatelessWidget {
       BackupPhase.running => colors.accent,
       BackupPhase.waitingWifi => colors.warning,
       BackupPhase.failed => colors.danger,
+      BackupPhase.paused => colors.textFaint,
     };
     final stateKey = switch (phase) {
       BackupPhase.done => 'mobile_backup_done',
       BackupPhase.running => 'mobile_backup_running',
       BackupPhase.waitingWifi => 'mobile_backup_waiting_wifi',
       BackupPhase.failed => 'mobile_backup_failed',
+      BackupPhase.paused => 'mobile_backup_paused',
     };
     final stateLabel = phase == BackupPhase.failed
         ? context.t(stateKey, {'n': failedCount})

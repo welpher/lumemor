@@ -1,15 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../albums/albums_page.dart';
 import '../core/i18n.dart';
 import '../core/tokens.dart';
+import '../me/me_page.dart';
 import '../people/people_page.dart';
 import '../repository/timeline_repository.dart';
 import '../timeline/selection.dart';
 import '../timeline/timeline_page.dart';
 import 'bottom_sheet.dart';
 import 'capsule_bar.dart';
-import 'placeholder_tab.dart';
 import 'toast.dart';
 
 /// The four-tab shell: an IndexedStack of tab pages with the floating
@@ -106,15 +107,9 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
 
     final pages = [
       const LumemorTimelinePage(),
-      LumemorPlaceholderTab(
-        title: context.t('nav_albums'),
-        icon: Icons.photo_album_outlined,
-      ),
+      const LumemorAlbumsPage(),
       const LumemorPeoplePage(),
-      LumemorPlaceholderTab(
-        title: context.t('nav_me'),
-        icon: Icons.person_outline,
-      ),
+      const LumemorMePage(),
     ];
 
     final actions = [
