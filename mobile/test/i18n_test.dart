@@ -1,0 +1,114 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart' show Locale;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lumemor/core/i18n.dart';
+import 'package:lumemor/core/i18n_catalog.g.dart';
+
+/// Keys this slice's UI reads. Every one must already exist in the shared
+/// files: the slice adds no copy of its own.
+const usedKeys = [
+  'app_name',
+  'nav_timeline',
+  'nav_albums',
+  'nav_people',
+  'nav_memories',
+  'nav_search',
+  'nav_trash',
+  'nav_coming_later',
+  'settings_title',
+  'admin_nav_backup',
+  'upload_state_done',
+  'upload_state_uploading',
+  'upload_state_waiting',
+  'upload_state_failed',
+  'common_cancel',
+  'batch_selected_count',
+  'action_select',
+  'asset_favorite_label',
+  'asset_archive',
+  'asset_live_photo_label',
+  'archive_done',
+  'viewer_trashed_done',
+  'memories_photo_count',
+  'albums_photo_count',
+  'timeline_loading',
+  'timeline_empty_title',
+  'timeline_empty_body',
+  'internal',
+  'action_retry',
+  'search_back',
+];
+
+void main() {
+  test('the generated catalog matches the shared JSON files', () {
+    for (final locale in kLumemorLocales) {
+      final file = File('../i18n/$locale.json');
+      expect(file.existsSync(), isTrue, reason: file.path);
+      final source = (jsonDecode(file.readAsStringSync()) as Map)
+          .cast<String, String>();
+      final generated = kLumemorCatalogs[locale]!;
+      expect(generated.keys.toSet(), source.keys.toSet(), reason: locale);
+      for (final entry in source.entries) {
+        expect(
+          generated[entry.key],
+          entry.value,
+          reason: '$locale/${entry.key}',
+        );
+      }
+    }
+  });
+
+  test('every key this slice reads exists in both catalogs', () {
+    for (final key in usedKeys) {
+      for (final locale in kLumemorLocales) {
+        expect(
+          kLumemorCatalogs[locale]!.containsKey(key),
+          isTrue,
+          reason: '$key missing from $locale',
+        );
+      }
+    }
+  });
+
+  test('plural forms follow the locale', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    expect(en.t('archive_done', {'count': 1}), 'Archived 1 photo.');
+    expect(en.t('archive_done', {'count': 3}), 'Archived 3 photos.');
+    final zhArchived = zh.t('archive_done', {'count': 3});
+    expect(zhArchived, contains('3'));
+    expect(zhArchived, isNot(contains('photos')));
+    expect(en.t('batch_selected_count', {'count': 2}), '2 selected');
+    final zhSelected = zh.t('batch_selected_count', {'count': 2});
+    expect(zhSelected, contains('2'));
+    expect(zhSelected, isNot(contains('selected')));
+  });
+
+  test('simple placeholders, counts and sentences resolve', () {
+    final en = LumemorI18n('en');
+    expect(en.t('memories_photo_count', {'count': 18}), '18 photos');
+    expect(en.t('viewer_trashed_done'), 'Moved to the trash.');
+    expect(en.t('internal'), 'Something went wrong. Please try again.');
+  });
+
+  test('missing keys are reported by has()', () {
+    final en = LumemorI18n('en');
+    // The assert fires in tests; reading the return value is only possible
+    // with asserts disabled, so just prove the lookup reports absence.
+    expect(en.has('not_a_key'), isFalse);
+  });
+
+  test('the locale resolver keeps en and zh-Hans, falls back to en', () {
+    expect(LumemorI18n.resolve(const Locale('en')), 'en');
+    expect(LumemorI18n.resolve(const Locale('zh')), 'zh-Hans');
+    expect(
+      LumemorI18n.resolve(
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      ),
+      'en',
+    );
+    expect(LumemorI18n.resolve(const Locale('ja')), 'en');
+  });
+}
