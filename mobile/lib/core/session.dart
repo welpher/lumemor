@@ -19,7 +19,12 @@ class DevSession {
   bool get isConfigured => baseUrl.isNotEmpty && token.isNotEmpty;
 
   /// The REST root every generated call sits under.
-  String get apiRoot => '$_trimmedBaseUrl/api/v1';
+  String get apiRoot => '$address/api/v1';
+
+  /// The instance's address as the user typed it (no trailing slashes): the
+  /// me page's instance row shows this, because the contract has no
+  /// instance-name field to show instead.
+  String get address => _trimmedBaseUrl;
 
   String get _trimmedBaseUrl {
     var base = baseUrl.trim();

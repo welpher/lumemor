@@ -1062,6 +1062,25 @@ NON_ERROR_KEYS = {
     "mobile_name_done",
     "mobile_name_merged",
     "mobile_name_gone",
+    # The backup switches, the me groups and the generic back (§7.13's
+    # 2026-12-01 pin three).
+    "action_back",
+    "mobile_backup_auto",
+    "mobile_backup_auto_note",
+    "mobile_backup_wifi_only",
+    "mobile_backup_wifi_only_note",
+    "mobile_backup_charging_only",
+    "mobile_backup_charging_only_note",
+    "mobile_backup_delete_originals",
+    "mobile_backup_delete_originals_note",
+    "mobile_backup_background_note",
+    "mobile_me_browse",
+    "mobile_me_settings",
+    "mobile_me_about",
+    "mobile_me_instance",
+    "mobile_me_version",
+    "mobile_me_pair_device",
+    "mobile_me_sign_out",
 }
 
 KEY_PATTERN = re.compile(r"^[a-z0-9_]+$")

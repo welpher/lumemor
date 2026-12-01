@@ -43,6 +43,20 @@ class LumemorApiClient {
 
   api.PeopleApi get _people => _api.getPeopleApi();
 
+  api.ServerApi get _server => _api.getServerApi();
+
+  /// The instance's own build version (`GET /server/info`, unauthenticated).
+  /// The me page's About group shows it; an unreachable instance answers
+  /// null rather than an error, because the row can honestly say nothing.
+  Future<String?> fetchServerVersion() async {
+    try {
+      final info = await _server.getServerInfo();
+      return info.data?.version;
+    } catch (_) {
+      return null;
+    }
+  }
+
   api.UsersApi get _users => _api.getUsersApi();
 
   Future<TimelineData> fetchTimeline() async {

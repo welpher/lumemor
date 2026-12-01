@@ -139,6 +139,22 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
     );
   }
 
+  /// A row whose surface arrives with a later slice: the sheet says so
+  /// instead of the row pretending to work.
+  void _later(String titleKey) {
+    showLumemorSheet<void>(
+      context,
+      title: context.t(titleKey),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Text(
+          context.t('nav_coming_later'),
+          style: LumemorType.caption.copyWith(color: context.colors.textSoft),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -147,6 +163,7 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
         ref.watch(timelineProvider).value?.backup ??
         const BackupSnapshot(phase: BackupPhase.paused);
     final profile = ref.watch(meProfileProvider).value;
+    final instance = ref.watch(meInstanceProvider).value;
 
     return Column(
       children: [
@@ -180,7 +197,36 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
                   ),
                 ],
                 const SizedBox(height: 20),
-                _GroupLabel(label: context.t('settings_title')),
+                // Browse (§7.7): the four lists the phone will own. Their
+                // counts are absent on purpose -- the contract's list
+                // responses carry no total, and paging to count would lie.
+                _GroupLabel(label: context.t('mobile_me_browse')),
+                _Group(
+                  children: [
+                    _SettingsRow(
+                      icon: Icons.place_outlined,
+                      label: context.t('nav_places'),
+                      onTap: () => _later('nav_places'),
+                    ),
+                    _SettingsRow(
+                      icon: Icons.favorite_border_rounded,
+                      label: context.t('nav_favorites'),
+                      onTap: () => _later('nav_favorites'),
+                    ),
+                    _SettingsRow(
+                      icon: Icons.inventory_2_outlined,
+                      label: context.t('nav_archived'),
+                      onTap: () => _later('nav_archived'),
+                    ),
+                    _SettingsRow(
+                      icon: Icons.delete_outline_rounded,
+                      label: context.t('nav_trash'),
+                      onTap: () => _later('nav_trash'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                _GroupLabel(label: context.t('mobile_me_settings')),
                 _Group(
                   children: [
                     _SettingsRow(
@@ -204,6 +250,49 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
                       label: context.t('settings_devices_title'),
                       onTap: _openDevices,
                     ),
+                    // Pairing is a later slice (§7.12): the row exists, the
+                    // sheet it opens says so rather than pretending.
+                    _SettingsRow(
+                      icon: Icons.qr_code_2_rounded,
+                      label: context.t('mobile_me_pair_device'),
+                      onTap: () => _later('mobile_me_pair_device'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                // About (§7.7): the instance's address and its own version.
+                // Both are read, not invented -- the address is what the app
+                // was pointed at, the version is `GET /server/info`'s. A dash
+                // stands where an answer is missing.
+                _GroupLabel(label: context.t('mobile_me_about')),
+                _Group(
+                  children: [
+                    _SettingsRow(
+                      icon: Icons.dns_outlined,
+                      label: context.t('mobile_me_instance'),
+                      value: instance == null || !instance.isConfigured
+                          ? _absent
+                          : instance.address,
+                    ),
+                    _SettingsRow(
+                      icon: Icons.info_outline_rounded,
+                      label: context.t('mobile_me_version'),
+                      value: instance?.version ?? _absent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                // Sign-out is red and reads as a real row, but the app has no
+                // session store yet: the token is a build-time define. The
+                // sheet says so; the real action arrives with pairing.
+                _Group(
+                  children: [
+                    _SettingsRow(
+                      icon: Icons.logout_rounded,
+                      label: context.t('mobile_me_sign_out'),
+                      danger: true,
+                      onTap: () => _later('mobile_me_sign_out'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -226,6 +315,10 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
     );
   }
 }
+
+/// The stand-in for a value the app does not have (no paired instance, no
+/// answer). It is punctuation, not copy, so it needs no key.
+const String _absent = '—';
 
 /// The backup card: the first thing on the page, in one of the five states.
 class _BackupCard extends StatelessWidget {
@@ -533,78 +626,99 @@ class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.icon,
     required this.label,
-    required this.onTap,
+    this.onTap,
     this.value,
+    this.danger = false,
   });
 
   final IconData icon;
   final String label;
+
+  /// Null on an information row: it then carries no chevron and no ink, so
+  /// nothing invites a tap that would do nothing.
+  final VoidCallback? onTap;
   final String? value;
-  final VoidCallback onTap;
+
+  /// The danger role: sign-out is the one row that ends something.
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final foreground = danger ? colors.dangerText : colors.text;
+    final row = SizedBox(
+      height: 56,
+      child: Row(
+        children: [
+          const SizedBox(width: 14),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: danger
+                  ? colors.danger.withValues(alpha: .12)
+                  : colors.accentSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: 17,
+              color: danger ? colors.dangerText : colors.accent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: LumemorType.bodyFamily,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: foreground,
+              ),
+            ),
+          ),
+          if (value != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                value!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: LumemorType.bodyFamily,
+                  fontSize: 14,
+                  color: colors.textFaint,
+                ),
+              ),
+            ),
+          if (onTap != null) ...[
+            const SizedBox(width: 6),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: colors.textFaint.withValues(alpha: .7),
+            ),
+          ],
+          const SizedBox(width: 12),
+        ],
+      ),
+    );
+    if (onTap == null) {
+      return Semantics(
+        label: value == null ? label : '$label · $value',
+        excludeSemantics: true,
+        child: row,
+      );
+    }
     return Semantics(
       button: true,
       label: value == null ? label : '$label · $value',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 56,
-          child: Row(
-            children: [
-              const SizedBox(width: 14),
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: colors.accentSoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 17, color: colors.accent),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: LumemorType.bodyFamily,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: colors.text,
-                  ),
-                ),
-              ),
-              if (value != null)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(
-                    value!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: LumemorType.bodyFamily,
-                      fontSize: 14,
-                      color: colors.textFaint,
-                    ),
-                  ),
-                ),
-              const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: colors.textFaint.withValues(alpha: .7),
-              ),
-              const SizedBox(width: 12),
-            ],
-          ),
-        ),
-      ),
+      child: InkWell(onTap: onTap, child: row),
     );
   }
 }

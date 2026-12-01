@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import 'top_bar.dart';
 
 /// A pushed page: back, a centered page name, at most two bare icon actions,
@@ -9,13 +10,16 @@ class LumemorPushedPage extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
-    required this.backLabel,
+    this.backLabel,
     this.actions = const [],
   }) : assert(actions.length <= 2, 'a pushed page carries at most two actions');
 
   final String title;
   final Widget child;
-  final String backLabel;
+
+  /// The back button's accessible name: the generic `action_back` unless the
+  /// page knows where it came from ("back to the timeline").
+  final String? backLabel;
   final List<Widget> actions;
 
   @override
@@ -28,7 +32,7 @@ class LumemorPushedPage extends StatelessWidget {
             showTitle: true,
             leading: LumemorIconButton(
               icon: Icons.arrow_back_rounded,
-              semanticLabel: backLabel,
+              semanticLabel: backLabel ?? context.t('action_back'),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             actions: actions,

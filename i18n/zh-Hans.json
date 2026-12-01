@@ -920,5 +920,22 @@
   "mobile_name_merged": "已并入「{name}」",
   "mobile_name_gone": "这组已经不在了",
   "nav_me": "我的",
-  "action_more": "更多"
+  "action_more": "更多",
+  "action_back": "返回",
+  "mobile_backup_auto": "自动备份",
+  "mobile_backup_auto_note": "关掉 App 也会继续。",
+  "mobile_backup_wifi_only": "仅 Wi-Fi",
+  "mobile_backup_wifi_only_note": "用流量很贵。",
+  "mobile_backup_charging_only": "仅充电时",
+  "mobile_backup_charging_only_note": "省电；夜里插上就传。",
+  "mobile_backup_delete_originals": "上传后删原件",
+  "mobile_backup_delete_originals_note": "服务器核对校验和之后才删。",
+  "mobile_backup_background_note": "备份在后台跑，关掉 App 也会继续；iOS 不保证立刻，打开就补。",
+  "mobile_me_browse": "浏览",
+  "mobile_me_settings": "设置",
+  "mobile_me_about": "关于",
+  "mobile_me_instance": "实例",
+  "mobile_me_version": "版本",
+  "mobile_me_pair_device": "配对新设备",
+  "mobile_me_sign_out": "退出登录"
 }
