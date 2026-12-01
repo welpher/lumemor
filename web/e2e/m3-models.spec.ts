@@ -27,7 +27,7 @@
 //  2. The CTA drives the default group's download: the progress
 //     region takes over, the run completes, and the four cards read
 //     Active.
-//  3. The task panel lists the succeeded model_download row with its
+//  3. The recent runs list the succeeded model_download row with its
 //     converged byte counts.
 //  4. The directory scan (through the admin API -- the browser
 //     surface has no scan button, the same seeding pattern the M2
@@ -236,7 +236,7 @@ test.describe('the signed-in scenes', () => {
 		await expect(page.locator('.models__card[data-slot="ocr"] .models__params')).toHaveCount(0);
 	});
 
-	test('scene 3: the task panel lists the succeeded download row', async ({ page }) => {
+	test('scene 3: the recent runs list the succeeded download row', async ({ page }) => {
 		await page.goto('/admin/models');
 		await page
 			.getByRole('navigation', { name: 'Administration' })
@@ -244,11 +244,19 @@ test.describe('the signed-in scenes', () => {
 			.click();
 		await expect(page).toHaveURL(/\/admin\/jobs$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Jobs', exact: true })).toBeVisible();
+		// The catalog is the default face; the run rows live on the
+		// recent-runs tab, addressed by `?tab=runs`.
+		await page.getByTestId('jobs-tab-runs').click();
+		await expect(page).toHaveURL(/\/admin\/jobs\?tab=runs$/);
 
 		// The model download's row: the succeeded state and the
 		// converged byte counts (the group's pinned bytes, the text
-		// tower included: 808,972,863 bytes = 771.5 MB).
-		const row = page.locator('article.jobs__row').filter({ hasText: 'Model download' }).first();
+		// tower included: 808,972,863 bytes = 771.5 MB). The byte
+		// counts are the run row's shape -- the catalog's card keeps
+		// its latest line -- so the row is read on the history face,
+		// scoped to the history's own list (the cards share the row
+		// class).
+		const row = page.locator('.jobs__rows article.jobs__row').filter({ hasText: 'Model download' }).first();
 		await expect(row).toBeVisible();
 		await expect(row.getByText('Succeeded', { exact: true })).toBeVisible();
 		await expect(row.getByText(/of 771\.5 MB/)).toBeVisible();
