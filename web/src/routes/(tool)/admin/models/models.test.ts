@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { initI18n } from '$lib/i18n';
 import Page from './+page.svelte';
 import { sessionStatus } from '$lib/auth/session.svelte';
+import { clearToasts, toasts } from '$lib/components/toast.svelte';
 
 // The admin models page: the four switchable slot cards speak the
 // four states (active, downloading N%, not downloaded, failed), the
@@ -251,6 +252,7 @@ beforeEach(async () => {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	clearToasts();
 });
 
 test('the listing renders the four switchable cards with their state badges and facts', async () => {
@@ -602,7 +604,10 @@ test('the sources footer edits the allowed hosts and saves the settings', async 
 	await settle();
 	await buttonByText('Save').click();
 	await settle();
-	expect(document.body.textContent).toContain('The download sources are saved.');
+	// The acknowledgment rides the toast organ; the footer keeps no
+	// standing "saved" line.
+	expect(toasts().map((entry) => entry.text)).toContain('The download sources are saved.');
+	expect(details.textContent).not.toContain('The download sources are saved.');
 
 	unmount(page);
 });
