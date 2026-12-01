@@ -33,6 +33,26 @@ api-lint:
 #   openapi/codegen/mobile.yaml)
 #
 # The artifacts are committed; run from the repository root.
+#
+# The Dart client is a built_value package: the generator emits the model
+# and API sources, but every one of them declares `part '*.g.dart'`, and
+# those parts are produced by build_runner, not by the generator. So the
+# Dart leg is two steps -- generate, then build -- and the build output is
+# committed with the rest (a package without its parts does not analyze,
+# let alone compile; that was the state until this leg existed).
+#
+# The build needs no --delete-conflicting-outputs: the directory is emptied
+# before the generator writes it, so there is never a stale output to
+# conflict with (the pinned build_runner ignores that flag anyway).
+#
+# pub get network: pub.dev, or the host proxy on a restricted network.
+# The package's pubspec.lock is committed (unlike the generated .gitignore's
+# default for a library package) because the generator's pubspec says
+# `build_runner: any`: without the lock, a later resolution could emit
+# different *.g.dart bytes from the same contract and turn the drift check
+# red for no contract reason. It is preserved across the sweep below so a
+# regeneration re-uses the pinned toolchain; a deliberate bump re-resolves
+# and lands as a diff in that file.
 .PHONY: api-gen
 api-gen:
 	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) \
@@ -40,10 +60,19 @@ api-gen:
 	cd server && go mod tidy
 	npx --yes openapi-typescript@$(OPENAPI_TYPESCRIPT_VERSION) \
 		openapi/lumemor.yaml -o openapi/generated/web/api.d.ts
+	@if [ -f openapi/generated/mobile/pubspec.lock ]; then \
+		mv openapi/generated/mobile/pubspec.lock openapi/generated/mobile.pubspec.lock; \
+	fi
 	rm -rf openapi/generated/mobile
 	npx --yes @openapitools/openapi-generator-cli@$(OPENAPI_GENERATOR_CLI_VERSION) generate \
 		-g dart-dio -i openapi/lumemor.yaml -o openapi/generated/mobile \
 		-c openapi/codegen/mobile.yaml
+	@if [ -f openapi/generated/mobile.pubspec.lock ]; then \
+		mv openapi/generated/mobile.pubspec.lock openapi/generated/mobile/pubspec.lock; \
+	fi
+	cd openapi/generated/mobile && \
+		dart pub get && \
+		dart run build_runner build
 
 # Verify that the committed generated artifacts match a fresh regeneration.
 .PHONY: api-check
