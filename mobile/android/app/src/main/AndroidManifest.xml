@@ -3,7 +3,7 @@
          (the system service discovery wants the multicast switch), and the
          QR path's camera. The instance addresses are usually plain HTTP on a
          private network, so cleartext is part of the transport design
-         (security §2) -- see the network-security note below. -->
+         (security §2); see the network-security note below. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
