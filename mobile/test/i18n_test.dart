@@ -153,6 +153,20 @@ const usedKeys = [
   'mobile_pair_rescan',
   'mobile_pair_qr',
   'mobile_pair_manual',
+  // The ten sentences §7.13's 2026-12-02 pin two ratified: the empty state,
+  // the one-time HTTP notice, the TOFU alert, the version hint, the manual
+  // hint, the camera failure, the connecting label, the tagline, the found
+  // badge, and the sign-out sheet's body.
+  'mobile_pair_empty',
+  'mobile_pair_http_notice',
+  'mobile_pair_tofu_changed',
+  'mobile_pair_version_newer',
+  'mobile_pair_manual_hint',
+  'mobile_pair_camera_unavailable',
+  'mobile_pair_connecting',
+  'mobile_pair_tagline',
+  'mobile_pair_found_badge',
+  'mobile_sign_out_body',
   'login_title',
   'login_description',
   'login_email',
@@ -306,6 +320,30 @@ void main() {
       en.t('login_retry_in', {'seconds': 900}),
       'You can try again in 900 seconds.',
     );
+  });
+
+  test('the pairing follow-up copy is the pin verbatim in zh', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    // zh-Hans is §7.13's 2026-12-02 pin two, §④, word for word (the manual
+    // hint's address is prose on screen, so its markdown backticks are not
+    // stored).
+    expect(zh.t('mobile_pair_empty'), '没有找到实例——确认手机和它在一个 Wi-Fi 下。');
+    expect(zh.t('mobile_pair_http_notice'), '第一次连接用的是 HTTP，同网段可见；之后建议换 HTTPS。');
+    expect(zh.t('mobile_pair_tofu_changed'), '这台实例的证书变了。这不正常，先停下。');
+    expect(zh.t('mobile_pair_version_newer'), '实例版本比 App 新，升级 App。');
+    expect(zh.t('mobile_pair_manual_hint'), '地址形如 192.168.1.10:8244，只填地址与端口。');
+    expect(zh.t('mobile_pair_camera_unavailable'), '相机用不了——改用下面的手动地址或扫码。');
+    expect(zh.t('mobile_pair_connecting'), '正在连接…');
+    expect(zh.t('mobile_pair_tagline'), '一个家，一个照片库。');
+    expect(zh.t('mobile_pair_found_badge'), '找到了');
+    expect(zh.t('mobile_sign_out_body'), '退出后要重新配对这台实例。');
+    // The English counterparts match the catalog's voice.
+    expect(en.t('mobile_pair_empty'), contains('same Wi-Fi'));
+    expect(en.t('mobile_pair_connecting'), 'Connecting…');
+    expect(en.t('mobile_pair_tagline'), 'One home, one photo library.');
+    expect(en.t('mobile_pair_found_badge'), 'Found');
+    expect(en.t('mobile_sign_out_body'), contains('pair this instance again'));
   });
 
   test('missing keys are reported by has()', () {

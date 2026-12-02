@@ -899,6 +899,15 @@
   "mobile_pair_rescan": "Scan again",
   "mobile_pair_qr": "Scan a family member's code",
   "mobile_pair_manual": "Enter the address manually",
+  "mobile_pair_empty": "No instance found — check that the phone and it are on the same Wi-Fi.",
+  "mobile_pair_http_notice": "The first connection uses HTTP, visible on the same network; switching to HTTPS afterwards is recommended.",
+  "mobile_pair_tofu_changed": "This instance's certificate changed. That is not normal — stop for now.",
+  "mobile_pair_version_newer": "The instance is newer than this app. Update the app.",
+  "mobile_pair_manual_hint": "The address looks like 192.168.1.10:8244 — just the address and port.",
+  "mobile_pair_camera_unavailable": "The camera isn't available — use the manual address or a code below.",
+  "mobile_pair_connecting": "Connecting…",
+  "mobile_pair_tagline": "One home, one photo library.",
+  "mobile_pair_found_badge": "Found",
   "mobile_backup_scope": "Which albums to back up",
   "mobile_backup_cleanup": "Remove already-backed-up photos",
   "mobile_backup_conflict": "{n} are in the trash",
@@ -948,5 +957,6 @@
   "mobile_me_instance": "Instance",
   "mobile_me_version": "Version",
   "mobile_me_pair_device": "Pair a new device",
-  "mobile_me_sign_out": "Sign out"
+  "mobile_me_sign_out": "Sign out",
+  "mobile_sign_out_body": "After signing out, you'll need to pair this instance again."
 }

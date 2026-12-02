@@ -27,6 +27,13 @@ abstract interface class SessionStore {
   Future<String?> readDeviceId();
 
   Future<void> writeDeviceId(String id);
+
+  /// Whether the one-time HTTP first-connection notice (§7.12 / security §2)
+  /// has already been shown for [origin]. The list is not a secret, but it
+  /// rides this store because that is the app's one per-instance record.
+  Future<bool> hasSeenHttpNotice(String origin);
+
+  Future<void> markHttpNoticeSeen(String origin);
 }
 
 /// The production store: iOS/macOS Keychain, Android Keystore-backed
@@ -39,6 +46,7 @@ class SecureSessionStore implements SessionStore {
 
   static const String storageKey = 'lumemor.session';
   static const String deviceKey = 'lumemor.device';
+  static const String httpNoticeKey = 'lumemor.http-notice';
 
   @override
   Future<Session?> read() async {
@@ -67,6 +75,37 @@ class SecureSessionStore implements SessionStore {
   @override
   Future<void> writeDeviceId(String id) =>
       _storage.write(key: deviceKey, value: id);
+
+  @override
+  Future<bool> hasSeenHttpNotice(String origin) async {
+    final origins = await _readHttpNoticeOrigins();
+    return origins.contains(origin);
+  }
+
+  @override
+  Future<void> markHttpNoticeSeen(String origin) async {
+    final origins = await _readHttpNoticeOrigins();
+    origins.add(origin);
+    await _storage.write(
+      key: httpNoticeKey,
+      value: jsonEncode(origins.toList()),
+    );
+  }
+
+  Future<Set<String>> _readHttpNoticeOrigins() async {
+    final raw = await _storage.read(key: httpNoticeKey);
+    if (raw == null || raw.isEmpty) return <String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <String>{};
+      return {
+        for (final value in decoded)
+          if (value is String) value,
+      };
+    } on FormatException {
+      return <String>{};
+    }
+  }
 }
 
 /// The test store: the same values in memory.
@@ -75,6 +114,7 @@ class MemorySessionStore implements SessionStore {
 
   Session? _session;
   String? _deviceId;
+  final Set<String> _httpNoticeSeen = {};
 
   Session? get session => _session;
 
@@ -99,6 +139,15 @@ class MemorySessionStore implements SessionStore {
   @override
   Future<void> writeDeviceId(String id) async {
     _deviceId = id;
+  }
+
+  @override
+  Future<bool> hasSeenHttpNotice(String origin) async =>
+      _httpNoticeSeen.contains(origin);
+
+  @override
+  Future<void> markHttpNoticeSeen(String origin) async {
+    _httpNoticeSeen.add(origin);
   }
 }
 

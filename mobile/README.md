@@ -248,9 +248,10 @@ repository with `test/support/fake_timeline_repository.dart`.
   proceeds, and a different fingerprint refuses the handshake on the spot.
   The platform verifier runs first, so a certificate the OS trusts never
   reaches the pin; the same-LAN impostor this rule exists for cannot obtain a
-  trusted certificate for a private address. The *red full-screen alert* the
-  security spec asks for has no copy in the catalog yet, so a refusal shows as
-  the generic failure line (below) -- the refusal itself is not deferred.
+  trusted certificate for a private address. A change lands on the red
+  full-screen alert (`mobile_pair_tofu_changed`, security §2) from the login
+  path, the manual probe and the QR path -- the connection is refused before
+  the face appears, and the alert offers only a way back.
 - **Discovery is the platform's, not a hand-rolled socket**: `nsd` (MIT) wraps
   NsdManager / NSTextServiceBrowser-class APIs, which is the only way the
   Android multicast path is reliable. The service type is `_lumemor._tcp`;
@@ -494,35 +495,20 @@ Known limits of the pairing slice:
   bare-metal install, is what makes discovery visible. The switch is the
   instance's own (**LAN discovery**, on by default) and the deployment side
   is written down in the implementation repository's `docs/deploy-docker.md`.
-- **The catalog has no copy for six of this surface's moments** (plus four
-  words the design draws and the pin never carried), so those surfaces either
-  reuse an honest existing line or say less than the design draws. Reported,
-  not invented -- the pin adds them and the code changes one line each:
-  1. §2's **empty-state sentence** ("没有找到 lumemor…") -- the screen shows
-     the scanning hint and the rescan instead.
-  2. The manual sheet's **"in 设置 → 实例 you'll see the address and port"**
-     line and the screen's footer (**"the address stays on this phone; we
-     warn once about HTTP"**) -- both omitted.
-  3. The **HTTP first-connection risk notice** (security §2) -- not shown:
-     an http instance is accepted without the one-time warning. The risk is
-     real and the sentence is the only missing piece.
-  4. The **HTTPS fingerprint-change alert** (security §2's red full-screen) --
-     the connection is refused, and the refusal reads as the generic failure
-     line; the alert face is one key away.
-  5. The **major-version mismatch "upgrade" hint** -- no verdict is computed
-     or shown; the app never hard-refuses a mismatched server (the half of the
-     pin that does not need words).
-  6. The **camera-unavailable sentence** -- the QR page's failure state uses
-     the generic line.
-  Also missing: the design's tagline line under the logo and the found card's
-  "found" badge (both sample-only words), a "connecting…" busy line (the
-  button shows a spinner instead), and the sign-out sheet's body sentence (the
-  title and the two buttons carry the question).
+- **The copy gap this surface reported is closed** (the 2026-12-02 pin two,
+  §④): the empty state, the one-time HTTP notice, the TOFU red alert, the
+  major-version hint, the manual hint, the camera failure, the connecting
+  label, the tagline, the found badge and the sign-out body now all come from
+  keys. The HTTP notice is shown once per instance -- the session store keeps
+  a per-origin "seen" flag beside the device id, not in the session record,
+  so it survives a sign-out and a re-pair of the same address. The
+  major-version hint compares the instance's leading number with the app's
+  own `0.1.0`; neither the notice nor the hint blocks the connection.
 - **The manual sheet takes one field, not two**: the sample draws an address
   field and a port field, but "port" is a word the catalog does not carry, and
   a second unlabelled field would be worse for a screen reader than one field
-  that accepts `host:port`. The hint shows the default port (`8244`, the
-  server's own default).
+  that accepts `host:port`. The pin's hint shows `192.168.1.10:8244` (the
+  instance's default port) under the field.
 - **A password sign-in spends a pairing token.** The composition described
   above (login -> mint -> consume) uses one of the instance's ten-a-day
   pairing tokens per sign-in. A mobile password-login operation in the
@@ -549,10 +535,10 @@ surface this slice did not build (the phone can consume codes, not show one).
 
 ## The mobile key table
 
-The 69 keys the mobile surfaces own are in both locales (944 keys each;
-`python3 scripts/check_i18n.py` reports 944). This follow-up added the 17
-keys §7.13's 2026-12-01 pin three ratified -- nothing else: the albums, me and
-backup surfaces still render the pin's values plus desktop keys
+The 79 keys the mobile surfaces own are in both locales (960 keys each;
+`python3 scripts/check_i18n.py` reports 960). The pairing follow-up added the
+ten keys §7.13's 2026-12-02 pin two ratified (§④) -- nothing else: the albums,
+me and backup surfaces still render the pin's values plus desktop keys
 (`albums_own_section` / `albums_shared_section` / `albums_shared_by` /
 `albums_excluded_badge` / `shared_readonly_badge` / `albums_photo_count` /
 `album_all_photos`, `account_menu`, `settings_*`, `theme_*`, `nav_*`).
@@ -599,15 +585,15 @@ wall's three (`place_loading` / `place_empty_title` / `place_empty_body`).
 | Search empty query's two groups | `mobile_search_recent` / `mobile_search_by_meaning` |
 | Map tile degradation line | `mobile_map_tiles_unavailable` |
 | Pairing: scanning, found, actions | `mobile_pair_scanning` / `_scanning_hint` / `mobile_pair_found` / `_found_hint` / `mobile_pair_connect` / `mobile_pair_rescan` / `mobile_pair_qr` / `mobile_pair_manual` |
+| Pairing: the pin-two moments | `mobile_pair_empty` / `_http_notice` / `_tofu_changed` / `_version_newer` / `_manual_hint` / `_camera_unavailable` / `_connecting` / `_tagline` / `_found_badge` |
 | Pairing: the login face | `login_title` / `login_description` / `login_email` / `login_password` / `login_submit` / `login_expired_notice` / `login_retry_in` / `auth_invalid_credentials` / `auth_rate_limited` / `pairing_token_invalid` |
-| Pairing: the manual field and the sign-out sheet | `mobile_me_instance` / `common_cancel` / `action_sign_out` |
+| Pairing: the manual field and the sign-out sheet | `mobile_me_instance` / `common_cancel` / `action_sign_out` / `mobile_sign_out_body` |
 
-The pairing slice **added no keys**: its eight `mobile_pair_*` keys were
-already in the catalog (landed 2026-12-01), and everything else it renders is
-an existing key -- the desktop's `login_*` family, the three error codes and
-the generic actions. The six moments it could not say are listed under
-"Known limits" instead, which is how the slice keeps the catalog the design's
-to write.
+The pairing slice itself added no keys (its eight `mobile_pair_*` keys landed
+2026-12-01); its follow-up added the ten §7.13's 2026-12-02 pin two ratified,
+so every pairing moment now reads from the catalog. The one zh-Hans value
+stored without the pin's markdown is `mobile_pair_manual_hint`: the address is
+prose on screen, so its backticks are not part of the sentence.
 
 **One naming note**: the pin three refers to the reused desktop keys as
 `settings_appearance` / `settings_language` / `settings_devices`, but those
@@ -653,8 +639,16 @@ The visual evidence lives at 390×844 (`test/goldens/`):
   Connect, Scan again)
 - `pairing_manual_light.png`, `pairing_manual_dark.png` (the manual sheet)
 - `pairing_error_light.png`, `pairing_error_dark.png` (a refused pairing code)
+- `pairing_empty_light.png`, `pairing_empty_dark.png` (the two-second window
+  closed with nothing, and the pin's empty-state sentence)
+- `pairing_camera_light.png`, `pairing_camera_dark.png` (the QR page when the
+  camera cannot start)
+- `pairing_tofu_light.png`, `pairing_tofu_dark.png` (the full-screen red alert
+  for a changed certificate)
+- `sign_out_light.png`, `sign_out_dark.png` (the sign-out confirmation sheet
+  and its body sentence)
 - `login_light.png`, `login_dark.png` (the login face with a remembered
-  instance)
+  instance and the one-time HTTP notice)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is

@@ -91,6 +91,7 @@ class LumemorPrimaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.busy = false,
+    this.busyLabel,
   });
 
   final String label;
@@ -99,6 +100,10 @@ class LumemorPrimaryButton extends StatelessWidget {
   /// second tap cannot start a second request.
   final VoidCallback? onPressed;
   final bool busy;
+
+  /// What the button says while [busy], beside a small spinner. The pairing
+  /// forms pass the catalog's "Connecting…" line so the wait has words.
+  final String? busyLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -119,13 +124,28 @@ class LumemorPrimaryButton extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
         child: busy
-            ? SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colors.accentOn,
-                ),
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.accentOn,
+                    ),
+                  ),
+                  if (busyLabel case final words?) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      words,
+                      style: LumemorType.barAction.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
               )
             : Text(
                 label,
@@ -214,11 +234,11 @@ class LumemorFormError extends StatelessWidget {
 /// The sentence a failed pairing attempt gets, from the catalog's own error
 /// keys.
 ///
-/// A changed HTTPS fingerprint and an unreachable address are both reduced to
-/// the generic failure line here: the security spec's red full-screen alert
-/// (and the "check the address" sentence) have no keys yet, and inventing
-/// either would be copy this slice does not own. The refusal itself is real
-/// -- the connection never proceeds (README's key-gap list).
+/// A changed HTTPS fingerprint is the full-screen red alert's own sentence
+/// (the pairing flow switches to that face instead of showing this line), so
+/// the string here is only a fallback; an unreachable address still has no
+/// key of its own and reads as the generic failure line (README: the one
+/// remaining gap on this surface).
 String pairingFailureMessage(BuildContext context, PairingFailure failure) {
   return switch (failure) {
     InvalidCredentials() => context.t('auth_invalid_credentials'),
@@ -228,7 +248,7 @@ String pairingFailureMessage(BuildContext context, PairingFailure failure) {
     ),
     RateLimited() => context.t('auth_rate_limited'),
     PairingCodeRejected() => context.t('pairing_token_invalid'),
-    ChangedCertificate() => context.t('internal'),
+    ChangedCertificate() => context.t('mobile_pair_tofu_changed'),
     UnreachableInstance() => context.t('internal'),
     UnexpectedFailure() => context.t('internal'),
   };

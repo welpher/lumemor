@@ -1038,6 +1038,20 @@ NON_ERROR_KEYS = {
     "mobile_pair_rescan",
     "mobile_pair_qr",
     "mobile_pair_manual",
+    # The pairing moments §7.13's 2026-12-02 pin two ratified (the empty
+    # state, the one-time HTTP notice, the TOFU alert, the version hint, the
+    # manual hint, the camera failure, the connecting label, the tagline and
+    # the found badge) plus the sign-out sheet's body sentence.
+    "mobile_pair_empty",
+    "mobile_pair_http_notice",
+    "mobile_pair_tofu_changed",
+    "mobile_pair_version_newer",
+    "mobile_pair_manual_hint",
+    "mobile_pair_camera_unavailable",
+    "mobile_pair_connecting",
+    "mobile_pair_tagline",
+    "mobile_pair_found_badge",
+    "mobile_sign_out_body",
     "mobile_backup_scope",
     "mobile_backup_cleanup",
     "mobile_backup_conflict",

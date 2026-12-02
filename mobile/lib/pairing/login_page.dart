@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_version.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../core/session_controller.dart';
+import '../core/session_store.dart';
 import '../core/tokens.dart';
 import '../shell/top_bar.dart';
 import 'pairing_repository.dart';
@@ -22,6 +24,8 @@ class LumemorLoginView extends ConsumerStatefulWidget {
     required this.address,
     required this.onBack,
     this.instanceName,
+    this.instanceVersion,
+    this.onChangedCertificate,
   });
 
   /// The address the previous step resolved; shown, never typed again.
@@ -33,6 +37,14 @@ class LumemorLoginView extends ConsumerStatefulWidget {
   /// Discovery's friendly name, when the code came from a card.
   final String? instanceName;
 
+  /// The instance's build version, when a card or the manual probe carried
+  /// it; the major-version hint compares it with the app's own.
+  final String? instanceVersion;
+
+  /// A changed HTTPS certificate is not an inline error: the flow swaps in
+  /// the full-screen red alert (security §2).
+  final VoidCallback? onChangedCertificate;
+
   @override
   ConsumerState<LumemorLoginView> createState() => _LumemorLoginViewState();
 }
@@ -43,12 +55,28 @@ class _LumemorLoginViewState extends ConsumerState<LumemorLoginView> {
   bool _busy = false;
   String? _error;
 
+  /// The one-time HTTP notice: shown once per instance, remembered by the
+  /// session store's per-origin flag.
+  bool _httpNotice = false;
+
   @override
   void initState() {
     super.initState();
     // The submit button follows both fields' content.
     _email.addListener(_refresh);
     _password.addListener(_refresh);
+    if (!widget.address.isSecure) _showHttpNoticeOnce();
+  }
+
+  Future<void> _showHttpNoticeOnce() async {
+    final store = ref.read(sessionStoreProvider);
+    if (await store.hasSeenHttpNotice(widget.address.origin)) return;
+    if (!mounted) return;
+    // Show first, remember second: a burst of navigation that disposes this
+    // face leaves the notice unspent, which is the harmless repeat -- the
+    // reverse order could consume it without anyone reading it.
+    setState(() => _httpNotice = true);
+    await store.markHttpNoticeSeen(widget.address.origin);
   }
 
   void _refresh() {
@@ -84,6 +112,10 @@ class _LumemorLoginViewState extends ConsumerState<LumemorLoginView> {
       await ref.read(sessionControllerProvider.notifier).signedIn(session);
     } catch (error) {
       if (!mounted) return;
+      if (error is ChangedCertificate) {
+        widget.onChangedCertificate?.call();
+        return;
+      }
       setState(() {
         _busy = false;
         _error = error is PairingFailure
@@ -141,6 +173,14 @@ class _LumemorLoginViewState extends ConsumerState<LumemorLoginView> {
                   const SizedBox(height: 16),
                   _Notice(text: context.t('login_expired_notice')),
                 ],
+                if (_httpNotice) ...[
+                  const SizedBox(height: 12),
+                  _Notice(text: context.t('mobile_pair_http_notice')),
+                ],
+                if (instanceVersionIsNewer(widget.instanceVersion)) ...[
+                  const SizedBox(height: 12),
+                  _Notice(text: context.t('mobile_pair_version_newer')),
+                ],
                 const SizedBox(height: 20),
                 LumemorPairingField(
                   controller: _email,
@@ -166,6 +206,7 @@ class _LumemorLoginViewState extends ConsumerState<LumemorLoginView> {
                 LumemorPrimaryButton(
                   label: context.t('login_submit'),
                   busy: _busy,
+                  busyLabel: context.t('mobile_pair_connecting'),
                   onPressed: _canSubmit ? _submit : null,
                 ),
               ],

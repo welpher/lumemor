@@ -3,9 +3,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../core/tokens.dart';
 import '../shell/bottom_sheet.dart';
+import 'pairing_models.dart';
 import 'pairing_repository.dart';
 import 'pairing_widgets.dart';
+
+/// What the manual sheet hands back: a probed address (with the instance's
+/// version, when it answered), or the one failure the sheet cannot say inline
+/// -- a changed certificate, which belongs to the full-screen red alert.
+sealed class ManualEntryResult {
+  const ManualEntryResult();
+}
+
+class ManualEntryConnected extends ManualEntryResult {
+  const ManualEntryConnected(this.address, this.version);
+
+  final InstanceAddress address;
+  final String? version;
+}
+
+class ManualEntryChangedCertificate extends ManualEntryResult {
+  const ManualEntryChangedCertificate();
+}
 
 /// The manual path (§7.12): a sheet with the instance's address and the port
 /// the hint shows.
@@ -14,8 +34,8 @@ import 'pairing_widgets.dart';
 /// the catalog has no label for a port ("port" is a word, and the catalog owns
 /// the words). The sheet probes `GET /server/info` before it closes, so a
 /// mistyped address fails where it was typed instead of after a password.
-Future<InstanceAddress?> showManualEntrySheet(BuildContext context) {
-  return showLumemorSheet<InstanceAddress>(
+Future<ManualEntryResult?> showManualEntrySheet(BuildContext context) {
+  return showLumemorSheet<ManualEntryResult>(
     context,
     title: context.t('mobile_pair_manual'),
     child: const _ManualEntryForm(),
@@ -61,20 +81,31 @@ class _ManualEntryFormState extends ConsumerState<_ManualEntryForm> {
       _busy = true;
       _error = null;
     });
+    final InstanceInfo info;
     try {
-      await ref.read(pairingRepositoryProvider).probe(address);
-    } catch (error) {
+      info = await ref.read(pairingRepositoryProvider).probe(address);
+    } on PairingFailure catch (error) {
+      if (!mounted) return;
+      if (error is ChangedCertificate) {
+        // The red alert is full-screen; the sheet steps out of its way.
+        Navigator.of(context).pop(const ManualEntryChangedCertificate());
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = pairingFailureMessage(context, error);
+      });
+      return;
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = error is PairingFailure
-            ? pairingFailureMessage(context, error)
-            : context.t('internal');
+        _error = context.t('internal');
       });
       return;
     }
     if (!mounted) return;
-    Navigator.of(context).pop(address);
+    Navigator.of(context).pop(ManualEntryConnected(address, info.version));
   }
 
   @override
@@ -89,11 +120,18 @@ class _ManualEntryFormState extends ConsumerState<_ManualEntryForm> {
           LumemorPairingField(
             controller: _address,
             label: context.t('mobile_me_instance'),
-            hint: '192.168.1.8:${InstanceAddress.defaultPort}',
             keyboardType: TextInputType.url,
             autofocus: true,
             enabled: !_busy,
             onSubmitted: (_) => _connect(),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            context.t('mobile_pair_manual_hint'),
+            style: LumemorType.caption.copyWith(
+              fontSize: 12.5,
+              color: context.colors.textFaint,
+            ),
           ),
           if (_error case final message?) ...[
             const SizedBox(height: 10),
@@ -103,6 +141,7 @@ class _ManualEntryFormState extends ConsumerState<_ManualEntryForm> {
           LumemorPrimaryButton(
             label: context.t('mobile_pair_connect'),
             busy: _busy,
+            busyLabel: context.t('mobile_pair_connecting'),
             onPressed: _canConnect ? _connect : null,
           ),
           const SizedBox(height: 8),

@@ -899,6 +899,15 @@
   "mobile_pair_rescan": "重新扫描",
   "mobile_pair_qr": "扫家人二维码",
   "mobile_pair_manual": "手动输入地址",
+  "mobile_pair_empty": "没有找到实例——确认手机和它在一个 Wi-Fi 下。",
+  "mobile_pair_http_notice": "第一次连接用的是 HTTP，同网段可见；之后建议换 HTTPS。",
+  "mobile_pair_tofu_changed": "这台实例的证书变了。这不正常，先停下。",
+  "mobile_pair_version_newer": "实例版本比 App 新，升级 App。",
+  "mobile_pair_manual_hint": "地址形如 192.168.1.10:8244，只填地址与端口。",
+  "mobile_pair_camera_unavailable": "相机用不了——改用下面的手动地址或扫码。",
+  "mobile_pair_connecting": "正在连接…",
+  "mobile_pair_tagline": "一个家，一个照片库。",
+  "mobile_pair_found_badge": "找到了",
   "mobile_backup_scope": "备份哪些相册",
   "mobile_backup_cleanup": "清理已备份的照片",
   "mobile_backup_conflict": "{n} 张在回收站里",
@@ -948,5 +957,6 @@
   "mobile_me_instance": "实例",
   "mobile_me_version": "版本",
   "mobile_me_pair_device": "配对新设备",
-  "mobile_me_sign_out": "退出登录"
+  "mobile_me_sign_out": "退出登录",
+  "mobile_sign_out_body": "退出后要重新配对这台实例。"
 }

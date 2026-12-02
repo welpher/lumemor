@@ -230,6 +230,10 @@ void main() {
     // The sheet asks before anything ends. Cancel keeps the credential.
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
+    expect(
+      find.text('After signing out, you\'ll need to pair this instance again.'),
+      findsOneWidget,
+    );
     expect(find.text('Cancel'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

@@ -279,6 +279,12 @@ void main() {
       await tester.pump(discoveryWindow);
       await tester.pumpAndSettle();
       expect(find.text('Looking for your lumemor…'), findsNothing);
+      expect(
+        find.text(
+          'No instance found — check that the phone and it are on the same Wi-Fi.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Scan again'), findsOneWidget);
       // The two slower paths are always on screen (§7.12).
       expect(find.text('Scan a family member\'s code'), findsOneWidget);
@@ -294,8 +300,11 @@ void main() {
         discovery: FakeDiscovery(found: [sampleInstance()]),
       );
       expect(find.text('Found it'), findsOneWidget);
+      expect(find.text('One home, one photo library.'), findsOneWidget);
       expect(find.text('The Lin family'), findsOneWidget);
       expect(find.text('v0.1.0 · http://192.168.1.8:8244'), findsOneWidget);
+      // The selected card carries the pin's "found" badge.
+      expect(find.text('Found'), findsOneWidget);
 
       await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
@@ -353,6 +362,84 @@ void main() {
       );
       expect(find.byType(LumemorPairingFlow), findsOneWidget);
       expect(find.text('Sign in'), findsNothing);
+    });
+
+    testWidgets('the manual sheet carries the one-field hint', (tester) async {
+      await pumpLumemor(tester, session: const Session.none());
+      await _openManualSheet(tester);
+      expect(
+        find.text(
+          'The address looks like 192.168.1.10:8244 — just the address and port.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a changed certificate lands on the red alert', (tester) async {
+      await pumpLumemor(
+        tester,
+        session: const Session.none(),
+        pairing: FakePairingRepository(failure: const ChangedCertificate()),
+      );
+      await _openManualSheet(tester);
+      await tester.enterText(
+        find.byType(TextField),
+        'https://photos.example.com',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          "This instance's certificate changed. That is not normal — stop for now.",
+        ),
+        findsOneWidget,
+      );
+      // The alert offers only the way back: no override.
+      expect(find.text('Back'), findsOneWidget);
+      expect(find.text('Connect'), findsNothing);
+    });
+
+    testWidgets('the connect button says it is connecting', (tester) async {
+      final pairing = FakePairingRepository(
+        delay: const Duration(milliseconds: 200),
+      );
+      await pumpLumemor(
+        tester,
+        session: const Session.none(),
+        pairing: pairing,
+      );
+      await _openManualSheet(tester);
+      await tester.enterText(find.byType(TextField), '192.168.1.8');
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+
+      expect(find.text('Connecting…'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(find.text('Sign in'), findsWidgets);
+    });
+
+    testWidgets('a camera that cannot start says so', (tester) async {
+      await pumpLumemor(
+        tester,
+        session: const Session.none(),
+        qrScanner: (
+          BuildContext context, {
+          required QrCodeCallback onCode,
+          required Widget unavailable,
+        }) => unavailable,
+      );
+      await tester.tap(find.text('Scan a family member\'s code'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          "The camera isn't available — use the manual address or a code below.",
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a scanned code pairs without a password', (tester) async {
@@ -419,6 +506,55 @@ void main() {
       expect(find.text('http://192.168.1.8:8244'), findsOneWidget);
       // No scanning behind it: the address is already known.
       expect(find.text('Looking for your lumemor…'), findsNothing);
+    });
+
+    testWidgets('the HTTP notice is shown once per instance', (tester) async {
+      final store = MemorySessionStore();
+      const session = Session(baseUrl: 'http://192.168.1.8:8244', token: '');
+      const notice =
+          'The first connection uses HTTP, visible on the same network; '
+          'switching to HTTPS afterwards is recommended.';
+
+      await pumpLumemor(tester, session: session, sessionStore: store);
+      expect(find.text(notice), findsOneWidget);
+      expect(await store.hasSeenHttpNotice(session.baseUrl), isTrue);
+
+      // A second launch on the same instance remembers the warning. Unmount
+      // first so the new pump really builds a fresh login face.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await pumpLumemor(tester, session: session, sessionStore: store);
+      expect(find.text(notice), findsNothing);
+    });
+
+    testWidgets('an HTTPS instance gets no HTTP notice', (tester) async {
+      await pumpLumemor(
+        tester,
+        session: const Session(
+          baseUrl: 'https://photos.example.com',
+          token: '',
+        ),
+      );
+      expect(find.textContaining('first connection uses HTTP'), findsNothing);
+    });
+
+    testWidgets('a newer instance asks for an app update, never refuses', (
+      tester,
+    ) async {
+      await pumpLumemor(
+        tester,
+        session: const Session(
+          baseUrl: 'http://192.168.1.8:8244',
+          token: '',
+          version: '1.0.0',
+        ),
+      );
+      expect(
+        find.text('The instance is newer than this app. Update the app.'),
+        findsOneWidget,
+      );
+      // The hint does not block the sign-in form.
+      expect(find.text('Sign in'), findsWidgets);
     });
 
     testWidgets('credential failure is the catalog sentence, inline', (
