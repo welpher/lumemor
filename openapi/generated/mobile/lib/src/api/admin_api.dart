@@ -24,6 +24,7 @@ import 'package:lumemor_api/src/model/image_settings_response.dart';
 import 'package:lumemor_api/src/model/image_settings_update_request.dart';
 import 'package:lumemor_api/src/model/job_run_list_response.dart';
 import 'package:lumemor_api/src/model/jobs_summary_response.dart';
+import 'package:lumemor_api/src/model/lan_discovery_settings.dart';
 import 'package:lumemor_api/src/model/model_activate_response.dart';
 import 'package:lumemor_api/src/model/model_download_response.dart';
 import 'package:lumemor_api/src/model/model_list_response.dart';
@@ -826,6 +827,90 @@ class AdminApi {
     }
 
     return Response<JobsSummaryResponse>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Read the LAN discovery switch.
+  /// Whether the server announces itself on the local network over mDNS: the mobile app&#39;s pairing main path. The phone browses the &#x60;_lumemor._tcp&#x60; service, reads its TXT record and dials the address the record names; a phone that finds nothing falls back to the QR code and the manual address, and a device paired once keeps working with discovery off.  THE ANNOUNCEMENT: the service type &#x60;_lumemor._tcp&#x60;, the instance label &#x60;lumemor&#x60; (fixed; the library performs no collision rename, so a second instance on the same segment publishes the same service name), the port a phone should dial -- the public URL&#39;s port when the deployment declares one, the listen port otherwise -- and a TXT record of at most two keys: &#x60;version&#x60;, the running build&#39;s version, always present, and &#x60;scheme&#x3D;https&#x60;, present only on a TLS deployment (a plain http deployment omits it; the phone&#39;s default is http). No instance name, photo, account or library fact is broadcast. The mDNS addressing records necessarily carry the host&#39;s address on the segment -- that is the protocol&#39;s own requirement, not an added field.  NOTHING IS ANNOUNCED on a loopback-only listener (nothing on the network could reach it) and on a host with no multicast interface; the state is stated once in the server log, never as an error.  A missing settings row answers the default, on. 
+  ///
+  /// Parameters:
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [LanDiscoverySettings] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<LanDiscoverySettings>> getLanDiscoverySettings({ 
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/admin/settings/lan-discovery';
+    final _options = Options(
+      method: r'GET',
+      headers: <String, dynamic>{
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'cookieAuth',
+            'keyName': 'lumemor_session',
+            'where': '',
+          },{
+            'type': 'http',
+            'scheme': 'bearer',
+            'name': 'bearerAuth',
+          },
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    LanDiscoverySettings? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null ? null : _serializers.deserialize(
+        rawResponse,
+        specifiedType: const FullType(LanDiscoverySettings),
+      ) as LanDiscoverySettings;
+
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<LanDiscoverySettings>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,
@@ -2893,6 +2978,112 @@ class AdminApi {
     }
 
     return Response<ImageSettingsResponse>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Save the LAN discovery switch.
+  /// The switch&#39;s save. &#x60;enabled&#x60; is required: an omitted value would decode as &#x60;false&#x60; and silently switch discovery off.  THE SAVE TAKES EFFECT IMMEDIATELY, no restart: &#x60;false&#x60; withdraws the running announcement and &#x60;true&#x60; registers it again, in the same process. The stored row is the truth the next boot reads back.  Switching it off changes only whether the instance can be FOUND on the network: the address, the QR code and every already-paired device are unaffected. 
+  ///
+  /// Parameters:
+  /// * [lanDiscoverySettings] 
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [LanDiscoverySettings] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<LanDiscoverySettings>> updateLanDiscoverySettings({ 
+    required LanDiscoverySettings lanDiscoverySettings,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/admin/settings/lan-discovery';
+    final _options = Options(
+      method: r'PUT',
+      headers: <String, dynamic>{
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'cookieAuth',
+            'keyName': 'lumemor_session',
+            'where': '',
+          },{
+            'type': 'http',
+            'scheme': 'bearer',
+            'name': 'bearerAuth',
+          },
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      const _type = FullType(LanDiscoverySettings);
+      _bodyData = _serializers.serialize(lanDiscoverySettings, specifiedType: _type);
+
+    } catch(error, stackTrace) {
+      throw DioException(
+         requestOptions: _options.compose(
+          _dio.options,
+          _path,
+        ),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    LanDiscoverySettings? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null ? null : _serializers.deserialize(
+        rawResponse,
+        specifiedType: const FullType(LanDiscoverySettings),
+      ) as LanDiscoverySettings;
+
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<LanDiscoverySettings>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

@@ -21,6 +21,7 @@ import (
 	"github.com/welpher/lumemor/server/internal/events"
 	"github.com/welpher/lumemor/server/internal/geodata"
 	"github.com/welpher/lumemor/server/internal/jobs"
+	"github.com/welpher/lumemor/server/internal/lan"
 	"github.com/welpher/lumemor/server/internal/maintenance"
 	"github.com/welpher/lumemor/server/internal/media"
 	"github.com/welpher/lumemor/server/internal/ml"
@@ -322,6 +323,37 @@ func run(logger *slog.Logger) error {
 	go releaseChecker.Run(ctx)
 	logger.Info("release check started", "disabled", cfg.UpdateCheckDisabled, "version", buildinfo.Version)
 
+	// The LAN announcement (E46): the mobile app's pairing main path.
+	// Its one truth is the instance settings row, read here at boot
+	// and by the admin save afterwards -- no environment variable
+	// opens or closes it. The dial target derives from the
+	// deployment's public URL when declared, the listen address
+	// otherwise; a derivation failure leaves the announcement silent
+	// (the stated reason, not a failed boot), because the manual
+	// address and the QR code still pair devices.
+	lanTarget, err := lan.TargetOf(cfg.PublicURL, cfg.Listen)
+	if err != nil {
+		logger.Warn("LAN discovery cannot derive the address to announce; it stays silent", "error", err)
+	}
+	announcer := lan.New(lan.Options{
+		Version:    buildinfo.Version,
+		Port:       lanTarget.Port,
+		HTTPS:      lanTarget.HTTPS,
+		Listen:     cfg.Listen,
+		Interfaces: lan.Interfaces(),
+		Logger:     logger,
+	})
+	lanEnabled, err := db.LanDiscoveryOf(ctx, queries)
+	if err != nil {
+		logger.Error("read the LAN discovery setting; answering the default", "error", err)
+	}
+	announcer.SetEnabled(lanEnabled)
+	// Run owns the announcement for the process lifetime: the signal
+	// context's cancellation withdraws it, and the deferred Close
+	// makes the exit path idempotent.
+	go announcer.Run(ctx)
+	defer announcer.Close()
+
 	srv := newHTTPServer(cfg.Listen, api.NewRouter(&api.Deps{
 		Pool:    pool,
 		Logger:  logger,
@@ -371,6 +403,9 @@ func run(logger *slog.Logger) error {
 		// The release check face reads and runs the checker the
 		// schedule above drives.
 		UpdateChecks: releaseChecker,
+		// The LAN discovery save applies its switch to the running
+		// announcement, so a change needs no restart.
+		LanAnnounce: announcer,
 		// The deployment's transport facts: the public origin and
 		// the trusted-proxy prefixes decide the Secure cookie,
 		// HSTS, the CSRF host set and the client address. Both

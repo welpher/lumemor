@@ -1,9 +1,10 @@
 // The admin settings clients: the read and three-stage validated save
 // behind GET/PUT /admin/settings/storage, the trash retention pair
 // behind GET/PUT /admin/settings/trash, the video transcoding profile
-// pair behind GET/PUT /admin/settings/transcoding, and the three
+// pair behind GET/PUT /admin/settings/transcoding, the three
 // networking pairs -- the release check's switch/feed/cadence, the map
-// tile source and the model download policy. (the mount-root
+// tile source and the model download policy -- and the LAN discovery
+// switch behind GET/PUT /admin/settings/lan-discovery. (the mount-root
 // allowlist pair retired with the allowlist itself -- the boundary
 // is the compose mount, so no list needs managing.)
 //
@@ -352,12 +353,16 @@ export type TilesSettings = components['schemas']['TilesSettingsResponse'];
 /** The model store's policy, exactly the contract's shape. */
 export type ModelSettings = components['schemas']['ModelSettingsResponse'];
 
+/** The LAN discovery switch, exactly the contract's shape. */
+export type LanDiscoverySettings = components['schemas']['LanDiscoverySettings'];
+
 /** A settings read's outcome: the document, or the failure's i18n key. */
 export type NetworkingSettingsResult<T> = { ok: true; settings: T } | { ok: false; errorKey: string };
 
 const UPDATE_CHECK_SETTINGS_ENDPOINT = '/api/v1/admin/settings/update-check';
 const TILES_SETTINGS_ENDPOINT = '/api/v1/admin/settings/tiles';
 const MODEL_SETTINGS_ENDPOINT = '/api/v1/admin/settings/models';
+const LAN_DISCOVERY_SETTINGS_ENDPOINT = '/api/v1/admin/settings/lan-discovery';
 
 /** Structurally validate one release check settings body; null when it is not one. */
 function updateCheckSettingsFrom(body: unknown): UpdateCheckSettings | null {
@@ -386,6 +391,18 @@ function tilesSettingsFrom(body: unknown): TilesSettings | null {
 		return null;
 	}
 	return body as TilesSettings;
+}
+
+/** Structurally validate one LAN discovery body; null when it is not one. */
+function lanDiscoverySettingsFrom(body: unknown): LanDiscoverySettings | null {
+	if (body === null || typeof body !== 'object') {
+		return null;
+	}
+	const candidate = body as Partial<LanDiscoverySettings>;
+	if (typeof candidate.enabled !== 'boolean') {
+		return null;
+	}
+	return body as LanDiscoverySettings;
 }
 
 /** Structurally validate one model settings body; null when it is not one. */
@@ -523,6 +540,21 @@ export function saveModelSettings(
 	fetcher: typeof fetch = globalThis.fetch
 ): Promise<NetworkingSettingsResult<ModelSettings>> {
 	return writeSettings(MODEL_SETTINGS_ENDPOINT, settings, modelSettingsFrom, fetcher);
+}
+
+/** GET /api/v1/admin/settings/lan-discovery: the mDNS announcement's switch. */
+export function getLanDiscoverySettings(
+	fetcher: typeof fetch = globalThis.fetch
+): Promise<NetworkingSettingsResult<LanDiscoverySettings>> {
+	return readSettings(LAN_DISCOVERY_SETTINGS_ENDPOINT, lanDiscoverySettingsFrom, fetcher);
+}
+
+/** PUT /api/v1/admin/settings/lan-discovery: save the switch (applied immediately). */
+export function saveLanDiscoverySettings(
+	settings: LanDiscoverySettings,
+	fetcher: typeof fetch = globalThis.fetch
+): Promise<NetworkingSettingsResult<LanDiscoverySettings>> {
+	return writeSettings(LAN_DISCOVERY_SETTINGS_ENDPOINT, settings, lanDiscoverySettingsFrom, fetcher);
 }
 
 /** The derivative image settings, exactly the contract's shape. */

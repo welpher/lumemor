@@ -76,6 +76,7 @@ doc/JobRunSummary.md
 doc/JobsSummaryResponse.md
 doc/KindFacetCount.md
 doc/LabelPersonRequest.md
+doc/LanDiscoverySettings.md
 doc/LatestJobRuns.md
 doc/LoginRequest.md
 doc/MapConfigResponse.md
@@ -272,6 +273,7 @@ lib/src/model/job_run_summary.dart
 lib/src/model/jobs_summary_response.dart
 lib/src/model/kind_facet_count.dart
 lib/src/model/label_person_request.dart
+lib/src/model/lan_discovery_settings.dart
 lib/src/model/latest_job_runs.dart
 lib/src/model/login_request.dart
 lib/src/model/map_config_response.dart
@@ -448,6 +450,7 @@ test/job_run_summary_test.dart
 test/jobs_summary_response_test.dart
 test/kind_facet_count_test.dart
 test/label_person_request_test.dart
+test/lan_discovery_settings_test.dart
 test/latest_job_runs_test.dart
 test/login_request_test.dart
 test/map_config_response_test.dart

@@ -93,6 +93,33 @@ click. Restricted networks set the HuggingFace domain mirror first:
       LUMEMOR_MODELS_HF_MIRROR: hf-mirror.com   # empty = direct upstreams
 ```
 
+## Finding the instance from a phone
+
+The phone app's main pairing path is automatic discovery: the server
+announces `_lumemor._tcp` over mDNS so a phone on the same Wi-Fi lists
+it without typing an address. The switch lives in the admin settings
+(**LAN discovery**, on by default); turning it off withdraws the
+announcement immediately and leaves the address and QR paths intact.
+
+**In the compose file above it will not work.** That deployment is
+bridged: the published port lets the LAN reach the server, but
+multicast does not cross the bridge, so the announcement never reaches
+the Wi-Fi. That is the network model, not a bug. Two ways out:
+
+- keep the bridged compose and pair phones by address or by QR code — the
+  instance is fully usable this way; or
+- run the server on the host network (`network_mode: host`, dropping the
+  `ports:` mapping — it binds `:8244` on the host directly). Mind the
+  companion step: the server's `LUMEMOR_DATABASE_URL` points at the compose
+  service name `db`, and host networking takes the server off that network.
+  Publish the database on the host loopback (`ports: "127.0.0.1:5432:5432"`
+  on the `db` service) and point the URL at `127.0.0.1:5432`. Docker
+  Desktop's host networking is opt-in, so in practice this route is a Linux
+  host or a bare-metal install — where it needs no compose file at all.
+
+Discovery is a convenience on top of the two explicit paths, never the
+only one.
+
 ## Following your folders (directory albums)
 
 A directory album points at a folder on the host, and the server keeps

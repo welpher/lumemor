@@ -96,6 +96,7 @@ Class | Method | HTTP request | Description
 [*AdminApi*](doc/AdminApi.md) | [**getDerivativesSummary**](doc/AdminApi.md#getderivativessummary) | **GET** /admin/derivatives/summary | Read the derivative library&#39;s size and rebuild estimate.
 [*AdminApi*](doc/AdminApi.md) | [**getImageSettings**](doc/AdminApi.md#getimagesettings) | **GET** /admin/settings/image | Read the derivative image settings.
 [*AdminApi*](doc/AdminApi.md) | [**getJobsSummary**](doc/AdminApi.md#getjobssummary) | **GET** /admin/jobs/summary | Read the fixed task catalog&#39;s state.
+[*AdminApi*](doc/AdminApi.md) | [**getLanDiscoverySettings**](doc/AdminApi.md#getlandiscoverysettings) | **GET** /admin/settings/lan-discovery | Read the LAN discovery switch.
 [*AdminApi*](doc/AdminApi.md) | [**getModelProbe**](doc/AdminApi.md#getmodelprobe) | **GET** /admin/models/probes/{probeId} | Read one model source probe&#39;s result.
 [*AdminApi*](doc/AdminApi.md) | [**getModelSettings**](doc/AdminApi.md#getmodelsettings) | **GET** /admin/settings/models | Read the model download settings.
 [*AdminApi*](doc/AdminApi.md) | [**getPlacesDatabase**](doc/AdminApi.md#getplacesdatabase) | **GET** /admin/places | Read the loaded place database and the re-resolution scopes&#39; sizes.
@@ -119,6 +120,7 @@ Class | Method | HTTP request | Description
 [*AdminApi*](doc/AdminApi.md) | [**stopDerivativesRebuild**](doc/AdminApi.md#stopderivativesrebuild) | **POST** /admin/derivatives/rebuild/stop | Stop the in-flight derivative rebuild run.
 [*AdminApi*](doc/AdminApi.md) | [**switchModelSource**](doc/AdminApi.md#switchmodelsource) | **POST** /admin/models/{slot}/source | Switch a slot onto a probed source.
 [*AdminApi*](doc/AdminApi.md) | [**updateImageSettings**](doc/AdminApi.md#updateimagesettings) | **PUT** /admin/settings/image | Save the derivative image settings.
+[*AdminApi*](doc/AdminApi.md) | [**updateLanDiscoverySettings**](doc/AdminApi.md#updatelandiscoverysettings) | **PUT** /admin/settings/lan-discovery | Save the LAN discovery switch.
 [*AdminApi*](doc/AdminApi.md) | [**updateModelSettings**](doc/AdminApi.md#updatemodelsettings) | **PUT** /admin/settings/models | Save the model download settings and download sources.
 [*AdminApi*](doc/AdminApi.md) | [**updateRunBudgetSettings**](doc/AdminApi.md#updaterunbudgetsettings) | **PUT** /admin/settings/run-budget | Save the background work&#39;s budget.
 [*AdminApi*](doc/AdminApi.md) | [**updateStorageSettings**](doc/AdminApi.md#updatestoragesettings) | **PUT** /admin/settings/storage | Validate and save the storage template.
@@ -269,6 +271,7 @@ Class | Method | HTTP request | Description
  - [JobsSummaryResponse](doc/JobsSummaryResponse.md)
  - [KindFacetCount](doc/KindFacetCount.md)
  - [LabelPersonRequest](doc/LabelPersonRequest.md)
+ - [LanDiscoverySettings](doc/LanDiscoverySettings.md)
  - [LatestJobRuns](doc/LatestJobRuns.md)
  - [LoginRequest](doc/LoginRequest.md)
  - [MapConfigResponse](doc/MapConfigResponse.md)

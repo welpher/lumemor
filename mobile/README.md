@@ -254,9 +254,11 @@ repository with `test/support/fake_timeline_repository.dart`.
 - **Discovery is the platform's, not a hand-rolled socket**: `nsd` (MIT) wraps
   NsdManager / NSTextServiceBrowser-class APIs, which is the only way the
   Android multicast path is reliable. The service type is `_lumemor._tcp`;
-  the TXT record's `name` and `version` fill the card, and an optional
-  `scheme=https` opts an instance into TLS. The server does not advertise
-  yet (below), so on a real network this pass currently ends empty.
+  the TXT record's `version` fills the card's version line (the server
+  broadcasts no friendly name, so the label falls back to the mDNS instance
+  name), and an optional `scheme=https` opts an instance into TLS. The server
+  announces the service (E46); the two-second window is the only thing the
+  client owns.
 - **The camera sits behind a builder seam**: `mobile_scanner` (BSD-3, the
   platform's own barcode engine) is reached through `qrScannerViewProvider`,
   so widget and golden tests use a fake button and the goldens never need a
@@ -483,13 +485,15 @@ Known limits of the browse-depth slice:
 
 Known limits of the pairing slice:
 
-- **Nothing advertises `_lumemor._tcp` yet.** The server has no zeroconf
-  service (tech-stack §7 says it should), so in the field the browse finds
-  nothing and the manual/QR paths are the ones that work. The client half is
-  complete and pinned to the documented service type and TXT keys (`name`,
-  `version`, optional `scheme`); the server half is a follow-up in the
-  implementation repository, and until it lands the "found" state is reached
-  only by tests.
+- **Discovery depends on the deployment's network model.** The server
+  announces `_lumemor._tcp` with TXT `version` (plus `scheme=https` on a TLS
+  deployment) — no `name` key exists, the card's label falls back to the
+  mDNS instance name. A bridged container (the default compose file) cannot
+  carry multicast onto the LAN, so on that deployment the browse ends empty
+  and the manual/QR paths are the ones that work; host networking, or a
+  bare-metal install, is what makes discovery visible. The switch is the
+  instance's own (**LAN discovery**, on by default) and the deployment side
+  is written down in the implementation repository's `docs/deploy-docker.md`.
 - **The catalog has no copy for six of this surface's moments** (plus four
   words the design draws and the pin never carried), so those surfaces either
   reuse an honest existing line or say less than the design draws. Reported,

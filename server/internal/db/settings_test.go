@@ -113,3 +113,54 @@ func TestTileSettingsCorruptRowIsUnconfigured(t *testing.T) {
 		t.Fatalf("TileSettingsOf(corrupt row) = %+v, want the zero pair", settings)
 	}
 }
+
+// TestLanDiscoverySwitch pins the LAN announcement's one truth (A1):
+// a missing row reads as on, the pair round-trips both values, and a
+// corrupt row answers the default with the corruption reported.
+func TestLanDiscoverySwitch(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate() error = %v, want nil", err)
+	}
+	queries := dbgen.New(pool)
+
+	// The shipped state: no row at all.
+	enabled, err := LanDiscoveryOf(ctx, queries)
+	if err != nil {
+		t.Fatalf("LanDiscoveryOf(unwritten) error = %v, want nil", err)
+	}
+	if !enabled {
+		t.Fatal("LanDiscoveryOf(unwritten) = false, want the default (on)")
+	}
+
+	// The pair round-trips both values.
+	for _, want := range []bool{false, true} {
+		if err := SetLanDiscovery(ctx, queries, want); err != nil {
+			t.Fatalf("SetLanDiscovery(%v) error = %v", want, err)
+		}
+		got, err := LanDiscoveryOf(ctx, queries)
+		if err != nil {
+			t.Fatalf("LanDiscoveryOf(after %v) error = %v", want, err)
+		}
+		if got != want {
+			t.Fatalf("LanDiscoveryOf(after %v) = %v", want, got)
+		}
+	}
+
+	// A row that is not a boolean reads as the default, with the
+	// corruption reported for the caller's log line.
+	if err := queries.SetInstanceSettingRaw(ctx, dbgen.SetInstanceSettingRawParams{
+		Key:   LanDiscoveryKey,
+		Value: []byte(`"sometimes"`),
+	}); err != nil {
+		t.Fatalf("write the corrupt row: %v", err)
+	}
+	enabled, err = LanDiscoveryOf(ctx, queries)
+	if err == nil {
+		t.Fatal("LanDiscoveryOf(corrupt row) error = nil, want the corruption reported")
+	}
+	if !enabled {
+		t.Fatalf("LanDiscoveryOf(corrupt row) = false, want the default (on)")
+	}
+}
