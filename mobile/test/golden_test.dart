@@ -773,6 +773,56 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
+  // The browse walls (§7.20): favorites, the archive and the trash, reached
+  // from the me tab's Browse group. Three phone faces and one 834 frame -- the
+  // wide one proves the wall's columns come from the constraint, not from a
+  // phone constant.
+  // ---------------------------------------------------------------------------
+
+  Future<void> openBrowseWall(
+    WidgetTester tester,
+    String label, {
+    Size size = referenceSize,
+  }) async {
+    await pumpLumemor(tester, size: size);
+    await openTab(tester, 'Me');
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('favorites wall, light', (tester) async {
+    await openBrowseWall(tester, 'Favorites');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/browse_favorites_light.png'),
+    );
+  });
+
+  testWidgets('archive wall, light', (tester) async {
+    await openBrowseWall(tester, 'Archive');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/browse_archived_light.png'),
+    );
+  });
+
+  testWidgets('trash wall, light', (tester) async {
+    await openBrowseWall(tester, 'Trash');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/browse_trash_light.png'),
+    );
+  });
+
+  testWidgets('trash wall, 834, light', (tester) async {
+    await openBrowseWall(tester, 'Trash', size: compactTabletSize);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/browse_trash_834_light.png'),
+    );
+  });
+
+  // ---------------------------------------------------------------------------
   // The tablet set (§7.17). Five representative faces at the sample's two
   // frames -- 834×1194 portrait and 1194×834 landscape -- light and dark. They
   // are chosen to cover the container facts the pin changes, not to double

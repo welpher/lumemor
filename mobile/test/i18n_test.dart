@@ -101,6 +101,29 @@ const usedKeys = [
   'mobile_me_version',
   'mobile_me_pair_device',
   'mobile_me_sign_out',
+  // The browse walls (§7.20): the four new keys this slice adds, plus every
+  // desktop key the three pages reuse for their actions and states.
+  'mobile_favorites_sub',
+  'mobile_archived_sub',
+  'mobile_trash_sub',
+  'mobile_unfavorite_done',
+  'favorites_empty_title',
+  'favorites_empty_body',
+  'favorites_loading',
+  'archive_empty_title',
+  'archive_empty_body',
+  'archive_loading',
+  'trash_empty_title',
+  'trash_empty_body',
+  'trash_loading',
+  'trash_delete_confirm',
+  'trash_batch_delete_title',
+  'trash_batch_delete_body',
+  'trash_batch_delete_done',
+  'trash_batch_restore_done',
+  'unarchive_done',
+  'asset_unarchive',
+  'action_restore',
   // The me groups reuse the desktop keys (§7.13).
   'nav_places',
   'nav_favorites',
@@ -237,6 +260,16 @@ void main() {
     expect(en.t('mobile_backup_failed', {'n': 3}), "3 photos didn't upload");
     expect(en.t('mobile_favorite_done', {'count': 1}), 'Favorited 1 photo.');
     expect(en.t('mobile_favorite_done', {'count': 3}), 'Favorited 3 photos.');
+    expect(
+      en.t('mobile_favorites_sub', {'n': 1}),
+      '1 photo · the ones you starred, newest first',
+    );
+    expect(
+      en.t('mobile_trash_sub', {'n': 9, 'days': 30}),
+      '9 photos · cleared automatically in 30 days',
+    );
+    expect(zh.t('mobile_favorites_sub', {'n': 3}), '3 张 · 你标记的，按时间排');
+    expect(zh.t('mobile_trash_sub', {'n': 9, 'days': 30}), '9 张 · 30 天后自动清除');
     expect(
       en.t('mobile_trash_done', {'count': 2}),
       'Moved 2 photos to the trash.',

@@ -21,6 +21,7 @@ class LumemorPhotoTile extends StatefulWidget {
     required this.imageHeaders,
     required this.onTap,
     required this.onLongPress,
+    this.badge,
   });
 
   final PhotoAsset asset;
@@ -29,6 +30,10 @@ class LumemorPhotoTile extends StatefulWidget {
   final Map<String, String> imageHeaders;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+
+  /// A small corner pill over the photo (the trash page's "N days left").
+  /// Null on every other wall, so their tiles are unchanged.
+  final String? badge;
 
   @override
   State<LumemorPhotoTile> createState() => _LumemorPhotoTileState();
@@ -202,9 +207,19 @@ class _LumemorPhotoTileState extends State<LumemorPhotoTile> {
                         ),
                       ),
                     ),
-                  if (widget.asset.isLivePhoto)
+                  if (widget.badge != null)
                     Positioned(
                       top: 6,
+                      right: 6,
+                      child: Semantics(
+                        label: widget.badge,
+                        excludeSemantics: true,
+                        child: _CornerBadge(text: widget.badge!),
+                      ),
+                    ),
+                  if (widget.asset.isLivePhoto)
+                    Positioned(
+                      top: widget.badge == null ? 6 : 34,
                       right: 6,
                       child: Semantics(
                         label: context.t('asset_live_photo_label'),
@@ -316,6 +331,36 @@ class _CheckCircle extends StatelessWidget {
       child: selected
           ? Icon(Icons.check_rounded, size: 13, color: colors.accentOn)
           : const SizedBox.shrink(),
+    );
+  }
+}
+
+/// The corner pill over a trash tile: "N days left" (§7.20). It sits on the
+/// photo, so its ground is ink independent of the theme.
+class _CornerBadge extends StatelessWidget {
+  const _CornerBadge({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: LumemorPalette.night.withValues(alpha: .58),
+        borderRadius: BorderRadius.circular(LumemorRadii.pill),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        style: TextStyle(
+          fontFamily: LumemorType.bodyFamily,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          height: 1.1,
+          color: context.colors.mediaInk,
+        ),
+      ),
     );
   }
 }

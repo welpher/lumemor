@@ -1063,6 +1063,10 @@ NON_ERROR_KEYS = {
     "mobile_places_map",
     "mobile_favorite_done",
     "mobile_trash_done",
+    "mobile_unfavorite_done",
+    "mobile_favorites_sub",
+    "mobile_archived_sub",
+    "mobile_trash_sub",
     "nav_me",
     "action_more",
     # The mobile people surfaces: the unnamed entry's line, the group rows

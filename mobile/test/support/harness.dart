@@ -13,6 +13,7 @@ import 'package:lumemor/pairing/pairing_repository.dart';
 import 'package:lumemor/pairing/qr_scanner_view.dart';
 import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/repository/albums_repository.dart';
+import 'package:lumemor/repository/browse_repository.dart';
 import 'package:lumemor/repository/me_repository.dart';
 import 'package:lumemor/repository/people_repository.dart';
 import 'package:lumemor/repository/places_repository.dart';
@@ -27,6 +28,7 @@ import 'package:lumemor/viewer/live_video.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_albums_repository.dart';
+import 'fake_browse_repository.dart';
 import 'fake_discovery.dart';
 import 'fake_live_video.dart';
 import 'fake_me_repository.dart';
@@ -109,6 +111,7 @@ Future<TimelineRepository> pumpLumemor(
   TimelineRepository? repository,
   PeopleRepository? people,
   AlbumsRepository? albums,
+  BrowseRepository? browse,
   MeRepository? me,
   SearchRepository? search,
   PlacesRepository? places,
@@ -150,6 +153,9 @@ Future<TimelineRepository> pumpLumemor(
         timelineRepositoryProvider.overrideWithValue(resolved),
         peopleRepositoryProvider.overrideWithValue(peopleRepository),
         albumsRepositoryProvider.overrideWithValue(albumsRepository),
+        browseRepositoryProvider.overrideWithValue(
+          browse ?? FakeBrowseRepository(),
+        ),
         meRepositoryProvider.overrideWithValue(meRepository),
         searchRepositoryProvider.overrideWithValue(
           search ?? sampleSearchRepository(),
