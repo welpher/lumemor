@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lumemor/app.dart';
 import 'package:lumemor/core/theme_preference.dart';
+import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/repository/albums_repository.dart';
 import 'package:lumemor/repository/me_repository.dart';
 import 'package:lumemor/repository/people_repository.dart';
@@ -12,6 +13,7 @@ import 'package:lumemor/repository/search_repository.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/repository/timeline_repository.dart';
 import 'package:lumemor/repository/viewer_repository.dart';
+import 'package:lumemor/search/recent_searches.dart';
 import 'package:lumemor/viewer/live_video.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,6 +71,8 @@ Future<TimelineRepository> pumpLumemor(
   PlacesRepository? places,
   ViewerRepository? viewer,
   LiveVideoBuilder? liveVideo,
+  List<String> recents = const [],
+  MapTilesState mapTiles = MapTilesState.silent,
   String theme = 'light',
   String locale = 'en',
 }) async {
@@ -107,6 +111,8 @@ Future<TimelineRepository> pumpLumemor(
         liveVideoBuilderProvider.overrideWithValue(
           liveVideo ?? fakeLiveVideoBuilder,
         ),
+        recentSearchesProvider.overrideWith(() => RecentSearches(recents)),
+        mapTilesProvider.overrideWithValue(mapTiles),
         themeStoreProvider.overrideWithValue(MemoryThemeStore(theme)),
       ],
       child: LumemorApp(locale: locale),

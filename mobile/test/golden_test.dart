@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumemor/app.dart';
+import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -306,7 +307,7 @@ void main() {
   });
 
   testWidgets('search, empty query, light', (tester) async {
-    await pumpLumemor(tester);
+    await pumpLumemor(tester, recents: const ['beach', 'Ada', 'Qingdao']);
     await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await expectLater(
@@ -316,7 +317,11 @@ void main() {
   });
 
   testWidgets('search, empty query, dark', (tester) async {
-    await pumpLumemor(tester, theme: 'dark');
+    await pumpLumemor(
+      tester,
+      theme: 'dark',
+      recents: const ['beach', 'Ada', 'Qingdao'],
+    );
     await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await expectLater(
@@ -326,7 +331,7 @@ void main() {
   });
 
   testWidgets('places with the heat map, light', (tester) async {
-    await pumpLumemor(tester);
+    await pumpLumemor(tester, mapTiles: MapTilesState.unavailable);
     await _openPlaces(tester);
     await expectLater(
       find.byType(LumemorApp),
@@ -335,7 +340,11 @@ void main() {
   });
 
   testWidgets('places with the heat map, dark', (tester) async {
-    await pumpLumemor(tester, theme: 'dark');
+    await pumpLumemor(
+      tester,
+      theme: 'dark',
+      mapTiles: MapTilesState.unavailable,
+    );
     await _openPlaces(tester);
     await expectLater(
       find.byType(LumemorApp),

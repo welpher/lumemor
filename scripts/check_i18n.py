@@ -1081,6 +1081,14 @@ NON_ERROR_KEYS = {
     "mobile_me_version",
     "mobile_me_pair_device",
     "mobile_me_sign_out",
+    # The browse-depth gaps §7.13's 2026-12-02 pin ratified: the search
+    # filter chips, the empty query's two groups and the heat map's tile
+    # degradation line.
+    "mobile_search_filter_all",
+    "mobile_search_filter_photos",
+    "mobile_search_recent",
+    "mobile_search_by_meaning",
+    "mobile_map_tiles_unavailable",
 }
 
 KEY_PATTERN = re.compile(r"^[a-z0-9_]+$")

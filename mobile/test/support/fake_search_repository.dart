@@ -8,12 +8,17 @@ class FakeSearchRepository implements SearchRepository {
   FakeSearchRepository({
     List<PhotoAsset>? recent,
     Map<String, List<PhotoAsset>>? results,
+    List<String>? vocabulary,
     this.error,
   }) : recent = [...?recent],
-       results = {...?results};
+       results = {...?results},
+       vocabulary = [...?vocabulary];
 
   final List<PhotoAsset> recent;
   final Map<String, List<PhotoAsset>> results;
+
+  /// The empty query's one-tap words: the fixture's tag vocabulary.
+  final List<String> vocabulary;
 
   /// When set, every search throws it -- the page's error face.
   Object? error;
@@ -31,6 +36,13 @@ class FakeSearchRepository implements SearchRepository {
     }
     final items = results[request.query.trim()] ?? const <PhotoAsset>[];
     return SearchPageData(items: List.unmodifiable(items));
+  }
+
+  @override
+  Future<List<String>> suggestions() async {
+    final failure = error;
+    if (failure != null) throw failure;
+    return List.unmodifiable(vocabulary);
   }
 }
 
@@ -61,5 +73,6 @@ FakeSearchRepository sampleSearchRepository() {
   return FakeSearchRepository(
     recent: recent,
     results: {'beach': recent, '海边': recent.take(3).toList()},
+    vocabulary: const ['grandma', 'beach', 'Qingdao'],
   );
 }

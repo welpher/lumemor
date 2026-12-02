@@ -133,6 +133,14 @@ const usedKeys = [
   'place_empty_body',
   'mobile_places_list',
   'mobile_places_map',
+  // The 2026-12-02 pin: the search filter chips (video reuses
+  // `asset_video_label`), the empty query's two groups and the heat map's
+  // tile degradation line.
+  'mobile_search_filter_all',
+  'mobile_search_filter_photos',
+  'mobile_search_recent',
+  'mobile_search_by_meaning',
+  'mobile_map_tiles_unavailable',
 ];
 
 void main() {
@@ -234,6 +242,22 @@ void main() {
     expect(en.t('mobile_backup_wifi_only_note'), 'Mobile data is expensive.');
     expect(en.t('mobile_me_instance'), 'Instance');
     expect(en.t('action_back'), 'Back');
+  });
+
+  test('the browse-depth gap copy resolves in both locales', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    // The zh-Hans values are §7.13's 2026-12-02 pin, verbatim.
+    expect(zh.t('mobile_search_filter_all'), '全部');
+    expect(zh.t('mobile_search_filter_photos'), '照片');
+    expect(zh.t('mobile_search_recent'), '最近');
+    expect(zh.t('mobile_search_by_meaning'), '试试按意思搜');
+    expect(zh.t('mobile_map_tiles_unavailable'), '瓦片不可用——检查网络或配置；热力仍在');
+    expect(en.t('mobile_search_filter_all'), 'All');
+    // The video chip is the desktop key, not a new one.
+    expect(en.t('asset_video_label'), 'Video');
+    // The mobile line must never promise pins: the map is not clickable.
+    expect(en.t('mobile_map_tiles_unavailable'), isNot(contains('pins')));
   });
 
   test('missing keys are reported by has()', () {

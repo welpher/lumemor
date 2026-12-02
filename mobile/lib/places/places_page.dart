@@ -11,6 +11,7 @@ import '../shell/state_view.dart';
 import '../shell/top_bar.dart';
 import 'city_row.dart';
 import 'heat_map.dart';
+import 'map_tiles.dart';
 import 'place_page.dart';
 
 /// The places surface (§7.11): the heat map over the city timeline, and the
@@ -19,7 +20,8 @@ import 'place_page.dart';
 /// The map is NOT clickable and opens no panel: there are no objects on it.
 /// The photos and the numbers are the rows below, and a row pushes that city's
 /// wall. The icon in the top bar flips to the list -- a reading that does not
-/// depend on a map engine.
+/// depend on a map engine, which is also why the tile degradation line belongs
+/// to the map face only.
 class LumemorPlacesPage extends ConsumerStatefulWidget {
   const LumemorPlacesPage({super.key, this.backLabel});
 
@@ -82,6 +84,7 @@ class _LumemorPlacesPageState extends ConsumerState<LumemorPlacesPage> {
     final headers = ref.watch(thumbnailHeadersProvider);
     final overview = PlacesOverview.of(cities);
     final screen = MediaQuery.sizeOf(context).height;
+    final tiles = ref.watch(mapTilesProvider);
     final heatHeight = (screen * LumemorMetrics.placesHeatHeight).clamp(
       220.0,
       380.0,
@@ -142,6 +145,8 @@ class _LumemorPlacesPageState extends ConsumerState<LumemorPlacesPage> {
               ),
             ),
           ),
+        if (!_showList && tiles == MapTilesState.unavailable)
+          const SliverToBoxAdapter(child: _TilesUnavailableLine()),
         SliverList(
           delegate: SliverChildBuilderDelegate((context, index) {
             final city = cities[index];
@@ -157,6 +162,41 @@ class _LumemorPlacesPageState extends ConsumerState<LumemorPlacesPage> {
           child: SizedBox(height: LumemorMetrics.contentBottomSpace),
         ),
       ],
+    );
+  }
+}
+
+/// The honest degradation line (§7.11): the base layer is missing, the heat is
+/// not. It sits under the map it explains, and never on the list face -- that
+/// reading needs no tiles at all.
+class _TilesUnavailableLine extends StatelessWidget {
+  const _TilesUnavailableLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.layers_clear_rounded,
+              size: 15,
+              color: colors.textFaint,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              context.t('mobile_map_tiles_unavailable'),
+              style: LumemorType.caption.copyWith(color: colors.textSoft),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

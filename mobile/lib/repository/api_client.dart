@@ -50,6 +50,8 @@ class LumemorApiClient {
 
   api.SearchApi get _search => _api.getSearchApi();
 
+  api.TagsApi get _tags => _api.getTagsApi();
+
   api.ServerApi get _server => _api.getServerApi();
 
   /// The instance's own build version (`GET /server/info`, unauthenticated).
@@ -282,6 +284,16 @@ class LumemorApiClient {
       items: [for (final item in data.items) _timelineAsset(item)],
       nextCursor: data.nextCursor,
     );
+  }
+
+  /// `GET /tags`: the caller's own vocabulary, name-ordered by the server.
+  /// The search page's empty state offers each name as a chip, so the words
+  /// on screen are the family's, never a sample's example phrasing.
+  Future<List<String>> fetchSearchSuggestions() async {
+    final response = await _tags.listTags();
+    final tags = response.data;
+    if (tags == null) return const [];
+    return [for (final tag in tags) tag.name];
   }
 
   /// `GET /places`: the caller's cities, most recently photographed first.
