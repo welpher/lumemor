@@ -1142,6 +1142,28 @@ test('the LAN discovery card reads the instance switch and saves only that switc
 	expect(meta()).toBe('off');
 });
 
+test('a mount with the switch off shows it off, unchecked, and does not announce', async () => {
+	window.localStorage.removeItem('lumemor:settings:expanded');
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			defaultReads({
+				'/api/v1/admin/settings/lan-discovery': () => jsonResponse(200, lanDiscoveryBody(false))
+			})
+		)
+	);
+	mountPage();
+	await settle();
+
+	const card = document.body.querySelector<HTMLDetailsElement>('[data-testid="admin-settings-lan"]');
+	expect(card?.querySelector('.settings__section-meta')?.textContent?.trim()).toBe('off');
+	const toggle = card?.querySelector<HTMLInputElement>('[data-testid="lan-discovery-enabled"]');
+	expect(toggle?.checked).toBe(false);
+	// The reason line still says what the off state costs -- the card
+	// states the consequence in both faces.
+	expect(card?.textContent).toContain('devices already paired are unaffected');
+});
+
 test('a failed LAN discovery save keeps the failure in the card, not in a toast', async () => {
 	window.localStorage.removeItem('lumemor:settings:expanded');
 	vi.stubGlobal(
