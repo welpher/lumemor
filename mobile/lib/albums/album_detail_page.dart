@@ -9,7 +9,9 @@ import '../repository/albums_models.dart';
 import '../repository/albums_repository.dart';
 import '../repository/timeline_models.dart';
 import '../repository/timeline_repository.dart';
+import '../shell/adaptive.dart';
 import '../shell/capsule_bar.dart';
+import '../shell/glass.dart';
 import '../shell/state_view.dart';
 import '../shell/toast.dart';
 import '../shell/top_bar.dart';
@@ -22,11 +24,23 @@ import '../timeline/photo_tile.dart';
 /// cover picker and no remove-member action -- those live in the web app. The
 /// batch actions move PHOTOS; the album container is untouched.
 class LumemorAlbumDetailPage extends ConsumerStatefulWidget {
-  const LumemorAlbumDetailPage({super.key, required this.album});
+  const LumemorAlbumDetailPage({
+    super.key,
+    required this.album,
+    this.pane = false,
+  });
 
   /// The wall card this detail was opened from: the detail endpoint carries no
   /// owner attribution, so the permission line reads the card's.
   final AlbumSummaryData album;
+
+  /// True when this detail is the right half of a ≥1024 two-pane (§7.17): the
+  /// list it belongs to never left the screen, so the page draws no top bar
+  /// of its own -- the header lives in the content (the title and the
+  /// permission line above the wall), and "back" has nothing to push away.
+  /// The content, the actions and their semantics are the same as the pushed
+  /// page's. The selection bar still swaps in at the top while selecting.
+  final bool pane;
 
   @override
   ConsumerState<LumemorAlbumDetailPage> createState() =>
@@ -116,14 +130,31 @@ class _LumemorAlbumDetailPageState
           Column(
             children: [
               if (_selecting)
-                LumemorSelectionBar(
-                  count: _selected.length,
-                  onCancel: _clearSelection,
-                  onSelectAll: () => setState(
-                    () => _selected.addAll(items.map((item) => item.id)),
-                  ),
-                )
-              else
+                // The pane sits under the tab strip, which already consumed
+                // the status bar inset; the phone's bar adds it itself.
+                widget.pane
+                    ? LumemorGlass(
+                        child: SizedBox(
+                          height: LumemorMetrics.topBarHeight,
+                          child: LumemorSelectionRow(
+                            count: _selected.length,
+                            onCancel: _clearSelection,
+                            onSelectAll: () => setState(
+                              () => _selected.addAll(
+                                items.map((item) => item.id),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : LumemorSelectionBar(
+                        count: _selected.length,
+                        onCancel: _clearSelection,
+                        onSelectAll: () => setState(
+                          () => _selected.addAll(items.map((item) => item.id)),
+                        ),
+                      )
+              else if (!widget.pane)
                 LumemorTopBar(
                   title: _title(context),
                   showTitle: true,
@@ -182,39 +213,50 @@ class _LumemorAlbumDetailPageState
                           ),
                         )
                       else
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: LumemorMetrics.tileEdge,
-                          ),
-                          sliver: SliverGrid(
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: LumemorMetrics.tileColumns,
-                                  mainAxisSpacing: LumemorMetrics.tileSeam,
-                                  crossAxisSpacing: LumemorMetrics.tileSeam,
-                                  childAspectRatio: 1,
-                                ),
-                            delegate: SliverChildBuilderDelegate((
-                              context,
-                              index,
-                            ) {
-                              final asset = data.items[index];
-                              return LumemorPhotoTile(
-                                key: ValueKey(asset.id),
-                                asset: asset,
-                                selecting: _selecting,
-                                selected: _selected.contains(asset.id),
-                                imageHeaders: headers,
-                                onTap: () {
-                                  if (_selecting) {
-                                    _toggle(asset.id);
-                                  }
-                                  // The viewer is a later slice.
-                                },
-                                onLongPress: () => _startSelection(asset.id),
-                              );
-                            }, childCount: data.items.length),
-                          ),
+                        SliverLayoutBuilder(
+                          builder: (context, constraints) {
+                            // The wall's columns follow the room it was given:
+                            // five in a 834 pane, five in an 854 two-pane
+                            // column, seven on a 1194 timeline (§7.17).
+                            final columns = lumemorTileColumns(
+                              constraints.crossAxisExtent,
+                            );
+                            return SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: LumemorMetrics.tileEdge,
+                              ),
+                              sliver: SliverGrid(
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: columns,
+                                      mainAxisSpacing: LumemorMetrics.tileSeam,
+                                      crossAxisSpacing: LumemorMetrics.tileSeam,
+                                      childAspectRatio: 1,
+                                    ),
+                                delegate: SliverChildBuilderDelegate((
+                                  context,
+                                  index,
+                                ) {
+                                  final asset = data.items[index];
+                                  return LumemorPhotoTile(
+                                    key: ValueKey(asset.id),
+                                    asset: asset,
+                                    selecting: _selecting,
+                                    selected: _selected.contains(asset.id),
+                                    imageHeaders: headers,
+                                    onTap: () {
+                                      if (_selecting) {
+                                        _toggle(asset.id);
+                                      }
+                                      // The viewer is a later slice.
+                                    },
+                                    onLongPress: () =>
+                                        _startSelection(asset.id),
+                                  );
+                                }, childCount: data.items.length),
+                              ),
+                            );
+                          },
                         ),
                       const SliverToBoxAdapter(
                         child: SizedBox(

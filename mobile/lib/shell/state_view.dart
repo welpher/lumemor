@@ -1,9 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/tokens.dart';
+import 'adaptive.dart';
 
-/// The one state mechanism (§7.14): a centered 72 circle, one sentence, at
-/// most one action. Empty, loading and error are the same shape.
+/// The one state mechanism (§7.14): a centered circle, one sentence, at most
+/// one action. Empty, loading and error are the same shape.
+///
+/// The block is centred in whatever container it was given, and it never
+/// stretches: on a tablet the circle grows to the sample's 88 and the sentence
+/// stays at or under 34 characters (§7.17), so the block reads the same size
+/// on a 390 phone and an 1194 tablet.
 class LumemorStateView extends StatelessWidget {
   const LumemorStateView({
     super.key,
@@ -48,6 +54,13 @@ class LumemorStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final tablet = LumemorLayout.of(context).isTablet;
+    final circle = tablet
+        ? LumemorMetrics.stateCircleWide
+        : LumemorMetrics.stateCircle;
+    final bodyWidth = tablet
+        ? LumemorMetrics.stateBodyMaxWidthWide
+        : LumemorMetrics.stateBodyMaxWidth;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 56),
@@ -55,8 +68,9 @@ class LumemorStateView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 72,
-              height: 72,
+              key: const ValueKey('state-circle'),
+              width: circle,
+              height: circle,
               decoration: BoxDecoration(
                 color: colors.accentSoft.withValues(alpha: .55),
                 shape: BoxShape.circle,
@@ -71,7 +85,7 @@ class LumemorStateView extends StatelessWidget {
                         color: colors.textFaint,
                       ),
                     )
-                  : Icon(icon, size: 30, color: colors.textFaint),
+                  : Icon(icon, size: tablet ? 34 : 30, color: colors.textFaint),
             ),
             if (title != null) ...[
               const SizedBox(height: 14),
@@ -83,7 +97,7 @@ class LumemorStateView extends StatelessWidget {
             ],
             const SizedBox(height: 10),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 300),
+              constraints: BoxConstraints(maxWidth: bodyWidth),
               child: Text(
                 body,
                 textAlign: TextAlign.center,
@@ -97,7 +111,7 @@ class LumemorStateView extends StatelessWidget {
             if (footnote != null) ...[
               const SizedBox(height: 12),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 300),
+                constraints: BoxConstraints(maxWidth: bodyWidth),
                 child: Text(
                   footnote!,
                   textAlign: TextAlign.center,

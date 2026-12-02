@@ -2,18 +2,19 @@
 
 The Flutter app (iOS + Android, org `app.lumemor`) for one lumemor family
 instance. This tree currently holds the **shell, timeline, people, albums,
-me, backup, browse-depth, pairing and memory-playback slice**: the app skeleton, the shell
-(tabs, collapsed top bar, sheet, states), the timeline with long-press
-selection, the people tab with the unnamed groups and the naming dialog, the
-read-only album wall and album detail, the me tab with the backup card, its
-three groups and the backup detail's five-state hero and switch group, the
-full-screen viewer (swipe, held Live Photo, info sheet), the search surface
-(filter chips, the empty query's two groups, the wall), the places surface
-(heat map + city timeline + city wall, with the base layer's honest
-degradation line), the first-run pairing path (mDNS discovery, the QR
-code, manual entry, a real session store and the login face), and the memory
-player (the full-screen reel and its read-only grid).
-The adaptive layer is the later slice.
+me, backup, browse-depth, pairing, memory-playback and adaptive slice**: the
+app skeleton, the shell (tabs, collapsed top bar, sheet, states), the timeline
+with long-press selection, the people tab with the unnamed groups and the
+naming dialog, the read-only album wall and album detail, the me tab with the
+backup card, its three groups and the backup detail's five-state hero and
+switch group, the full-screen viewer (swipe, held Live Photo, info sheet), the
+search surface (filter chips, the empty query's two groups, the wall), the
+places surface (heat map + city timeline + city wall, with the base layer's
+honest degradation line), the first-run pairing path (mDNS discovery, the QR
+code, manual entry, a real session store and the login face), the memory
+player (the full-screen reel and its read-only grid), and the **adaptive
+layer** (§7.17): the tablet's top tab strip, the constraint-driven column
+counts, the ≥1024 two-pane surfaces and the viewer's info rail.
 
 ## Running it
 
@@ -285,6 +286,82 @@ repository with `test/support/fake_timeline_repository.dart`.
   `auth_invalid_credentials` / `auth_rate_limited`. The phone's sign-in says
   what the web's sign-in says; the only mobile-only sign-in sentence is
   `mobile_pair_found_hint`, which the pin already carries.
+- **The adaptive layer is one table, not two apps** (§7.17). Everything the
+  pin names lives in `lib/shell/adaptive.dart` -- `LumemorLayout` (the three
+  classes, off the container's width) and the grid counts -- and the sizes
+  live in `LumemorMetrics`. The shell asks a `LayoutBuilder` for its own
+  constraints, so a split view or Stage Manager moves the app between the
+  classes with the device unchanged:
+
+  | | < 600 | 600-1023 | ≥ 1024 |
+  |---|---|---|---|
+  | navigation | bottom capsule | top tab strip | top tab strip |
+  | wall | 3 columns | 5 columns | 6 or 7 (a 150px floor per tile) |
+  | albums / people / places | pushed route | pushed route | two panes |
+  | a panel (`showLumemorSheet`) | bottom sheet | 480 centred card | 480 centred card |
+  | a reading surface | full width | 640 centred | 640 centred |
+  | the viewer's facts | info sheet | info sheet | 360 right rail |
+
+  Every count is derived from the extent the surface was given
+  (`lumemorTileColumns`, `lumemorAlbumColumns`), never from a device query:
+  the album wall inside a 1194 tablet's right pane is 854 wide and lays out
+  five columns, while the timeline around it lays out seven.
+- **The two-pane does not fork the detail.** At ≥1024 an albums / people /
+  places row sets a selection instead of pushing a route, and the detail
+  page renders in the right column (`LumemorTwoPane`). The page is the same
+  widget as the pushed route; its `pane: true` only means "the list never
+  left, so drop the top bar" (the content already carries the title, and
+  nothing is being pushed away). The phone keeps the pushed route with its
+  back key and its own top bar, unchanged. The selection lives on the tab
+  page, so a tab switch and back both return to the album / person / city
+  that was open -- with the list's scroll position intact.
+- **The centred card is the sheet's other container, not its replacement.**
+  `showLumemorSheet` keeps its signature and picks its container from the
+  width: the same title and the same child become a 480-wide card from 600
+  up (same 48% scrim, same Escape and scrim close, the primary action where
+  the caller puts it -- at the card's bottom right in the sample). No caller
+  knows which one it got; `showLumemorPanel`/`LumemorPanelCard` are the
+  public seam, and the naming layer reuses the frame with its own header.
+- **The check circle has two entrances and one state** (§7.17). The tile's
+  long press (420ms) still enters selection; a pointer resting on a tile
+  brings the same circle out (`hover`), and tapping it runs the same
+  handlers -- start the selection when nothing is selected, toggle while
+  selecting. The circle is only hit-testable while it is showing, so the
+  phone's faces and goldens are untouched, and the pointer's 44px target is
+  invisible: the tile's own `Semantics(selected:)` stays the one state.
+- **The 88 circle and the 34ch sentence** are the tablet's state block
+  (§7.17): the same `LumemorStateView`, with the circle grown and the body
+  capped at 255px (34 characters at the 14px body size), centred in whatever
+  container it was given.
+
+**The pin now answers both adaptive ambiguities** (mobile-ia §7.17's
+2026-12-02 note): the selection's action capsule keeps its phone place at
+every width while the top strip becomes the selection row, and a pane's
+column count follows the pane's own width (854 -> compact -> five columns).
+
+Known limits of this slice:
+
+- **The tablet's scroll end keeps the phone's 104px bottom space.** On a
+  phone the capsule floats over it; a tablet's tabs sit at the top, so the
+  gap is only generous padding, never a white band over content. Making it
+  conditional needs the shell to publish "a floating bar is up" (the
+  selection capsule still is), which is a follow-up rather than a guess here.
+- **The sample's two sizes are not adopted**: the tablet title's 34/800 and
+  the memory card's 300x180 are not container rules, and adopting them means
+  a new type/size ramp; the tablet keeps the phone's sizes (the pin's table
+  is the authority for both).
+- **The right pane is blank until a row is chosen.** The pin gives no
+  sentence for it and no sixth key exists; "select the first row on entry"
+  is recorded as an open question, not decided by this slice.
+
+**Three container-parity rules this slice had to learn** (their absence
+showed as device bugs, not as test failures): a card must clear the keyboard
+(the centring area gives up the inset, not just the card's height); the
+naming card's header stays pinned because the frame does not wrap the child
+in a second scroll view; and a pane under the tab strip uses the selection
+row rather than the bar, because the strip already consumed the status bar
+inset. The wide pane's system back clears the selection instead of leaving
+the app -- the same result the phone's back has.
 
 ## What the shell and the timeline cover
 
@@ -571,17 +648,18 @@ Known limits of the pairing slice:
   sign-out, a 401 (revoke the session elsewhere), and an HTTPS instance whose
   certificate is replaced.
 
-Deferred by the slice boundary: memory playback (§7.16) and the adaptive layer
-(§7.17) -- the next slice. A favorite / archive / trash row and a memory card
-still open the honest "arrives later" sheet; the me page's "Pair a new device"
-row still does, because minting a QR for *another* phone is a rendering
-surface this slice did not build (the phone can consume codes, not show one).
+Deferred by the slice boundary: device verification (the 360 / 390 / 430 walk
+needs a phone) and the design repo's own sync for this block. A favorite /
+archive / trash row and a memory card still open the honest "arrives later"
+sheet; the me page's "Pair a new device" row still does, because minting a QR
+for *another* phone is a rendering surface no slice has built (the phone can
+consume codes, not show one).
 
 ## The mobile key table
 
 The mobile surfaces' own family is 81 keys (`mobile_*`),
-all in both locales (965 keys each; `python3 scripts/check_i18n.py` reports
-965). The memory player added the five
+all in both locales (966 keys each; `python3 scripts/check_i18n.py` reports
+966). The memory player added the five
 §7.16 pins (§7.13's 2026-12-02 pin three, verbatim: all photos, play, pause,
 the empty sentence and the gesture hint) -- nothing else: the pairing
 follow-up added the
@@ -658,6 +736,20 @@ not exist -- the catalog carries `viewer_info_title` ("Photo information"),
 `viewer_info_open` and `viewer_info_section` ("Information"). The viewer reads
 the two that exist; no key was added.
 
+**The adaptive slice added no keys.** Its new surfaces read what the catalog
+already carries and nothing else: the strip's and the panes' titles are
+`nav_*`, the pane rows reuse the phone's own count and attribution keys
+(`albums_photo_count` / `albums_shared_by` / `albums_excluded_badge` /
+`shared_readonly_badge` / `people_photo_count` / `places_card_span` /
+`places_photo_count` / `places_year_range`), the selection row is
+`mobile_select_cancel` / `mobile_select_count` / `mobile_select_all`, the
+viewer's rail is `viewer_info_title` with the sheet's own bodies
+(`viewer_info_loading` / `viewer_info_failed` / `nav_people` /
+`viewer_faces_placeholder`), and the tinier shapes reuse the panel and state
+keys. The two-pane's right column before a row is chosen is **blank** on
+purpose: the pin gives no sentence for it, and inventing one would be copy
+the catalog does not carry.
+
 **Third note (the memory player)**: §7.16 names five keys and no more. Its
 states read existing ones: the `§7.33` card for a memory that cannot open
 (`unreachable_title` / `_body` / `_action` / `_footnote` -- the same four the
@@ -721,3 +813,20 @@ The visual evidence lives at 390×844 (`test/goldens/`):
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is
 host-specific).
+
+### The tablet set (§7.17)
+
+Twenty more files, at the sample's two frames and in both themes. They are a
+representative set, not a doubling of the phone's: five faces that carry the
+container facts the pin changes.
+
+| Face | 834×1194 | 1194×834 | Why it is here |
+|---|---|---|---|
+| timeline | `tablet_timeline_834_*.png` | `tablet_timeline_1194_*.png` | the top strip, the 5 → 7 columns, the memories strip |
+| albums | `tablet_albums_834_*` | `tablet_albums_1194_*` | the cover wall at 834 and the two-pane at 1194, by the same tap |
+| people | `tablet_people_834_*` | `tablet_people_1194_*` | the named grid at 834, the names-and-wall two-pane at 1194 |
+| me | `tablet_me_834_*` | `tablet_me_1194_*` | the reading surface that must not stretch |
+| viewer | `tablet_viewer_834_*` | `tablet_viewer_1194_*` | the media alone at 834, the 360 rail at 1194 |
+
+The phone's 390 goldens are the same files with the same pixels: the
+adaptive layer added no key and moved no small-screen face.

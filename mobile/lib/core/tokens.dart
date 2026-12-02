@@ -230,7 +230,9 @@ abstract final class LumemorMetrics {
   /// The large title collapses after this much scroll.
   static const double collapseThreshold = 12;
 
-  /// The photo wall: three square columns, a 2px seam, 2px edge padding.
+  /// The photo wall: three square columns, a 2px seam, 2px edge padding. The
+  /// count is the phone's; a wider container derives its own
+  /// (`shell/adaptive.dart`'s `lumemorTileColumns`).
   static const int tileColumns = 3;
   static const double tileSeam = 2;
   static const double tileEdge = 2;
@@ -274,11 +276,62 @@ abstract final class LumemorMetrics {
   static const double peopleGridGap = 12;
   static const double peopleCellHeight = 150;
 
-  /// The tablet breakpoint (§7.17): a panel becomes a centred card from here.
+  /// The tablet breakpoint (§7.17): a panel becomes a centred card from here,
+  /// the tabs move to the top and the photo wall widens. A container fact,
+  /// never a device one: a split view moves a tablet into the compact class.
   static const double tabletBreakpoint = 600;
 
-  /// The centred card's width on the wide side (§7.17's panel rule).
+  /// The wide breakpoint (§7.17): the two-pane surfaces and the viewer's info
+  /// rail start here.
+  static const double wideBreakpoint = 1024;
+
+  /// The centred card's width (≥600's panel rule, §7.17).
   static const double panelWidth = 480;
+
+  /// The centred card's ceiling: the sample's 78% of the screen.
+  static const double panelMaxHeight = .78;
+
+  /// The wide top tab strip (§7.17): a 56 tall glass band holding 38 tall
+  /// pills, each tap target still the 44 of the phone.
+  static const double tabStripHeight = 56;
+  static const double tabStripItemHeight = 38;
+  static const double tabStripItemPadding = 16;
+  static const double tabStripGap = 4;
+  static const double tabStripInset = 16;
+
+  /// The wide two-pane's left column (the sample's `.t-list`).
+  static const double paneListWidth = 340;
+
+  /// The heat map's band inside the two-pane's narrow column: the phone's
+  /// 42% of the viewport does not fit a 340 column, so the band is fixed.
+  static const double paneHeatHeight = 220;
+
+  /// The viewer's info rail on ≥1024 (the sample's `.t-info`, the web's shape).
+  static const double viewerRailWidth = 360;
+
+  /// A reading surface's ceiling on ≥600 (backup, settings).
+  static const double readingPaneWidth = 640;
+
+  /// The photo wall's columns on the wide side: six or seven, whichever the
+  /// container clears at this extent per tile (§7.17: from the constraints).
+  static const double wideTileMinExtent = 150;
+  static const int compactTileColumns = 5;
+  static const int wideTileColumnsMin = 6;
+  static const int wideTileColumnsMax = 7;
+
+  /// The album wall's covers: as many as fit at this minimum, never fewer
+  /// than the phone's two. (A 1194-wide two-column grid would be 580px cards.)
+  static const double albumGridMinExtent = 220;
+  static const double albumGridInset = 16;
+  static const double albumGridGap = 12;
+
+  /// The state block on ≥600: the sample's 88 circle, and the sentence's
+  /// ceiling of 34 characters at the 14px body size (~7.5px a character).
+  /// Below 600 the block keeps the phone's 72 and its 300 ceiling.
+  static const double stateCircle = 72;
+  static const double stateBodyMaxWidth = 300;
+  static const double stateCircleWide = 88;
+  static const double stateBodyMaxWidthWide = 255;
 
   /// The viewer's gesture and chrome (§7.9): a horizontal drag has to cross
   /// 48px to change photo, the Live Photo progress line is 3px, and the two

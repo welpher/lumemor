@@ -7,6 +7,8 @@ import '../core/session.dart';
 import '../core/tokens.dart';
 import '../repository/people_models.dart';
 import '../repository/people_repository.dart';
+import '../shell/adaptive.dart';
+import '../shell/bottom_sheet.dart';
 import '../shell/top_bar.dart';
 import 'face_avatar.dart';
 
@@ -23,8 +25,7 @@ Future<String?> showNamingDialog(
   BuildContext context, {
   required UnnamedCluster cluster,
 }) {
-  final wide =
-      MediaQuery.sizeOf(context).width >= LumemorMetrics.tabletBreakpoint;
+  final wide = LumemorLayout.of(context).panelsAreCards;
   return wide
       ? _showAsCard(context, cluster)
       : _showAsTallSheet(context, cluster);
@@ -78,38 +79,18 @@ Future<String?> _showAsTallSheet(BuildContext context, UnnamedCluster cluster) {
 }
 
 Future<String?> _showAsCard(BuildContext context, UnnamedCluster cluster) {
-  final colors = context.colors;
-  final screenHeight = MediaQuery.sizeOf(context).height;
-  return showGeneralDialog<String>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: context.t('mobile_name_title'),
-    barrierColor: colors.scrim,
-    transitionDuration: LumemorMotion.base,
-    pageBuilder: (dialogContext, primary, secondary) => CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            Navigator.of(dialogContext).maybePop(),
-      },
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: LumemorMetrics.panelWidth,
-            maxHeight: screenHeight * .9,
-          ),
-          child: Material(
-            key: const ValueKey('naming-card'),
-            color: colors.card,
-            elevation: 0,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(LumemorRadii.overlay),
-            ),
-            child: LumemorNamingDialog(cluster: cluster, wide: true),
-          ),
-        ),
-      ),
-    ),
+  // The same 480 centred card every ≥600 panel uses (§7.17); the naming layer
+  // brings its own header (cancel / title / save) and asks for the frame
+  // alone. The shift key and the scrim close it exactly as the sheet does.
+  return showLumemorPanel<String>(
+    context,
+    cardKey: const ValueKey('naming-card'),
+    maxHeightFactor: LumemorMetrics.namingSheetMaxHeight,
+    // The dialog brings its own header and body scroll: the frame must not
+    // wrap them again, or the cancel/title/save row scrolls out of the card
+    // (the phone's sheet keeps it pinned too).
+    scrollable: false,
+    child: LumemorNamingDialog(cluster: cluster, wide: true),
   );
 }
 
@@ -268,8 +249,11 @@ class _LumemorNamingDialogState extends ConsumerState<LumemorNamingDialog> {
         ref.watch(namedPeopleProvider).value ?? const <NamedPerson>[];
     final intent = namingIntentFor(_name.text, people);
     final canSave = intent != null && !_saving;
+    // Both containers clear the keyboard: the sheet adds the padding and the
+    // keyboard to its body, the card adds the keyboard to its own bottom
+    // (the frame already took the status bar into its height budget).
     final bottom = widget.wide
-        ? 16.0
+        ? 16 + MediaQuery.viewInsetsOf(context).bottom
         : 12 +
               MediaQuery.viewPaddingOf(context).bottom +
               MediaQuery.viewInsetsOf(context).bottom;

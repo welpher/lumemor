@@ -195,40 +195,65 @@ class LumemorSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     return LumemorGlass(
       child: Padding(
         padding: EdgeInsets.only(top: topInset),
         child: SizedBox(
           height: LumemorMetrics.topBarHeight,
-          child: Row(
-            children: [
-              LumemorBarTextButton(
-                label: context.t('mobile_select_cancel'),
-                onPressed: onCancel,
-              ),
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    context.t('mobile_select_count', {'n': count}),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: LumemorType.barAction.copyWith(color: colors.text),
-                  ),
-                ),
-              ),
-              LumemorBarTextButton(
-                label: context.t('mobile_select_all'),
-                onPressed: onSelectAll,
-              ),
-              const SizedBox(width: 4),
-            ],
+          child: LumemorSelectionRow(
+            count: count,
+            onCancel: onCancel,
+            onSelectAll: onSelectAll,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The selection row itself, without its container: the phone sets it in the
+/// top bar's place, the tablet's tab strip sets it in the strip's place
+/// (§7.17). One set of words and one set of handlers, two containers.
+class LumemorSelectionRow extends StatelessWidget {
+  const LumemorSelectionRow({
+    super.key,
+    required this.count,
+    required this.onCancel,
+    required this.onSelectAll,
+  });
+
+  final int count;
+  final VoidCallback onCancel;
+  final VoidCallback onSelectAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      children: [
+        LumemorBarTextButton(
+          label: context.t('mobile_select_cancel'),
+          onPressed: onCancel,
+        ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              context.t('mobile_select_count', {'n': count}),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: LumemorType.barAction.copyWith(color: colors.text),
+            ),
+          ),
+        ),
+        LumemorBarTextButton(
+          label: context.t('mobile_select_all'),
+          onPressed: onSelectAll,
+        ),
+        const SizedBox(width: 4),
+      ],
     );
   }
 }

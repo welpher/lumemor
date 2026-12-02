@@ -5,6 +5,7 @@ import '../core/tokens.dart';
 import '../repository/timeline_models.dart';
 import '../timeline/gradients.dart';
 import '../timeline/live_badge.dart';
+import 'adaptive.dart';
 
 /// A read-only wall tile: the same square, the same 2px seam and the same type
 /// marks as the timeline's tile, without the selection gesture.
@@ -66,33 +67,42 @@ class LumemorWallTile extends StatelessWidget {
   }
 }
 
-/// The wall's sliver: three square columns, a 2px seam, the timeline's own
-/// grid (the search and city walls are the same wall).
+/// The wall's sliver: square columns, a 2px seam, the timeline's own grid (the
+/// search and city walls are the same wall). The column count follows the room
+/// the wall was given -- three on a phone, five at 600-1023, six or seven from
+/// 1024 (§7.17). A wall inside a narrow column counts its own column's width.
 Widget lumemorWallSliver({
   required BuildContext context,
   required List<PhotoAsset> assets,
   required Map<String, String> imageHeaders,
   required void Function(int index) onTap,
 }) {
-  return SliverPadding(
-    padding: const EdgeInsets.symmetric(horizontal: LumemorMetrics.tileEdge),
-    sliver: SliverGrid(
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: LumemorMetrics.tileColumns,
-        mainAxisSpacing: LumemorMetrics.tileSeam,
-        crossAxisSpacing: LumemorMetrics.tileSeam,
-        childAspectRatio: 1,
-      ),
-      delegate: SliverChildBuilderDelegate((context, index) {
-        final asset = assets[index];
-        return LumemorWallTile(
-          key: ValueKey(asset.id),
-          asset: asset,
-          imageHeaders: imageHeaders,
-          onTap: () => onTap(index),
-        );
-      }, childCount: assets.length),
-    ),
+  return SliverLayoutBuilder(
+    builder: (context, constraints) {
+      final columns = lumemorTileColumns(constraints.crossAxisExtent);
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LumemorMetrics.tileEdge,
+        ),
+        sliver: SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: LumemorMetrics.tileSeam,
+            crossAxisSpacing: LumemorMetrics.tileSeam,
+            childAspectRatio: 1,
+          ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final asset = assets[index];
+            return LumemorWallTile(
+              key: ValueKey(asset.id),
+              asset: asset,
+              imageHeaders: imageHeaders,
+              onTap: () => onTap(index),
+            );
+          }, childCount: assets.length),
+        ),
+      );
+    },
   );
 }
 

@@ -771,4 +771,99 @@ void main() {
       matchesGoldenFile('goldens/memory_gone_dark.png'),
     );
   });
+
+  // ---------------------------------------------------------------------------
+  // The tablet set (§7.17). Five representative faces at the sample's two
+  // frames -- 834×1194 portrait and 1194×834 landscape -- light and dark. They
+  // are chosen to cover the container facts the pin changes, not to double
+  // every phone face:
+  //
+  //   timeline  the top strip, the 5 -> 7 columns, the memories strip;
+  //   albums    the cover wall at 834 and the two-pane at 1194 (same path);
+  //   people    the named list at 834 and the two-pane at 1194;
+  //   me        the reading surface, which must not stretch;
+  //   viewer    the media alone at 834 and the 360 rail at 1194.
+  //
+  // The phone's 390 goldens above are untouched: same files, same pixels.
+  // ---------------------------------------------------------------------------
+
+  /// The two tablet frames, by the width class they land in.
+  const compact = compactTabletSize;
+  const wide = wideTabletSize;
+
+  Future<void> pumpTablet(
+    WidgetTester tester,
+    Size size, {
+    String theme = 'light',
+  }) => pumpLumemor(tester, size: size, theme: theme, data: _finishedBackup());
+
+  /// Albums: the wall below 1024, the two-pane above it. The tap is the same
+  /// row either way -- the path does not fork, only the container does.
+  Future<void> openTabletAlbums(WidgetTester tester, Size size) async {
+    await openTab(tester, 'Albums');
+    if (size.width >= 1024) {
+      await tester.tap(find.text('Spring Festival 2026'));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> openTabletPeople(WidgetTester tester, Size size) async {
+    await openTab(tester, 'People');
+    if (size.width >= 1024) {
+      await tester.tap(find.text('Ada'));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  for (final frame in const [
+    (name: '834', size: compact),
+    (name: '1194', size: wide),
+  ]) {
+    for (final theme in const ['light', 'dark']) {
+      testWidgets('tablet timeline, ${frame.name}, $theme', (tester) async {
+        await pumpTablet(tester, frame.size, theme: theme);
+        await expectLater(
+          find.byType(LumemorApp),
+          matchesGoldenFile('goldens/tablet_timeline_${frame.name}_$theme.png'),
+        );
+      });
+
+      testWidgets('tablet albums, ${frame.name}, $theme', (tester) async {
+        await pumpTablet(tester, frame.size, theme: theme);
+        await openTabletAlbums(tester, frame.size);
+        await expectLater(
+          find.byType(LumemorApp),
+          matchesGoldenFile('goldens/tablet_albums_${frame.name}_$theme.png'),
+        );
+      });
+
+      testWidgets('tablet people, ${frame.name}, $theme', (tester) async {
+        await pumpTablet(tester, frame.size, theme: theme);
+        await openTabletPeople(tester, frame.size);
+        await expectLater(
+          find.byType(LumemorApp),
+          matchesGoldenFile('goldens/tablet_people_${frame.name}_$theme.png'),
+        );
+      });
+
+      testWidgets('tablet me, ${frame.name}, $theme', (tester) async {
+        await pumpTablet(tester, frame.size, theme: theme);
+        await openTab(tester, 'Me');
+        await expectLater(
+          find.byType(LumemorApp),
+          matchesGoldenFile('goldens/tablet_me_${frame.name}_$theme.png'),
+        );
+      });
+
+      testWidgets('tablet viewer, ${frame.name}, $theme', (tester) async {
+        await pumpTablet(tester, frame.size, theme: theme);
+        await tester.tap(find.byKey(const ValueKey('nov-02-b')));
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(LumemorApp),
+          matchesGoldenFile('goldens/tablet_viewer_${frame.name}_$theme.png'),
+        );
+      });
+    }
+  }
 }

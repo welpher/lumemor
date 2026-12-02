@@ -21,6 +21,8 @@ import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/repository/timeline_repository.dart';
 import 'package:lumemor/repository/viewer_repository.dart';
 import 'package:lumemor/search/recent_searches.dart';
+import 'package:lumemor/shell/capsule_bar.dart';
+import 'package:lumemor/shell/tab_strip.dart';
 import 'package:lumemor/viewer/live_video.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,6 +39,28 @@ import 'fake_viewer_repository.dart';
 
 /// The golden surface: the reference phone, 1.0 device pixel ratio.
 const Size referenceSize = Size(390, 844);
+
+/// The two tablet frames the sample draws (§7.17): 834×1194 portrait and
+/// 1194×834 landscape.
+const Size compactTabletSize = Size(834, 1194);
+const Size wideTabletSize = Size(1194, 834);
+
+/// Taps a tab in whichever navigation the container gave the shell: the
+/// phone's floating capsule or the tablet's top strip. The four labels are
+/// the same in both, which is the point.
+Future<void> openTab(WidgetTester tester, String label) async {
+  final inCapsule = find.descendant(
+    of: find.byType(LumemorCapsule),
+    matching: find.text(label),
+  );
+  final inStrip = find.descendant(
+    of: find.byType(LumemorTabStrip),
+    matching: find.text(label),
+  );
+  final target = inCapsule.evaluate().isNotEmpty ? inCapsule : inStrip;
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
 
 /// The session every widget test runs under unless it says otherwise: a
 /// paired phone, so the shell is the root (the first-run flow is reached by
@@ -76,9 +100,11 @@ Future<void> prepareTestEnvironment() async {
   _fontsLoaded = true;
 }
 
-/// Pumps the real app over the fake repository at 390×844.
+/// Pumps the real app over the fake repository at 390×844, or at [size] for
+/// the tablet frames (§7.17's 834 / 1194 walk).
 Future<TimelineRepository> pumpLumemor(
   WidgetTester tester, {
+  Size size = referenceSize,
   TimelineData? data,
   TimelineRepository? repository,
   PeopleRepository? people,
@@ -108,7 +134,7 @@ Future<TimelineRepository> pumpLumemor(
     () => Future<void>.delayed(const Duration(milliseconds: 10)),
   );
   await tester.pumpAndSettle();
-  tester.view.physicalSize = referenceSize;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 

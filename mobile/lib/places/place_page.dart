@@ -10,6 +10,7 @@ import '../shell/photo_wall.dart';
 import '../shell/pushed_page.dart';
 import '../shell/state_view.dart';
 import '../viewer/viewer_page.dart';
+import 'city_row.dart';
 
 /// One city's wall (§7.11's row → detail): the header line the contract can
 /// carry (country code, capture span, the caller's count) over the same photo
@@ -18,9 +19,13 @@ import '../viewer/viewer_page.dart';
 /// No actions on the top bar: this is a filtered view, not a container
 /// (§7.38's web shape, kept across the media).
 class LumemorPlacePage extends ConsumerWidget {
-  const LumemorPlacePage({super.key, required this.city});
+  const LumemorPlacePage({super.key, required this.city, this.pane = false});
 
   final PlaceCity city;
+
+  /// True inside the ≥1024 two-pane: the city list is still on screen, so the
+  /// header carries no back key (§7.17).
+  final bool pane;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,19 +36,11 @@ class LumemorPlacePage extends ConsumerWidget {
     );
     final wall = ref.watch(cityWallProvider(request));
     final headers = ref.watch(thumbnailHeadersProvider);
-    final span = city.yearFrom == city.yearTo
-        ? '${city.yearFrom}'
-        : context.t('places_year_range', {
-            'from': city.yearFrom,
-            'to': city.yearTo,
-          });
-    final meta = [
-      context.t('places_card_span', {'country': city.country, 'years': span}),
-      context.t('places_photo_count', {'count': city.assetCount}),
-    ].join(' · ');
+    final meta = lumemorCityMeta(context, city);
 
     return LumemorPushedPage(
       title: city.name,
+      pane: pane,
       child: wall.when(
         loading: () =>
             LumemorStateView.loading(body: context.t('place_loading')),

@@ -4,18 +4,18 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../backup/backup_page.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../core/tokens.dart';
 import '../memory/memory_page.dart';
 import '../repository/timeline_models.dart';
 import '../repository/timeline_repository.dart';
-import '../search/search_page.dart';
+import '../shell/adaptive.dart';
 import '../shell/state_view.dart';
 import '../shell/top_bar.dart';
 import '../viewer/viewer_page.dart';
 import 'date_scrubber.dart';
+import 'header_actions.dart';
 import 'memories_carousel.dart';
 import 'month_section.dart';
 import 'selection.dart';
@@ -47,22 +47,6 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
     final collapsed =
         notification.metrics.pixels > LumemorMetrics.collapseThreshold;
     if (_collapsed.value != collapsed) _collapsed.value = collapsed;
-  }
-
-  void _openSearch() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LumemorSearchPage(backLabel: context.t('search_back')),
-      ),
-    );
-  }
-
-  void _openBackup() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LumemorBackupPage(backLabel: context.t('search_back')),
-      ),
-    );
   }
 
   void _openMemory(MemorySummary memory) {
@@ -104,6 +88,7 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
     final async = ref.watch(timelineProvider);
     final selectedIds = ref.watch(selectionProvider);
     final selecting = selectedIds.isNotEmpty;
+    final layout = LumemorLayout.of(context);
     final data = async.value;
     final months = data?.months ?? const <MonthGroup>[];
 
@@ -115,35 +100,27 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
 
     return Column(
       children: [
-        if (selecting)
-          LumemorSelectionBar(
-            count: selectedIds.length,
-            onCancel: () => ref.read(selectionProvider.notifier).clear(),
-            onSelectAll: () {
-              final ids = data?.assets.map((asset) => asset.id) ?? const [];
-              ref.read(selectionProvider.notifier).selectAll(ids);
-            },
-          )
-        else
-          ValueListenableBuilder<bool>(
-            valueListenable: _collapsed,
-            builder: (context, collapsed, child) => LumemorTopBar(
-              title: context.t('nav_timeline'),
-              showTitle: collapsed,
-              actions: [
-                LumemorIconButton(
-                  icon: Icons.search_rounded,
-                  semanticLabel: context.t('nav_search'),
-                  onPressed: _openSearch,
-                ),
-                LumemorBackupEntry(
-                  phase: data?.backup.phase ?? BackupPhase.done,
-                  failedCount: data?.backup.failedCount ?? 0,
-                  onPressed: _openBackup,
-                ),
-              ],
+        // On a tablet the tab strip carries this page's title-less navigation
+        // and its two actions (§7.17), so the page draws no second bar.
+        if (!layout.isTablet)
+          if (selecting)
+            LumemorSelectionBar(
+              count: selectedIds.length,
+              onCancel: () => ref.read(selectionProvider.notifier).clear(),
+              onSelectAll: () {
+                final ids = data?.assets.map((asset) => asset.id) ?? const [];
+                ref.read(selectionProvider.notifier).selectAll(ids);
+              },
+            )
+          else
+            ValueListenableBuilder<bool>(
+              valueListenable: _collapsed,
+              builder: (context, collapsed, child) => LumemorTopBar(
+                title: context.t('nav_timeline'),
+                showTitle: collapsed,
+                actions: const [LumemorTimelineActions()],
+              ),
             ),
-          ),
         Expanded(
           child: Stack(
             children: [
