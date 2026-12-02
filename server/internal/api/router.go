@@ -130,6 +130,11 @@ type Deps struct {
 	// wired -- tests, wiring order); production passes the checker
 	// main also runs on its schedule.
 	UpdateChecks *updatecheck.Checker
+	// LanAnnounce is the running LAN announcement (E46): the admin
+	// save hands it the switch's value so the change takes effect
+	// without a restart. Nil keeps the save working as a settings
+	// write only -- the nil-safe wiring tests and wiring orders get.
+	LanAnnounce LanAnnouncer
 	// Places is the in-memory place grid the manual location edit
 	// resolves its city against (the same grid the metadata job's
 	// GPS step and the places rerun resolve against). Nil keeps the
@@ -147,6 +152,16 @@ type Deps struct {
 	// address and scheme headers are believed. Empty trusts the
 	// socket peer only.
 	TrustedProxies []netip.Prefix
+}
+
+// LanAnnouncer is the running LAN announcement's control seam (E46):
+// the settings save hands it the saved switch so the change takes
+// effect in the same process. Production passes the lan.Announcer,
+// which implements it structurally; a test passes a recorder.
+type LanAnnouncer interface {
+	// SetEnabled applies the switch: true announces, false withdraws.
+	// It is idempotent.
+	SetEnabled(enabled bool)
 }
 
 // AssetJobEnqueuer enqueues the asset pipeline's jobs. It is the seam
@@ -336,6 +351,9 @@ func newRouter(deps *Deps, timeout time.Duration) *chi.Mux {
 		derivativesRebuilds: deps.DerivativesRebuilds,
 		// The release checker: nil is a valid (no check) wiring.
 		updateChecks: deps.UpdateChecks,
+		// The LAN announcement: nil is a valid (nothing announced)
+		// wiring.
+		lanAnnounce: deps.LanAnnounce,
 		// The place grid: nil is a valid (no place data) wiring; the
 		// manual location edit then writes coordinates only.
 		places: deps.Places,
@@ -721,6 +739,12 @@ func newRouter(deps *Deps, timeout time.Duration) *chi.Mux {
 				// browsing are never consulted.
 				r.Get("/admin/settings/run-budget", wrapper.GetRunBudgetSettings)
 				r.Put("/admin/settings/run-budget", wrapper.UpdateRunBudgetSettings)
+				// The LAN discovery switch (E46): the mDNS
+				// announcement's one truth. One settings row
+				// read/write; the save also applies the switch to
+				// the running announcement, no restart.
+				r.Get("/admin/settings/lan-discovery", wrapper.GetLanDiscoverySettings)
+				r.Put("/admin/settings/lan-discovery", wrapper.UpdateLanDiscoverySettings)
 				// The derivative actions (the image card's cost line and
 				// the explicit rebuild): the summary read, the run's
 				// start (one queue seam) and its stop (a flag the
@@ -904,6 +928,9 @@ type server struct {
 	// wired and the release check endpoints answer the generic
 	// internal error.
 	updateChecks *updatecheck.Checker
+	// lanAnnounce is the LAN announcement; nil means this process
+	// announces nothing and the save stays a settings write.
+	lanAnnounce LanAnnouncer
 	// places is the in-memory place grid the manual location edit
 	// resolves against; nil means no grid is wired and the edit
 	// writes coordinates only (the resolved place stays).

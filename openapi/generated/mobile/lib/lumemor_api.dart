@@ -91,6 +91,7 @@ export 'package:lumemor_api/src/model/job_run_summary.dart';
 export 'package:lumemor_api/src/model/jobs_summary_response.dart';
 export 'package:lumemor_api/src/model/kind_facet_count.dart';
 export 'package:lumemor_api/src/model/label_person_request.dart';
+export 'package:lumemor_api/src/model/lan_discovery_settings.dart';
 export 'package:lumemor_api/src/model/latest_job_runs.dart';
 export 'package:lumemor_api/src/model/login_request.dart';
 export 'package:lumemor_api/src/model/map_config_response.dart';

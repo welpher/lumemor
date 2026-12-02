@@ -3511,6 +3511,19 @@ type LabelPersonRequest struct {
 	Name string `json:"name"`
 }
 
+// LanDiscoverySettings The LAN discovery switch of
+// `GET /admin/settings/lan-discovery` and the successful `PUT`.
+type LanDiscoverySettings struct {
+	// Enabled Whether the server announces itself on the local network
+	// over mDNS. `true` registers the `_lumemor._tcp` service
+	// and its TXT record (`version`, plus `scheme=https` on a
+	// TLS deployment); `false` withdraws it, immediately. The
+	// switch decides only whether the instance can be found --
+	// the address, the QR code and already-paired devices are
+	// unaffected.
+	Enabled bool `json:"enabled"`
+}
+
 // LatestJobRuns The most recent `job_runs` row of each batch kind, whatever
 // its state, or null when the instance never started one. The
 // per-album rescan and the per-slot reruns are not here: they
@@ -6160,6 +6173,9 @@ type ReresolvePlacesJSONRequestBody = PlacesRerunRequest
 // UpdateImageSettingsJSONRequestBody defines body for UpdateImageSettings for application/json ContentType.
 type UpdateImageSettingsJSONRequestBody = ImageSettingsUpdateRequest
 
+// UpdateLanDiscoverySettingsJSONRequestBody defines body for UpdateLanDiscoverySettings for application/json ContentType.
+type UpdateLanDiscoverySettingsJSONRequestBody = LanDiscoverySettings
+
 // UpdateModelSettingsJSONRequestBody defines body for UpdateModelSettings for application/json ContentType.
 type UpdateModelSettingsJSONRequestBody = ModelSettingsUpdateRequest
 
@@ -6333,6 +6349,12 @@ type ServerInterface interface {
 	// UpdateImageSettings Save the derivative image settings.
 	// (PUT /admin/settings/image)
 	UpdateImageSettings(w http.ResponseWriter, r *http.Request)
+	// GetLanDiscoverySettings Read the LAN discovery switch.
+	// (GET /admin/settings/lan-discovery)
+	GetLanDiscoverySettings(w http.ResponseWriter, r *http.Request)
+	// UpdateLanDiscoverySettings Save the LAN discovery switch.
+	// (PUT /admin/settings/lan-discovery)
+	UpdateLanDiscoverySettings(w http.ResponseWriter, r *http.Request)
 	// GetModelSettings Read the model download settings.
 	// (GET /admin/settings/models)
 	GetModelSettings(w http.ResponseWriter, r *http.Request)
@@ -6723,6 +6745,18 @@ func (_ Unimplemented) GetImageSettings(w http.ResponseWriter, r *http.Request) 
 // UpdateImageSettings Save the derivative image settings.
 // (PUT /admin/settings/image)
 func (_ Unimplemented) UpdateImageSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetLanDiscoverySettings Read the LAN discovery switch.
+// (GET /admin/settings/lan-discovery)
+func (_ Unimplemented) GetLanDiscoverySettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateLanDiscoverySettings Save the LAN discovery switch.
+// (PUT /admin/settings/lan-discovery)
+func (_ Unimplemented) UpdateLanDiscoverySettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7643,6 +7677,34 @@ func (siw *ServerInterfaceWrapper) UpdateImageSettings(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateImageSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLanDiscoverySettings operation middleware
+func (siw *ServerInterfaceWrapper) GetLanDiscoverySettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLanDiscoverySettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateLanDiscoverySettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateLanDiscoverySettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateLanDiscoverySettings(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10229,6 +10291,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/admin/settings/update-check", wrapper.UpdateUpdateCheckSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/settings/lan-discovery", wrapper.GetLanDiscoverySettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/settings/lan-discovery", wrapper.UpdateLanDiscoverySettings)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/settings/tiles", wrapper.GetTilesSettings)

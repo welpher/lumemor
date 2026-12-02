@@ -83,6 +83,7 @@ import 'package:lumemor_api/src/model/job_run_summary.dart';
 import 'package:lumemor_api/src/model/jobs_summary_response.dart';
 import 'package:lumemor_api/src/model/kind_facet_count.dart';
 import 'package:lumemor_api/src/model/label_person_request.dart';
+import 'package:lumemor_api/src/model/lan_discovery_settings.dart';
 import 'package:lumemor_api/src/model/latest_job_runs.dart';
 import 'package:lumemor_api/src/model/login_request.dart';
 import 'package:lumemor_api/src/model/map_config_response.dart';
@@ -256,6 +257,7 @@ part 'serializers.g.dart';
   JobsSummaryResponse,
   KindFacetCount,
   LabelPersonRequest,
+  LanDiscoverySettings,
   LatestJobRuns,
   LoginRequest,
   MapConfigResponse,
