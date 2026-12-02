@@ -88,6 +88,15 @@ void main() {
       // TODO
     });
 
+    // Read the LAN discovery switch.
+    //
+    // Whether the server announces itself on the local network over mDNS: the mobile app's pairing main path. The phone browses the `_lumemor._tcp` service, reads its TXT record and dials the address the record names; a phone that finds nothing falls back to the QR code and the manual address, and a device paired once keeps working with discovery off.  THE ANNOUNCEMENT: the service type `_lumemor._tcp`, the instance label `lumemor` (the mDNS library renames it on a collision within the segment), the port a phone should dial -- the public URL's port when the deployment declares one, the listen port otherwise -- and a TXT record of at most two keys: `version`, the running build's version, always present, and `scheme=https`, present only on a TLS deployment (a plain http deployment omits it; the phone's default is http). No instance name, photo, account or library fact is broadcast. The mDNS addressing records necessarily carry the host's address on the segment -- that is the protocol's own requirement, not an added field.  NOTHING IS ANNOUNCED on a loopback-only listener (nothing on the network could reach it) and on a host with no multicast interface; the state is stated once in the server log, never as an error.  A missing settings row answers the default, on. 
+    //
+    //Future<LanDiscoverySettings> getLanDiscoverySettings() async
+    test('test getLanDiscoverySettings', () async {
+      // TODO
+    });
+
     // Read one model source probe's result.
     //
     // The probe the switch dialog polls. A source probe -- the download-to-staging of a URL, or the accept of an uploaded file, then the sha256 check when one was given, the sandbox load of the ONNX graph and the slot contract's shape and dimension checks -- runs in the server's background after the probe POST answered 202; this read answers the probe's current state, whatever it is: running (with its download progress), ok (with the facts the dialog renders), error (with the reason that names the exact check that failed) or warn (the checks passed, the host is not on the download sources list, and the save may still proceed).  A probe is transient: its record lives for a few minutes after it settles, then it is gone -- an unknown or expired probeId answers 404 and the dialog simply probes again. 
@@ -292,6 +301,15 @@ void main() {
     //
     //Future<ImageSettingsResponse> updateImageSettings(ImageSettingsUpdateRequest imageSettingsUpdateRequest) async
     test('test updateImageSettings', () async {
+      // TODO
+    });
+
+    // Save the LAN discovery switch.
+    //
+    // The switch's save. `enabled` is required: an omitted value would decode as `false` and silently switch discovery off.  THE SAVE TAKES EFFECT IMMEDIATELY, no restart: `false` withdraws the running announcement and `true` registers it again, in the same process. The stored row is the truth the next boot reads back.  Switching it off changes only whether the instance can be FOUND on the network: the address, the QR code and every already-paired device are unaffected. 
+    //
+    //Future<LanDiscoverySettings> updateLanDiscoverySettings(LanDiscoverySettings lanDiscoverySettings) async
+    test('test updateLanDiscoverySettings', () async {
       // TODO
     });
 

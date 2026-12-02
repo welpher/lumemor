@@ -12901,6 +12901,195 @@ paths:
                   value:
                     code: INTERNAL
                     message: internal server error
+  /admin/settings/lan-discovery:
+    get:
+      operationId: getLanDiscoverySettings
+      tags:
+        - admin
+      summary: Read the LAN discovery switch.
+      description: |
+        Whether the server announces itself on the local network over
+        mDNS: the mobile app's pairing main path. The phone browses
+        the `_lumemor._tcp` service, reads its TXT record and dials
+        the address the record names; a phone that finds nothing
+        falls back to the QR code and the manual address, and a
+        device paired once keeps working with discovery off.
+
+        THE ANNOUNCEMENT: the service type `_lumemor._tcp`, the
+        instance label `lumemor` (the mDNS library renames it on a
+        collision within the segment), the port a phone should dial --
+        the public URL's port when the deployment declares one, the
+        listen port otherwise -- and a TXT record of at most two keys:
+        `version`, the running build's version, always present, and
+        `scheme=https`, present only on a TLS deployment (a plain
+        http deployment omits it; the phone's default is http). No
+        instance name, photo, account or library fact is broadcast.
+        The mDNS addressing records necessarily carry the host's
+        address on the segment -- that is the protocol's own
+        requirement, not an added field.
+
+        NOTHING IS ANNOUNCED on a loopback-only listener (nothing on
+        the network could reach it) and on a host with no multicast
+        interface; the state is stated once in the server log, never
+        as an error.
+
+        A missing settings row answers the default, on.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The LAN discovery switch in force.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LanDiscoverySettings'
+              examples:
+                shipped:
+                  summary: The shipped state (no row written yet).
+                  value:
+                    enabled: true
+                switchedOff:
+                  summary: Discovery switched off.
+                  value:
+                    enabled: false
+        '401':
+          description: |
+            Authentication is missing or no longer valid: the cookie
+            or bearer token is absent, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidCredentials:
+                  value:
+                    code: AUTH_INVALID_CREDENTIALS
+                    message: authentication required
+        '403':
+          description: |
+            The caller is authenticated but their role is not
+            `admin`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                forbidden:
+                  value:
+                    code: AUTH_FORBIDDEN
+                    message: administrator role required
+        '500':
+          description: Unexpected server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                internal:
+                  value:
+                    code: INTERNAL
+                    message: internal server error
+    put:
+      operationId: updateLanDiscoverySettings
+      tags:
+        - admin
+      summary: Save the LAN discovery switch.
+      description: |
+        The switch's save. `enabled` is required: an omitted value
+        would decode as `false` and silently switch discovery off.
+
+        THE SAVE TAKES EFFECT IMMEDIATELY, no restart: `false`
+        withdraws the running announcement and `true` registers it
+        again, in the same process. The stored row is the truth the
+        next boot reads back.
+
+        Switching it off changes only whether the instance can be
+        FOUND on the network: the address, the QR code and every
+        already-paired device are unaffected.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LanDiscoverySettings'
+            examples:
+              announce:
+                summary: Announce the instance on the local network.
+                value:
+                  enabled: true
+              withdraw:
+                summary: Stop announcing it.
+                value:
+                  enabled: false
+      responses:
+        '200':
+          description: The switch was saved and applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LanDiscoverySettings'
+              examples:
+                saved:
+                  summary: The saved switch.
+                  value:
+                    enabled: false
+        '400':
+          description: |
+            `enabled` is missing or the body is not valid JSON.
+            Nothing was written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                missingField:
+                  value:
+                    code: VALIDATION_FAILED
+                    message: 'required fields missing: enabled'
+                    details:
+                      fields:
+                        - enabled
+        '401':
+          description: |
+            Authentication is missing or no longer valid: the cookie
+            or bearer token is absent, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidCredentials:
+                  value:
+                    code: AUTH_INVALID_CREDENTIALS
+                    message: authentication required
+        '403':
+          description: |
+            The caller is authenticated but their role is not
+            `admin`. The setting is unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                forbidden:
+                  value:
+                    code: AUTH_FORBIDDEN
+                    message: administrator role required
+        '500':
+          description: The switch could not be written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                internal:
+                  value:
+                    code: INTERNAL
+                    message: internal server error
   /admin/settings/tiles:
     get:
       operationId: getTilesSettings
@@ -14597,6 +14786,24 @@ components:
           description: The cadence to save, 1-168 hours.
           minimum: 1
           maximum: 168
+    LanDiscoverySettings:
+      type: object
+      description: |
+        The LAN discovery switch of
+        `GET /admin/settings/lan-discovery` and the successful `PUT`.
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: |
+            Whether the server announces itself on the local network
+            over mDNS. `true` registers the `_lumemor._tcp` service
+            and its TXT record (`version`, plus `scheme=https` on a
+            TLS deployment); `false` withdraws it, immediately. The
+            switch decides only whether the instance can be found --
+            the address, the QR code and already-paired devices are
+            unaffected.
     UpdateCheckStatus:
       type: string
       description: |

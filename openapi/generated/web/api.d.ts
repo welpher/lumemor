@@ -4713,6 +4713,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/settings/lan-discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the LAN discovery switch.
+         * @description Whether the server announces itself on the local network over
+         *     mDNS: the mobile app's pairing main path. The phone browses
+         *     the `_lumemor._tcp` service, reads its TXT record and dials
+         *     the address the record names; a phone that finds nothing
+         *     falls back to the QR code and the manual address, and a
+         *     device paired once keeps working with discovery off.
+         *
+         *     THE ANNOUNCEMENT: the service type `_lumemor._tcp`, the
+         *     instance label `lumemor` (the mDNS library renames it on a
+         *     collision within the segment), the port a phone should dial --
+         *     the public URL's port when the deployment declares one, the
+         *     listen port otherwise -- and a TXT record of at most two keys:
+         *     `version`, the running build's version, always present, and
+         *     `scheme=https`, present only on a TLS deployment (a plain
+         *     http deployment omits it; the phone's default is http). No
+         *     instance name, photo, account or library fact is broadcast.
+         *     The mDNS addressing records necessarily carry the host's
+         *     address on the segment -- that is the protocol's own
+         *     requirement, not an added field.
+         *
+         *     NOTHING IS ANNOUNCED on a loopback-only listener (nothing on
+         *     the network could reach it) and on a host with no multicast
+         *     interface; the state is stated once in the server log, never
+         *     as an error.
+         *
+         *     A missing settings row answers the default, on.
+         */
+        get: operations["getLanDiscoverySettings"];
+        /**
+         * Save the LAN discovery switch.
+         * @description The switch's save. `enabled` is required: an omitted value
+         *     would decode as `false` and silently switch discovery off.
+         *
+         *     THE SAVE TAKES EFFECT IMMEDIATELY, no restart: `false`
+         *     withdraws the running announcement and `true` registers it
+         *     again, in the same process. The stored row is the truth the
+         *     next boot reads back.
+         *
+         *     Switching it off changes only whether the instance can be
+         *     FOUND on the network: the address, the QR code and every
+         *     already-paired device are unaffected.
+         */
+        put: operations["updateLanDiscoverySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/settings/tiles": {
         parameters: {
             query?: never;
@@ -5577,6 +5636,22 @@ export interface components {
             endpoint: string;
             /** @description The cadence to save, 1-168 hours. */
             intervalHours: number;
+        };
+        /**
+         * @description The LAN discovery switch of
+         *     `GET /admin/settings/lan-discovery` and the successful `PUT`.
+         */
+        LanDiscoverySettings: {
+            /**
+             * @description Whether the server announces itself on the local network
+             *     over mDNS. `true` registers the `_lumemor._tcp` service
+             *     and its TXT record (`version`, plus `scheme=https` on a
+             *     TLS deployment); `false` withdraws it, immediately. The
+             *     switch decides only whether the instance can be found --
+             *     the address, the QR code and already-paired devices are
+             *     unaffected.
+             */
+            enabled: boolean;
         };
         /**
          * @description The verdict of the release check. `up_to_date` and
@@ -16742,6 +16817,128 @@ export interface operations {
                 };
             };
             /** @description The validated settings could not be written. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getLanDiscoverySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The LAN discovery switch in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanDiscoverySettings"];
+                };
+            };
+            /**
+             * @description Authentication is missing or no longer valid: the cookie
+             *     or bearer token is absent, expired or revoked.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description The caller is authenticated but their role is not
+             *     `admin`.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unexpected server failure. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateLanDiscoverySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanDiscoverySettings"];
+            };
+        };
+        responses: {
+            /** @description The switch was saved and applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanDiscoverySettings"];
+                };
+            };
+            /**
+             * @description `enabled` is missing or the body is not valid JSON.
+             *     Nothing was written.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description Authentication is missing or no longer valid: the cookie
+             *     or bearer token is absent, expired or revoked.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description The caller is authenticated but their role is not
+             *     `admin`. The setting is unchanged.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The switch could not be written. */
             500: {
                 headers: {
                     [name: string]: unknown;

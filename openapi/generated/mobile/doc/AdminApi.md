@@ -18,6 +18,7 @@ Method | HTTP request | Description
 [**getDerivativesSummary**](AdminApi.md#getderivativessummary) | **GET** /admin/derivatives/summary | Read the derivative library&#39;s size and rebuild estimate.
 [**getImageSettings**](AdminApi.md#getimagesettings) | **GET** /admin/settings/image | Read the derivative image settings.
 [**getJobsSummary**](AdminApi.md#getjobssummary) | **GET** /admin/jobs/summary | Read the fixed task catalog&#39;s state.
+[**getLanDiscoverySettings**](AdminApi.md#getlandiscoverysettings) | **GET** /admin/settings/lan-discovery | Read the LAN discovery switch.
 [**getModelProbe**](AdminApi.md#getmodelprobe) | **GET** /admin/models/probes/{probeId} | Read one model source probe&#39;s result.
 [**getModelSettings**](AdminApi.md#getmodelsettings) | **GET** /admin/settings/models | Read the model download settings.
 [**getPlacesDatabase**](AdminApi.md#getplacesdatabase) | **GET** /admin/places | Read the loaded place database and the re-resolution scopes&#39; sizes.
@@ -41,6 +42,7 @@ Method | HTTP request | Description
 [**stopDerivativesRebuild**](AdminApi.md#stopderivativesrebuild) | **POST** /admin/derivatives/rebuild/stop | Stop the in-flight derivative rebuild run.
 [**switchModelSource**](AdminApi.md#switchmodelsource) | **POST** /admin/models/{slot}/source | Switch a slot onto a probed source.
 [**updateImageSettings**](AdminApi.md#updateimagesettings) | **PUT** /admin/settings/image | Save the derivative image settings.
+[**updateLanDiscoverySettings**](AdminApi.md#updatelandiscoverysettings) | **PUT** /admin/settings/lan-discovery | Save the LAN discovery switch.
 [**updateModelSettings**](AdminApi.md#updatemodelsettings) | **PUT** /admin/settings/models | Save the model download settings and download sources.
 [**updateRunBudgetSettings**](AdminApi.md#updaterunbudgetsettings) | **PUT** /admin/settings/run-budget | Save the background work&#39;s budget.
 [**updateStorageSettings**](AdminApi.md#updatestoragesettings) | **PUT** /admin/settings/storage | Validate and save the storage template.
@@ -448,6 +450,49 @@ This endpoint does not need any parameter.
 ### Return type
 
 [**JobsSummaryResponse**](JobsSummaryResponse.md)
+
+### Authorization
+
+[cookieAuth](../README.md#cookieAuth), [bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **getLanDiscoverySettings**
+> LanDiscoverySettings getLanDiscoverySettings()
+
+Read the LAN discovery switch.
+
+Whether the server announces itself on the local network over mDNS: the mobile app's pairing main path. The phone browses the `_lumemor._tcp` service, reads its TXT record and dials the address the record names; a phone that finds nothing falls back to the QR code and the manual address, and a device paired once keeps working with discovery off.  THE ANNOUNCEMENT: the service type `_lumemor._tcp`, the instance label `lumemor` (the mDNS library renames it on a collision within the segment), the port a phone should dial -- the public URL's port when the deployment declares one, the listen port otherwise -- and a TXT record of at most two keys: `version`, the running build's version, always present, and `scheme=https`, present only on a TLS deployment (a plain http deployment omits it; the phone's default is http). No instance name, photo, account or library fact is broadcast. The mDNS addressing records necessarily carry the host's address on the segment -- that is the protocol's own requirement, not an added field.  NOTHING IS ANNOUNCED on a loopback-only listener (nothing on the network could reach it) and on a host with no multicast interface; the state is stated once in the server log, never as an error.  A missing settings row answers the default, on. 
+
+### Example
+```dart
+import 'package:lumemor_api/api.dart';
+// TODO Configure API key authorization: cookieAuth
+//defaultApiClient.getAuthentication<ApiKeyAuth>('cookieAuth').apiKey = 'YOUR_API_KEY';
+// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
+//defaultApiClient.getAuthentication<ApiKeyAuth>('cookieAuth').apiKeyPrefix = 'Bearer';
+
+final api = LumemorApi().getAdminApi();
+
+try {
+    final response = api.getLanDiscoverySettings();
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling AdminApi->getLanDiscoverySettings: $e\n');
+}
+```
+
+### Parameters
+This endpoint does not need any parameter.
+
+### Return type
+
+[**LanDiscoverySettings**](LanDiscoverySettings.md)
 
 ### Authorization
 
@@ -1479,6 +1524,53 @@ Name | Type | Description  | Notes
 ### Return type
 
 [**ImageSettingsResponse**](ImageSettingsResponse.md)
+
+### Authorization
+
+[cookieAuth](../README.md#cookieAuth), [bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **updateLanDiscoverySettings**
+> LanDiscoverySettings updateLanDiscoverySettings(lanDiscoverySettings)
+
+Save the LAN discovery switch.
+
+The switch's save. `enabled` is required: an omitted value would decode as `false` and silently switch discovery off.  THE SAVE TAKES EFFECT IMMEDIATELY, no restart: `false` withdraws the running announcement and `true` registers it again, in the same process. The stored row is the truth the next boot reads back.  Switching it off changes only whether the instance can be FOUND on the network: the address, the QR code and every already-paired device are unaffected. 
+
+### Example
+```dart
+import 'package:lumemor_api/api.dart';
+// TODO Configure API key authorization: cookieAuth
+//defaultApiClient.getAuthentication<ApiKeyAuth>('cookieAuth').apiKey = 'YOUR_API_KEY';
+// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
+//defaultApiClient.getAuthentication<ApiKeyAuth>('cookieAuth').apiKeyPrefix = 'Bearer';
+
+final api = LumemorApi().getAdminApi();
+final LanDiscoverySettings lanDiscoverySettings = {"enabled":true}; // LanDiscoverySettings | 
+
+try {
+    final response = api.updateLanDiscoverySettings(lanDiscoverySettings);
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling AdminApi->updateLanDiscoverySettings: $e\n');
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **lanDiscoverySettings** | [**LanDiscoverySettings**](LanDiscoverySettings.md)|  | 
+
+### Return type
+
+[**LanDiscoverySettings**](LanDiscoverySettings.md)
 
 ### Authorization
 
