@@ -99,6 +99,48 @@ func TestLoopbackOnly(t *testing.T) {
 	}
 }
 
+// TestMDNSHost pins the SRV target's shape: one label plus
+// ".local.", never a doubled suffix. macOS reports a hostname that
+// already ends in ".local", and the library's own append would make it
+// "name.local.local." -- a name no other responder answers.
+func TestMDNSHost(t *testing.T) {
+	cases := map[string]string{
+		"lumemor":             "lumemor",
+		"lumemor\n":           "lumemor",
+		"Lumemor":             "lumemor",
+		"lumemor.local":       "lumemor",
+		"lumemor.local.":      "lumemor",
+		"welpher-mac-2.local": "welpher-mac-2",
+		"nas.lan":             "nas.lan",
+	}
+	for raw, want := range cases {
+		if got := mdnsHost(raw); got != want {
+			t.Errorf("mdnsHost(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// TestUsableAddress keeps the address records honest: no loopback, no
+// link-local, no multicast -- none of those names a path another
+// device can dial.
+func TestUsableAddress(t *testing.T) {
+	usable := []string{"192.168.1.10", "10.0.0.5", "2001:db8::1"}
+	for _, raw := range usable {
+		if !usableAddress(net.ParseIP(raw)) {
+			t.Errorf("usableAddress(%q) = false, want true", raw)
+		}
+	}
+	unusable := []string{"127.0.0.1", "::1", "0.0.0.0", "169.254.10.20", "fe80::1", "224.0.0.251"}
+	for _, raw := range unusable {
+		if usableAddress(net.ParseIP(raw)) {
+			t.Errorf("usableAddress(%q) = true, want false", raw)
+		}
+	}
+	if usableAddress(nil) {
+		t.Error("usableAddress(nil) = true, want false")
+	}
+}
+
 // fakeServer counts its own withdrawal, the fake registrar records
 // every registration.
 type fakeServer struct {

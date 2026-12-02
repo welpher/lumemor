@@ -33,6 +33,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -171,10 +172,74 @@ type registration interface {
 // lifecycle is testable with a fake and no socket.
 type registrar func(instance, service string, port int, text []string, ifaces []net.Interface) (registration, error)
 
+// mdnsHost normalizes the machine's hostname into the label the SRV
+// target carries. The library appends ".local." itself and only skips
+// the append when the name already ends with the domain IN ITS
+// DOTLESS COMPARISON -- a hostname ending in ".local" (macOS reports
+// one) would come out as "name.local.local.", a name no other
+// responder on the segment answers. Trimming the dot and the suffix
+// here keeps the target one everybody can resolve.
+func mdnsHost(raw string) string {
+	host := strings.TrimSpace(raw)
+	host = strings.TrimSuffix(host, ".")
+	host = strings.TrimSuffix(host, ".local")
+	return strings.ToLower(host)
+}
+
+// usableAddress reports whether an interface address belongs in the
+// announcement: a unicast, non-loopback, non-link-local address. A
+// link-local IPv6 or a 169.254 IPv4 names no reachable path from
+// another device, and a loopback address names this host alone.
+func usableAddress(ip net.IP) bool {
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() ||
+		ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return false
+	}
+	return true
+}
+
+// addresses collects the announcement's address records from the
+// interfaces it rides: what a phone resolves the SRV target to. The
+// first address of each family leads (the library answers every
+// query with the full list, so order only shapes a client's pick).
+func addresses(ifaces []net.Interface) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, iface := range ifaces {
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok || !usableAddress(ipNet.IP) {
+				continue
+			}
+			text := ipNet.IP.String()
+			if seen[text] {
+				continue
+			}
+			seen[text] = true
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
 // registerMDNS is the production registrar: the mDNS server answering
-// the segment's queries.
+// the segment's queries. The proxy form is the one that lets the host
+// label and the address records come from here rather than from the
+// library's own hostname guess (see mdnsHost).
 func registerMDNS(instance, service string, port int, text []string, ifaces []net.Interface) (registration, error) {
-	server, err := zeroconf.Register(instance, service, "local.", port, text, ifaces)
+	host, err := os.Hostname()
+	if err != nil {
+		return nil, fmt.Errorf("read the host name: %w", err)
+	}
+	ips := addresses(ifaces)
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("no announceable address on %d interface(s)", len(ifaces))
+	}
+	server, err := zeroconf.RegisterProxy(instance, service, "local.", port, mdnsHost(host), ips, text, ifaces)
 	if err != nil {
 		return nil, err
 	}
