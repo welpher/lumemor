@@ -1082,6 +1082,12 @@ NON_ERROR_KEYS = {
     "mobile_name_done",
     "mobile_name_merged",
     "mobile_name_gone",
+    # The memory player (§7.16): the five keys the pin names.
+    "mobile_memory_all",
+    "mobile_memory_play",
+    "mobile_memory_pause",
+    "mobile_memory_empty",
+    "mobile_memory_hint",
     # The backup switches, the me groups and the generic back (§7.13's
     # 2026-12-01 pin three).
     "action_back",
