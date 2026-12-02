@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/theme_preference.dart';
 import '../core/tokens.dart';
+import '../places/places_page.dart';
 import '../repository/me_models.dart';
 import '../repository/me_repository.dart';
 import '../repository/timeline_models.dart';
@@ -206,7 +207,13 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
                     _SettingsRow(
                       icon: Icons.place_outlined,
                       label: context.t('nav_places'),
-                      onTap: () => _later('nav_places'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => LumemorPlacesPage(
+                            backLabel: context.t('action_back'),
+                          ),
+                        ),
+                      ),
                     ),
                     _SettingsRow(
                       icon: Icons.favorite_border_rounded,

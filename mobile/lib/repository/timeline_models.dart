@@ -7,12 +7,28 @@ class PhotoAsset {
     required this.id,
     required this.takenAt,
     this.isLivePhoto = false,
+    this.isFavorite = false,
+    this.isVideo = false,
+    this.liveVideoId,
     this.thumbnailUrl,
   });
 
   final String id;
   final DateTime takenAt;
   final bool isLivePhoto;
+
+  /// The caller's own favorite state (`TimelineItem.isFavorite`): the viewer's
+  /// heart starts from it, never from a guess.
+  final bool isFavorite;
+
+  /// A standalone video: its tile shows the poster and the viewer plays the
+  /// transcoded stream. A Live Photo is an image with a motion, not this.
+  final bool isVideo;
+
+  /// The Live Photo's component row (`TimelineItem.livePhotoVideoId`): the id
+  /// whose stream plays the motion. The tile already carries it, so the viewer
+  /// can play before its detail read lands.
+  final String? liveVideoId;
 
   /// Absolute thumbnail URL the bearer token is attached to; null keeps the
   /// token placeholder visible (the golden fixtures and the pre-ready case).

@@ -6,7 +6,10 @@ import '../core/session.dart';
 import 'albums_models.dart';
 import 'me_models.dart';
 import 'people_models.dart';
+import 'places_models.dart';
+import 'search_models.dart';
 import 'timeline_models.dart';
+import 'viewer_models.dart';
 
 /// The app's HTTP surface, now over the contract's GENERATED Dart client
 /// (`openapi/generated/mobile`, package `lumemor_api`).
@@ -43,6 +46,10 @@ class LumemorApiClient {
 
   api.PeopleApi get _people => _api.getPeopleApi();
 
+  api.PlacesApi get _places => _api.getPlacesApi();
+
+  api.SearchApi get _search => _api.getSearchApi();
+
   api.ServerApi get _server => _api.getServerApi();
 
   /// The instance's own build version (`GET /server/info`, unauthenticated).
@@ -75,6 +82,9 @@ class LumemorApiClient {
           id: item.id,
           takenAt: item.takenAt,
           isLivePhoto: item.livePhotoVideoId != null,
+          isFavorite: item.isFavorite,
+          isVideo: item.kind == api.TimelineItemKindEnum.video,
+          liveVideoId: item.livePhotoVideoId,
           thumbnailUrl: _session.thumbnailUrl(item.id),
         ),
     ];
@@ -110,6 +120,7 @@ class LumemorApiClient {
     if (list.isEmpty) return;
     final generatedAction = switch (action) {
       'favorite' => api.BatchRequestActionEnum.favorite,
+      'unfavorite' => api.BatchRequestActionEnum.unfavorite,
       'hide' => api.BatchRequestActionEnum.hide_,
       'trash' => api.BatchRequestActionEnum.trash,
       _ => throw ArgumentError.value(action, 'action'),
@@ -239,16 +250,154 @@ class LumemorApiClient {
     );
     final items = response.data?.items;
     if (items == null) return const [];
+    return [for (final item in items) _timelineAsset(item)];
+  }
+
+  /// `GET /search`: one page of the unified search (the text and semantic
+  /// paths merged by the server) narrowed to the kind chip. An empty query is
+  /// the pure filter browse -- the recent wall the empty state shows.
+  Future<SearchPageData> search(
+    SearchRequest request, {
+    String? cursor,
+    int limit = 100,
+  }) async {
+    final query = request.query.trim();
+    final kinds = switch (request.kind) {
+      SearchKind.all => null,
+      SearchKind.photos => BuiltList<api.MediaKind>([api.MediaKind.image]),
+      SearchKind.videos => BuiltList<api.MediaKind>([api.MediaKind.video]),
+    };
+    final response = await _search.searchAssets(
+      query: query.isEmpty ? null : query,
+      kinds: kinds,
+      locale: request.locale,
+      cursor: cursor,
+      limit: limit,
+    );
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('the search answered no body');
+    }
+    return SearchPageData(
+      items: [for (final item in data.items) _timelineAsset(item)],
+      nextCursor: data.nextCursor,
+    );
+  }
+
+  /// `GET /places`: the caller's cities, most recently photographed first.
+  Future<List<PlaceCity>> fetchPlaceCities({required String locale}) async {
+    final response = await _places.listPlaces(locale: locale);
+    final places = response.data;
+    if (places == null) {
+      throw const FormatException('the places list answered no body');
+    }
     return [
-      for (final item in items)
-        PhotoAsset(
-          id: item.id,
-          takenAt: item.takenAt,
-          isLivePhoto: item.livePhotoVideoId != null,
-          thumbnailUrl: _session.thumbnailUrl(item.id),
+      for (final place in places)
+        PlaceCity(
+          placeId: place.placeId,
+          name: place.name,
+          country: place.country,
+          assetCount: place.assetCount,
+          latitude: place.latitude,
+          longitude: place.longitude,
+          takenAtFrom: place.takenAtFrom,
+          takenAtTo: place.takenAtTo,
+          coverUrls: [
+            for (final id in place.representativeCoverAssetIds)
+              _session.thumbnailUrl(id),
+          ],
         ),
     ];
   }
+
+  /// One city's wall: the search endpoint's `placeIds` filter, no text, first
+  /// page (the contract's own place operation for "this city's photos").
+  Future<List<PhotoAsset>> fetchPlaceWall(
+    int placeId, {
+    required String locale,
+  }) async {
+    final response = await _search.searchAssets(
+      placeIds: BuiltList<int>([placeId]),
+      locale: locale,
+      limit: 200,
+    );
+    final data = response.data;
+    if (data == null) return const [];
+    return [for (final item in data.items) _timelineAsset(item)];
+  }
+
+  /// `GET /assets/{id}`: the viewer's detail -- the EXIF hot fields, the
+  /// dimensions and weight, the locale-joined city, the faces with their
+  /// boxes and the caller's labels, and the motion's id.
+  Future<AssetDetailData> fetchAssetDetail(
+    String assetId, {
+    required String locale,
+  }) async {
+    final response = await _assets.getAsset(id: assetId, locale: locale);
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('the asset detail answered no body');
+    }
+    final width = data.width ?? 0;
+    final height = data.height ?? 0;
+    final faces = <FaceBox>[];
+    final people = <String, ViewerPerson>{};
+    for (final face in data.faces) {
+      final box = face.bbox;
+      final label = face.label?.name;
+      if (label != null && face.clusterId != null) {
+        people[face.clusterId!] = ViewerPerson(
+          clusterId: face.clusterId!,
+          name: label,
+        );
+      }
+      // A box needs the sensor dimensions to normalize against; a row the
+      // metadata job has not refined yet (0) has no honest rectangle to draw.
+      if (width <= 0 || height <= 0) continue;
+      faces.add(
+        FaceBox(
+          x: box.x / width,
+          y: box.y / height,
+          width: box.w / width,
+          height: box.h / height,
+          label: label,
+          clusterId: face.clusterId,
+          thumbnailUrl: _absolute(face.thumbnail),
+        ),
+      );
+    }
+    final isVideo = data.kind == api.AssetDetailKindEnum.video;
+    final liveVideoId = data.livePhotoVideoId;
+    return AssetDetailData(
+      id: data.id,
+      takenAt: data.takenAt,
+      takenAtZone: data.takenAtZone,
+      width: data.width,
+      height: data.height,
+      fileSize: data.fileSize,
+      cameraMake: data.exif.cameraMake,
+      cameraModel: data.exif.cameraModel,
+      placeName: data.place?.name,
+      latitude: data.location?.lat,
+      longitude: data.location?.lon,
+      isLivePhoto: liveVideoId != null,
+      durationMs: data.durationMs,
+      motionAssetId: liveVideoId ?? (isVideo ? data.id : null),
+      faces: List.unmodifiable(faces),
+      people: List.unmodifiable(people.values),
+    );
+  }
+
+  /// One timeline item as the wall's tile reads it.
+  PhotoAsset _timelineAsset(api.TimelineItem item) => PhotoAsset(
+    id: item.id,
+    takenAt: item.takenAt,
+    isLivePhoto: item.livePhotoVideoId != null,
+    isFavorite: item.isFavorite,
+    isVideo: item.kind == api.TimelineItemKindEnum.video,
+    liveVideoId: item.livePhotoVideoId,
+    thumbnailUrl: _session.thumbnailUrl(item.id),
+  );
 
   /// `GET /albums`: the caller's wall, own group then shared group.
   Future<List<AlbumSummaryData>> fetchAlbums() async {

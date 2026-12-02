@@ -38,6 +38,17 @@ class DevSession {
   String thumbnailUrl(String assetId) =>
       '$_trimmedBaseUrl/api/v1/assets/$assetId/thumbnail?size=tile';
 
+  /// The viewer's stage copy: the contract's `view` serving size (long edge
+  /// capped at 1080px), not the tile crop.
+  String previewUrl(String assetId) =>
+      '$_trimmedBaseUrl/api/v1/assets/$assetId/thumbnail?size=view';
+
+  /// The motion's playable stream (`GET /assets/{id}/play`): a standalone
+  /// video's transcoded MP4, or a Live Photo's component row by its own id
+  /// (the contract links the pair through `livePhotoVideoId`).
+  String playUrl(String assetId) =>
+      '$_trimmedBaseUrl/api/v1/assets/$assetId/play';
+
   /// Resolves a contract-relative path (the people surface's `thumbnail`
   /// fields arrive as `/api/v1/faces/.../thumbnail`) against the instance.
   String absolute(String path) =>

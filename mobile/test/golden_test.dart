@@ -22,6 +22,37 @@ Future<void> _openTab(WidgetTester tester, String label) async {
 
 Future<void> _openPeopleTab(WidgetTester tester) => _openTab(tester, 'People');
 
+Future<void> _openViewer(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('nov-02-b')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openViewerInfo(WidgetTester tester) async {
+  await _openViewer(tester);
+  await tester.tap(find.byIcon(Icons.info_outline_rounded));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openSearchResults(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.search_rounded));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), 'beach');
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openPlaces(WidgetTester tester) async {
+  await _openTab(tester, 'Me');
+  await tester.tap(find.text('Places'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openPlacesList(WidgetTester tester) async {
+  await _openPlaces(tester);
+  await tester.tap(find.byIcon(Icons.format_list_bulleted_rounded));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openNamingDialog(WidgetTester tester) async {
   await _openPeopleTab(tester);
   await tester.tap(find.text('4 more people to name'));
@@ -217,6 +248,116 @@ void main() {
     await expectLater(
       find.byType(LumemorApp),
       matchesGoldenFile('goldens/backup_dark.png'),
+    );
+  });
+
+  testWidgets('viewer, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openViewer(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/viewer_light.png'),
+    );
+  });
+
+  testWidgets('viewer, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await _openViewer(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/viewer_dark.png'),
+    );
+  });
+
+  testWidgets('viewer info sheet, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openViewerInfo(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/viewer_info_light.png'),
+    );
+  });
+
+  testWidgets('viewer info sheet, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await _openViewerInfo(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/viewer_info_dark.png'),
+    );
+  });
+
+  testWidgets('search with results, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openSearchResults(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/search_light.png'),
+    );
+  });
+
+  testWidgets('search with results, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await _openSearchResults(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/search_dark.png'),
+    );
+  });
+
+  testWidgets('search, empty query, light', (tester) async {
+    await pumpLumemor(tester);
+    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/search_empty_light.png'),
+    );
+  });
+
+  testWidgets('search, empty query, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/search_empty_dark.png'),
+    );
+  });
+
+  testWidgets('places with the heat map, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openPlaces(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/places_light.png'),
+    );
+  });
+
+  testWidgets('places with the heat map, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await _openPlaces(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/places_dark.png'),
+    );
+  });
+
+  testWidgets('places as a list, light', (tester) async {
+    await pumpLumemor(tester);
+    await _openPlacesList(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/places_list_light.png'),
+    );
+  });
+
+  testWidgets('places as a list, dark', (tester) async {
+    await pumpLumemor(tester, theme: 'dark');
+    await _openPlacesList(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/places_list_dark.png'),
     );
   });
 }

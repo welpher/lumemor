@@ -74,7 +74,9 @@ void main() {
     await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search'), findsWidgets);
+    // Search is the pushed page with a field instead of a centered title
+    // (§7.10): the back key, the focused field, and no tab bar behind it.
+    expect(find.byType(TextField), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
     expect(find.byType(LumemorCapsule), findsNothing);
 
