@@ -2,7 +2,7 @@
 
 The Flutter app (iOS + Android, org `app.lumemor`) for one lumemor family
 instance. This tree currently holds the **shell, timeline, people, albums,
-me, backup, browse-depth and pairing slice**: the app skeleton, the shell
+me, backup, browse-depth, pairing and memory-playback slice**: the app skeleton, the shell
 (tabs, collapsed top bar, sheet, states), the timeline with long-press
 selection, the people tab with the unnamed groups and the naming dialog, the
 read-only album wall and album detail, the me tab with the backup card, its
@@ -10,9 +10,10 @@ three groups and the backup detail's five-state hero and switch group, the
 full-screen viewer (swipe, held Live Photo, info sheet), the search surface
 (filter chips, the empty query's two groups, the wall), the places surface
 (heat map + city timeline + city wall, with the base layer's honest
-degradation line), and the first-run pairing path (mDNS discovery, the QR
-code, manual entry, a real session store and the login face).
-Memory playback and the adaptive layer are later slices.
+degradation line), the first-run pairing path (mDNS discovery, the QR
+code, manual entry, a real session store and the login face), and the memory
+player (the full-screen reel and its read-only grid).
+The adaptive layer is the later slice.
 
 ## Running it
 
@@ -403,6 +404,21 @@ Pushed pages now carry `action_back` as their back button's name; the
 timeline's backup entry and the person detail keep their more specific
 "back to the timeline" / "back to people" labels.
 
+Memory playback (§7.16): the timeline's memory card opens a full-screen reel,
+not a sheet. A memory IS an album of type `memory` and the card's id is the
+album id, so the reel reads the album detail operation the album surfaces
+already wrap -- `memoryProvider` follows its keyset pages to the last one, so
+the counter and the one-segment-per-photo bar agree with the memory's total.
+Opening plays at once, one photo every four seconds on a 40ms ticker; side
+taps step and stop, the middle tap pauses or resumes, the grid stops it and so
+does the app leaving the foreground (the web's "manual means stop" -- nothing
+resumes silently); the last photo rests with a full segment and the button
+becomes Play, which starts over from the first. The grid is the read-only wall
+(no selection, no remove-member, no cover, no delete -- all web-side); a tile
+opens the viewer. A 404 (unknown id, deleted album, withdrawn share) is one
+face with no title and no name (§7.33); an empty memory says so in one
+sentence.
+
 Known limits of this slice:
 
 - **The four backup switches hold local state only.** There is no backup
@@ -484,6 +500,32 @@ Known limits of the browse-depth slice:
   dark density values to dogfood tuning, so the dark golden is the first
   measurement, not the final one.
 
+Known limits of the memory player:
+
+- **The sample's second head line is not rendered.** The sample's player head
+  carries the memory's month span ("2023 年 8 月"); `AlbumSummary` and
+  `AlbumDetail` carry no date field, and deriving a span from the first and
+  last photo's months would print a range the memory itself never declared.
+  The title is the honest head until the contract carries a span.
+- **A memory over one page costs one request per page.** `memoryProvider`
+  follows `nextCursor` to the last page before the reel starts (the contract's
+  page ceiling is 200), because the counter and the segments must agree with
+  the memory's own total. A curated family memory is one page in practice; a
+  500-photo memory is three reads before the first frame, which is the price
+  of an honest `N / total`.
+- **The swipe-down is threshold-only** (the sample's 80px), with no
+  finger-following translation: the sample detects the gesture and closes, so
+  the app does the same rather than invent a drag-to-dismiss the pin never
+  asked for.
+- **The empty and cannot-open faces sit on the page ground**, not the night
+  stage: they are the shared state mechanism (§7.33's card on the shell's
+  page), and the sample draws no such face to copy. The playing faces are
+  night, like the viewer.
+- **The reel has no tap-to-hide chrome, no zoom, no video playback inside a
+  memory**: the pin's "not doing" list (music, sharing, looping, forced
+  landscape) plus the read-only rule; a video member shows its poster and the
+  viewer is the way to play it.
+
 Known limits of the pairing slice:
 
 - **Discovery depends on the deployment's network model.** The server
@@ -535,9 +577,13 @@ surface this slice did not build (the phone can consume codes, not show one).
 
 ## The mobile key table
 
-The 79 keys the mobile surfaces own are in both locales (960 keys each;
-`python3 scripts/check_i18n.py` reports 960). The pairing follow-up added the
-ten keys §7.13's 2026-12-02 pin two ratified (§④) -- nothing else: the albums,
+The mobile surfaces' own family is 81 keys (`mobile_*`),
+all in both locales (965 keys each; `python3 scripts/check_i18n.py` reports
+965). The memory player added the five
+§7.16 pins (§7.13's 2026-12-02 pin three, verbatim: all photos, play, pause,
+the empty sentence and the gesture hint) -- nothing else: the pairing
+follow-up added the
+ten keys §7.13's 2026-12-02 pin two ratified (§④), and the albums,
 me and backup surfaces still render the pin's values plus desktop keys
 (`albums_own_section` / `albums_shared_section` / `albums_shared_by` /
 `albums_excluded_badge` / `shared_readonly_badge` / `albums_photo_count` /
@@ -588,6 +634,7 @@ wall's three (`place_loading` / `place_empty_title` / `place_empty_body`).
 | Pairing: the pin-two moments | `mobile_pair_empty` / `_http_notice` / `_tofu_changed` / `_version_newer` / `_manual_hint` / `_camera_unavailable` / `_connecting` / `_tagline` / `_found_badge` |
 | Pairing: the login face | `login_title` / `login_description` / `login_email` / `login_password` / `login_submit` / `login_expired_notice` / `login_retry_in` / `auth_invalid_credentials` / `auth_rate_limited` / `pairing_token_invalid` |
 | Pairing: the manual field and the sign-out sheet | `mobile_me_instance` / `common_cancel` / `action_sign_out` / `mobile_sign_out_body` |
+| Memory player (2026-12-02 pin three) | `mobile_memory_all` / `mobile_memory_play` / `mobile_memory_pause` / `mobile_memory_empty` / `mobile_memory_hint` |
 
 The pairing slice itself added no keys (its eight `mobile_pair_*` keys landed
 2026-12-01); its follow-up added the ten §7.13's 2026-12-02 pin two ratified,
@@ -608,6 +655,16 @@ the pin's spelling of the key names is looser than the file.
 not exist -- the catalog carries `viewer_info_title` ("Photo information"),
 `viewer_info_open` and `viewer_info_section` ("Information"). The viewer reads
 the two that exist; no key was added.
+
+**Third note (the memory player)**: §7.16 names five keys and no more. Its
+states read existing ones: the `§7.33` card for a memory that cannot open
+(`unreachable_title` / `_body` / `_action` / `_footnote` -- the same four the
+web's page uses), `albums_detail_loading` for the read (a memory IS an album),
+`common_close` for the X, and `memories_step_previous` / `memories_step_next`
+for the two side taps (the web overlay's own accessible names). The empty
+state's "back to the timeline" action reuses `unreachable_action`, whose value
+is exactly that sentence: the pin gives the empty state one sentence and no
+action key, and inventing a sixth key would break the five it pins.
 
 ## Goldens
 
@@ -649,6 +706,15 @@ The visual evidence lives at 390×844 (`test/goldens/`):
   and its body sentence)
 - `login_light.png`, `login_dark.png` (the login face with a remembered
   instance and the one-time HTTP notice)
+- `memory_player_light.png`, `memory_player_dark.png` (the reel: segments,
+  title, the counter, Pause and the hint -- the frame is anchored one second
+  into the second photo, not raced against the clock)
+- `memory_grid_light.png`, `memory_grid_dark.png` (All photos: the read-only
+  wall inside the player, its own back key and "All photos" line)
+- `memory_empty_light.png`, `memory_empty_dark.png` (a memory with no photos,
+  one sentence and a way back)
+- `memory_gone_light.png`, `memory_gone_dark.png` (the cannot-open face: no
+  title, no name, the `§7.33` card with its footnote)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is
