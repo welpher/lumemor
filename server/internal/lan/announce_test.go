@@ -384,3 +384,54 @@ var errTestRegistrar = errTest("no multicast route")
 type errTest string
 
 func (e errTest) Error() string { return string(e) }
+
+// TestAnnouncerCloseRacesSaves pins the serialization the announcer's
+// mutex claims: a save racing the shutdown never registers after the
+// close and never withdraws one server twice. The reviewer ran this
+// shape out of tree; here it stays, so a regression would fail the
+// suite (run it with -race, which the block's gates do).
+func TestAnnouncerCloseRacesSaves(t *testing.T) {
+	for round := 0; round < 100; round++ {
+		registrar := &fakeRegistrar{}
+		announcer := New(Options{
+			Version:    "1.4.2",
+			Port:       8244,
+			Listen:     ":8244",
+			Interfaces: []net.Interface{testInterface()},
+			Logger:     slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		})
+		announcer.registrar = registrar.register
+
+		var writers sync.WaitGroup
+		for i := 0; i < 4; i++ {
+			writers.Add(1)
+			go func(enabled bool) {
+				defer writers.Done()
+				for j := 0; j < 10; j++ {
+					announcer.SetEnabled(enabled)
+				}
+			}(i%2 == 0)
+		}
+		announcer.Close()
+		writers.Wait()
+
+		// After the close, nothing may be live: a save that lost the
+		// race was serialized behind the close and refused.
+		announcer.mu.Lock()
+		live := announcer.active
+		announcer.mu.Unlock()
+		if live != nil {
+			t.Fatalf("round %d: an announcement is live after Close", round)
+		}
+		for index, server := range registrar.servers {
+			if got := server.shutdowns; got != 1 {
+				t.Fatalf("round %d: server %d shutdowns = %d, want 1", round, index, got)
+			}
+		}
+		// Every registration was withdrawn: one live server at most
+		// at any moment, and none at the end.
+		if len(registrar.servers) > len(registrar.calls) {
+			t.Fatalf("round %d: more servers than registrations", round)
+		}
+	}
+}

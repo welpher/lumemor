@@ -46,10 +46,11 @@ const (
 	// domain is appended by the library (local.).
 	ServiceType = "_lumemor._tcp"
 
-	// InstanceName is the service instance's label. The library
-	// renames it (a numeric suffix) when another host on the segment
-	// already answers it; the phone falls back to this label when no
-	// friendly name is broadcast.
+	// InstanceName is the service instance's label. It is fixed: the
+	// library performs no collision rename, so a second instance on the
+	// same segment publishes the same service name (its SRV target and
+	// port still differ -- a listing merges the two cards). The phone
+	// falls back to this label when no friendly name is broadcast.
 	InstanceName = "lumemor"
 
 	// mdnsTTL is how long a peer may cache the records: the mDNS
@@ -284,8 +285,12 @@ type Announcer struct {
 	registrar registrar
 
 	// mu serializes the switch and guards the registration: a PUT's
-	// save and the shutdown path meet here, so the segment never sees
-	// two servers for one instance.
+	// save and the shutdown path meet here, so this process never
+	// registers twice at once and never withdraws a registration it
+	// already dropped. (The library's own probe goroutine outlives
+	// Shutdown by a few seconds and may still emit a goodbye plus one
+	// stray announcement on the wire; nothing here can shorten that,
+	// and the record's TTL is what makes it fade.)
 	mu      sync.Mutex
 	active  registration
 	enabled bool
