@@ -508,11 +508,13 @@ Known limits of the memory player:
   last photo's months would print a range the memory itself never declared.
   The title is the honest head until the contract carries a span.
 - **A memory over one page costs one request per page.** `memoryProvider`
-  follows `nextCursor` to the last page before the reel starts (the contract's
-  page ceiling is 200), because the counter and the segments must agree with
-  the memory's own total. A curated family memory is one page in practice; a
-  500-photo memory is three reads before the first frame, which is the price
-  of an honest `N / total`.
+  follows `nextCursor` to the last page before the reel starts (the album
+  read's default page is 60 members, the contract allows up to 200), because
+  the counter and the segments must agree with the memory's own total. A
+  curated family memory is one page in practice; a 500-photo memory is nine
+  reads before the first frame, which is the price of an honest `N / total`.
+  The walk is bounded: an empty cursor or a repeated one ends it, so a
+  malformed page cannot hang the player.
 - **The swipe-down is threshold-only** (the sample's 80px), with no
   finger-following translation: the sample detects the gesture and closes, so
   the app does the same rather than invent a drag-to-dismiss the pin never

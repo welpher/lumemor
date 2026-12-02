@@ -1088,6 +1088,7 @@ NON_ERROR_KEYS = {
     "mobile_memory_pause",
     "mobile_memory_empty",
     "mobile_memory_hint",
+    "mobile_memory_loading",
     # The backup switches, the me groups and the generic back (§7.13's
     # 2026-12-01 pin three).
     "action_back",

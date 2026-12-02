@@ -704,6 +704,10 @@ void main() {
     );
   });
 
+  // The player and the grid sit on the viewer's media chrome (the palette's
+  // night ground with media ink), which is theme-INDEPENDENT by design: the
+  // dark pair is byte-identical to the light one on purpose. Do not "fix" the
+  // duplication -- a themed media chrome would be a design change, not a bug.
   testWidgets('memory player, light', (tester) async {
     await _openMemoryPlaying(tester);
     await expectLater(

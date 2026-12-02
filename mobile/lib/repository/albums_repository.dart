@@ -62,6 +62,11 @@ final memoryProvider = FutureProvider.family<AlbumDetailData, String>((
 ) async {
   final repository = ref.watch(albumsRepositoryProvider);
   final items = <PhotoAsset>[];
+  // The cursor walk is bounded: an empty cursor means "no more pages"
+  // (the server treats "" as absent), and a cursor seen before ends the
+  // walk instead of re-requesting the same page forever -- a malformed
+  // or misordered page must not hang the player on its loading face.
+  final seen = <String>{};
   String? cursor;
   var firstPage = true;
   var itemCount = 0;
@@ -74,7 +79,8 @@ final memoryProvider = FutureProvider.family<AlbumDetailData, String>((
       firstPage = false;
     }
     items.addAll(page.items);
-    cursor = page.nextCursor;
+    final next = page.nextCursor;
+    cursor = (next == null || next.isEmpty || !seen.add(next)) ? null : next;
   } while (cursor != null);
   return AlbumDetailData(
     id: memoryId,

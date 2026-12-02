@@ -943,6 +943,7 @@
   "mobile_memory_play": "Play",
   "mobile_memory_pause": "Pause",
   "mobile_memory_empty": "This memory has no photos yet",
+  "mobile_memory_loading": "Loading this memory…",
   "mobile_memory_hint": "Tap to pause · tap the sides to switch",
   "nav_me": "Me",
   "action_more": "More",

@@ -314,4 +314,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(LumemorMemoryPage), findsNothing);
   });
+
+  // The page walk is bounded: a cursor that repeats must end the walk, not
+  // re-request the same page forever. A malformed or misordered page would
+  // otherwise leave the player on its loading face and burn the radio.
+  testWidgets('a repeating cursor ends the walk instead of hanging', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      pages: [
+        _detail(_memoryId, photos: 2, nextCursor: '1', first: 0),
+        _detail(_memoryId, photos: 1, nextCursor: '1', first: 2),
+      ],
+    );
+
+    // Both pages landed, the repeat stopped the walk, and the reel counts
+    // the photos it actually holds.
+    expect(_counter(tester), '1 / 3');
+    expect(find.byKey(const ValueKey('memory-segment-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('memory-segment-3')), findsNothing);
+  });
+
+  testWidgets('an empty cursor is the last page, not another request', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      pages: [_detail(_memoryId, photos: 2, nextCursor: '', first: 0)],
+    );
+
+    expect(_counter(tester), '1 / 2');
+  });
 }

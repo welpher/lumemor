@@ -103,6 +103,17 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
     });
   }
 
+  /// Keeps the counter, the segments and the index honest if a later build
+  /// carries a different number of photos (an invalidate/refresh path): the
+  /// total follows the list and the index clamps into it, so the face never
+  /// indexes past the end or prints a count the wall disagrees with.
+  void _syncTotal(AlbumDetailData data) {
+    final total = data.items.length;
+    if (total == _total) return;
+    _total = total;
+    if (_index >= total) _index = total == 0 ? 0 : total - 1;
+  }
+
   void _runClock() {
     _timer?.cancel();
     _timer = Timer.periodic(LumemorMotion.memoryTick, (_) => _tick());
@@ -206,6 +217,7 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
     final async = ref.watch(memoryProvider(widget.memoryId));
     final data = async.value;
     _maybeStart(data);
+    if (data != null) _syncTotal(data);
 
     if (data != null && data.items.isEmpty) return _emptyFace();
     if (async.hasError) {
@@ -574,7 +586,7 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
           _closeBar(context.t('common_close')),
           Expanded(
             child: LumemorStateView.loading(
-              body: context.t('albums_detail_loading'),
+              body: context.t('mobile_memory_loading'),
             ),
           ),
         ],

@@ -943,6 +943,7 @@
   "mobile_memory_play": "播放",
   "mobile_memory_pause": "暂停",
   "mobile_memory_empty": "这本回忆还没有照片",
+  "mobile_memory_loading": "正在加载回忆…",
   "mobile_memory_hint": "轻点暂停 · 左右切换",
   "nav_me": "我的",
   "action_more": "更多",

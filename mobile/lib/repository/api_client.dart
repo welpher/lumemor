@@ -24,15 +24,24 @@ import 'viewer_models.dart';
 /// Every request goes to `<baseUrl>/api/v1` with the bearer token. No
 /// telemetry, no third-party host.
 class LumemorApiClient {
-  LumemorApiClient(Session session, {ApiHooks hooks = const ApiHooks()})
-    : _session = session,
-      _api = api.LumemorApi(
-        dio: buildLumemorDio(
-          baseUrl: session.apiRoot,
-          trust: hooks.trust,
-          onUnauthorized: hooks.onUnauthorized,
-        ),
-      ) {
+  /// [dio] is the transport seam: production leaves it null and the one
+  /// configured Dio is built here; a test injects its own adapter so the
+  /// status-code mappings (the 404 that becomes `AlbumGoneException`) are
+  /// exercised without a network.
+  LumemorApiClient(
+    Session session, {
+    ApiHooks hooks = const ApiHooks(),
+    Dio? dio,
+  }) : _session = session,
+       _api = api.LumemorApi(
+         dio:
+             dio ??
+             buildLumemorDio(
+               baseUrl: session.apiRoot,
+               trust: hooks.trust,
+               onUnauthorized: hooks.onUnauthorized,
+             ),
+       ) {
     if (session.token.isNotEmpty) {
       _api.setBearerAuth('bearerAuth', session.token);
     }
