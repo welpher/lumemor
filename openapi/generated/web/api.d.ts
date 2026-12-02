@@ -4730,8 +4730,9 @@ export interface paths {
          *     device paired once keeps working with discovery off.
          *
          *     THE ANNOUNCEMENT: the service type `_lumemor._tcp`, the
-         *     instance label `lumemor` (the mDNS library renames it on a
-         *     collision within the segment), the port a phone should dial --
+         *     instance label `lumemor` (fixed; the library performs no
+         *     collision rename, so a second instance on the same segment
+         *     publishes the same service name), the port a phone should dial --
          *     the public URL's port when the deployment declares one, the
          *     listen port otherwise -- and a TXT record of at most two keys:
          *     `version`, the running build's version, always present, and
