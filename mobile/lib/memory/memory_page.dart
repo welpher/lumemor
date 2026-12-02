@@ -223,6 +223,8 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
   Widget _playerFace(AlbumDetailData data) {
     final asset = data.items[_index];
     final headers = ref.watch(thumbnailHeadersProvider);
+    // The stage copy is the viewer's `view` derivative, not the tile crop.
+    final previewUrl = ref.watch(sessionProvider).previewUrl(asset.id);
     final ink = context.colors.mediaInk;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
@@ -284,7 +286,7 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _StagePhoto(asset: asset, headers: headers),
+                  _StagePhoto(asset: asset, url: previewUrl, headers: headers),
                   Row(
                     children: [
                       Expanded(
@@ -596,11 +598,16 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
 }
 
 /// One photo of the reel: contained on the night ground, with the memory's
-/// deterministic gradient standing in while the thumbnail is absent or fails.
+/// deterministic gradient standing in while the preview is absent or fails.
 class _StagePhoto extends StatelessWidget {
-  const _StagePhoto({required this.asset, required this.headers});
+  const _StagePhoto({
+    required this.asset,
+    required this.url,
+    required this.headers,
+  });
 
   final PhotoAsset asset;
+  final String url;
   final Map<String, String> headers;
 
   @override
@@ -608,8 +615,6 @@ class _StagePhoto extends StatelessWidget {
     final gradient = DecoratedBox(
       decoration: BoxDecoration(gradient: memoryGradientFor(asset.id)),
     );
-    final url = asset.thumbnailUrl;
-    if (url == null) return gradient;
     return Image.network(
       url,
       headers: headers,
