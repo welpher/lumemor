@@ -93,6 +93,27 @@ click. Restricted networks set the HuggingFace domain mirror first:
       LUMEMOR_MODELS_HF_MIRROR: hf-mirror.com   # empty = direct upstreams
 ```
 
+## Finding the instance from a phone
+
+The phone app's main pairing path is automatic discovery: the server
+announces `_lumemor._tcp` over mDNS so a phone on the same Wi-Fi lists
+it without typing an address. The switch lives in the admin settings
+(**LAN discovery**, on by default); turning it off withdraws the
+announcement immediately and leaves the address and QR paths intact.
+
+**In the compose file above it will not work.** That deployment is
+bridged: the published port lets the LAN reach the server, but
+multicast does not cross the bridge, so the announcement never reaches
+the Wi-Fi. That is the network model, not a bug. Two ways out:
+
+- run the server with host networking (`network_mode: host`, dropping
+  the `ports:` mapping — it binds `:8244` on the host directly), which
+  is what a bare-metal install does anyway; or
+- keep the bridged compose and pair phones by address or by QR code.
+
+Either way the instance is fully usable: discovery is a convenience on
+top of the two explicit paths, never the only one.
+
 ## Following your folders (directory albums)
 
 A directory album points at a folder on the host, and the server keeps
