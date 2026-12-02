@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/session.dart';
 import 'albums_models.dart';
 import 'api_albums_repository.dart';
+import 'timeline_models.dart';
 
 /// The album surfaces' data seam: the API implementation for a configured dev
 /// session, the empty one otherwise, and a fake in widget/golden tests.
@@ -46,3 +47,39 @@ final albumsProvider = FutureProvider<List<AlbumSummaryData>>(
 final albumProvider = FutureProvider.family<AlbumDetailData, String>(
   (ref, albumId) => ref.watch(albumsRepositoryProvider).album(albumId),
 );
+
+/// One memory's EVERY photo.
+///
+/// A memory IS an album of type `memory`, and the timeline card's id is the
+/// album id (`TimelineData.memories` is built from the same `AlbumSummary`
+/// rows), so the player reads the album detail operation the album surfaces
+/// already wrap -- no second endpoint. It follows the keyset pages to the last
+/// one, because the player's counter and its segment per photo must agree with
+/// the memory's total: a second page is a second reel, not a truncation.
+final memoryProvider = FutureProvider.family<AlbumDetailData, String>((
+  ref,
+  memoryId,
+) async {
+  final repository = ref.watch(albumsRepositoryProvider);
+  final items = <PhotoAsset>[];
+  String? cursor;
+  var firstPage = true;
+  var itemCount = 0;
+  var photoCount = 0;
+  do {
+    final page = await repository.album(memoryId, cursor: cursor);
+    if (firstPage) {
+      itemCount = page.itemCount;
+      photoCount = page.photoCount;
+      firstPage = false;
+    }
+    items.addAll(page.items);
+    cursor = page.nextCursor;
+  } while (cursor != null);
+  return AlbumDetailData(
+    id: memoryId,
+    itemCount: itemCount,
+    photoCount: photoCount,
+    items: List.unmodifiable(items),
+  );
+});

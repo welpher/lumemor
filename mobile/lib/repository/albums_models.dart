@@ -90,3 +90,18 @@ class AlbumDetailData {
   final List<PhotoAsset> items;
   final String? nextCursor;
 }
+
+/// An album that is no longer visible to the caller: the id is unknown, the
+/// album was deleted, or the share was withdrawn -- the contract answers all
+/// three with the same 404 (anti-enumeration, web IA §7.33).
+///
+/// The memory player turns this into the "cannot open" face with no title and
+/// no name; the album surfaces keep their generic failure line.
+class AlbumGoneException implements Exception {
+  const AlbumGoneException(this.albumId);
+
+  final String albumId;
+
+  @override
+  String toString() => 'AlbumGoneException($albumId)';
+}

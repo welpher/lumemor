@@ -196,6 +196,11 @@ abstract final class LumemorMotion {
   static const Duration readoutHold = Duration(seconds: 1);
   static const Duration longPress = Duration(milliseconds: 420);
   static const Duration toast = Duration(milliseconds: 2600);
+
+  /// The memory player's slide (§7.16): one photo every four seconds, on the
+  /// sample's 40ms ticker.
+  static const Duration memorySlide = Duration(seconds: 4);
+  static const Duration memoryTick = Duration(milliseconds: 40);
 }
 
 /// The shell's metrics, from ui/mobile/mobile.css and the mobile IA pins.
@@ -293,6 +298,15 @@ abstract final class LumemorMetrics {
   static const double placeMosaicSize = 48;
   static const double placeMosaicGap = 2;
   static const double placesHeatHeight = .42;
+
+  /// The memory player (§7.16): the segmented bar's one segment per photo
+  /// (2.5px tall, 3px apart, 14px from the edge), the stage's three tap zones
+  /// (1 : 1.2 : 1, the sample's own split), and the downward swipe the sample
+  /// treats as a close (80px).
+  static const double memorySegmentHeight = 2.5;
+  static const double memorySegmentGap = 3;
+  static const double memorySegmentInset = 14;
+  static const double memoryCloseSwipe = 80;
 }
 
 /// Type: the web's display face plus the mobile body face (see the header).

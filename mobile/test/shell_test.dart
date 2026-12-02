@@ -85,33 +85,37 @@ void main() {
     expect(find.byType(LumemorCapsule), findsOneWidget);
   });
 
-  testWidgets('the memory sheet closes with Escape', (tester) async {
-    await pumpLumemor(tester);
-    await tester.tap(find.text('2023 · Qingdao'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('The remaining sections arrive in a later update.'),
-      findsOneWidget,
+  /// Any sheet proves the mechanism (§7.2/§7.14). The timeline's memory card
+  /// used to be the vehicle; it is a full player now (§7.16), so the me
+  /// page's appearance sheet is.
+  Future<void> openAppearanceSheet(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LumemorCapsule),
+        matching: find.text('Me'),
+      ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a sheet closes with Escape', (tester) async {
+    await pumpLumemor(tester);
+    await openAppearanceSheet(tester);
+    expect(find.text('System'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(
-      find.text('The remaining sections arrive in a later update.'),
-      findsNothing,
-    );
+    expect(find.text('System'), findsNothing);
   });
 
-  testWidgets('the memory sheet closes on a scrim tap', (tester) async {
+  testWidgets('a sheet closes on a scrim tap', (tester) async {
     await pumpLumemor(tester);
-    await tester.tap(find.text('2023 · Qingdao'));
-    await tester.pumpAndSettle();
+    await openAppearanceSheet(tester);
     await tester.tapAt(const Offset(20, 120));
     await tester.pumpAndSettle();
-    expect(
-      find.text('The remaining sections arrive in a later update.'),
-      findsNothing,
-    );
+    expect(find.text('System'), findsNothing);
   });
 
   testWidgets('the dark preference reaches the resolved theme', (tester) async {
