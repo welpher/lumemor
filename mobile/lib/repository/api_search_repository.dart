@@ -14,4 +14,7 @@ class ApiSearchRepository implements SearchRepository {
   @override
   Future<SearchPageData> search(SearchRequest request, {String? cursor}) =>
       _client.search(request, cursor: cursor);
+
+  @override
+  Future<List<String>> suggestions() => _client.fetchSearchSuggestions();
 }

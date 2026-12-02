@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumemor/places/heat_map.dart';
+import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/places/place_page.dart';
 import 'package:lumemor/places/places_page.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
@@ -74,6 +75,42 @@ void main() {
     // Still the places page: the map opens no panel and pushes nothing.
     expect(find.byType(LumemorPlacesPage), findsOneWidget);
     expect(find.byType(LumemorPlacePage), findsNothing);
+  });
+
+  testWidgets('a silent tile seam says nothing about tiles', (tester) async {
+    await pumpLumemor(tester);
+    await _openPlaces(tester);
+
+    expect(
+      find.text(
+        'Tiles unavailable — check the network or the configuration; '
+        'the heat map is still here.',
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a missing base layer shows the degradation line and the heat', (
+    tester,
+  ) async {
+    await pumpLumemor(tester, mapTiles: MapTilesState.unavailable);
+    await _openPlaces(tester);
+
+    expect(
+      find.text(
+        'Tiles unavailable — check the network or the configuration; '
+        'the heat map is still here.',
+      ),
+      findsOneWidget,
+    );
+    // The heat is the caller's own data: it stays, untouched.
+    expect(find.byType(LumemorHeatMap), findsOneWidget);
+    expect(find.text('Qingdao'), findsOneWidget);
+
+    // The list reading needs no tiles, so it carries no tile sentence.
+    await tester.tap(find.byIcon(Icons.format_list_bulleted_rounded));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tiles unavailable'), findsNothing);
   });
 
   testWidgets('an empty listing uses the places empty sentence', (

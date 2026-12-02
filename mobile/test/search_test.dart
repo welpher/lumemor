@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumemor/repository/search_models.dart';
 import 'package:lumemor/search/search_page.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
 import 'package:lumemor/shell/photo_wall.dart';
@@ -44,6 +45,94 @@ void main() {
     );
     expect(find.byType(LumemorWallTile), findsNWidgets(6));
     expect(search.calls.single.isBrowse, isTrue);
+  });
+
+  testWidgets('the empty query carries the two suggestion groups', (
+    tester,
+  ) async {
+    final search = sampleSearchRepository();
+    await pumpLumemor(tester, search: search, recents: const ['Ada', 'beach']);
+    await _openSearch(tester);
+
+    expect(find.text('Recent'), findsOneWidget);
+    expect(find.text('Search by meaning'), findsOneWidget);
+    // The recent searches are this session's own words ...
+    expect(find.text('Ada'), findsOneWidget);
+    // ... and the meaning group is the family's tag vocabulary.
+    expect(find.text('grandma'), findsOneWidget);
+
+    await tester.tap(find.text('grandma'));
+    await tester.pumpAndSettle();
+    expect(search.calls.last.query, 'grandma');
+  });
+
+  testWidgets('a group without words is not drawn', (tester) async {
+    await pumpLumemor(tester, search: FakeSearchRepository());
+    await _openSearch(tester);
+
+    expect(find.text('Recent'), findsNothing);
+    expect(find.text('Search by meaning'), findsNothing);
+  });
+
+  testWidgets('the filter chips narrow the request to one media family', (
+    tester,
+  ) async {
+    final search = sampleSearchRepository();
+    await pumpLumemor(tester, search: search);
+    await _openSearch(tester);
+    await _submit(tester, 'beach');
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Video'), findsOneWidget);
+
+    await tester.tap(find.text('Photos'));
+    await tester.pumpAndSettle();
+    expect(search.calls.last.kind, SearchKind.photos);
+    expect(search.calls.last.query, 'beach');
+
+    await tester.tap(find.text('Video'));
+    await tester.pumpAndSettle();
+    expect(search.calls.last.kind, SearchKind.videos);
+  });
+
+  testWidgets(
+    'clearing the field drops the filter and keeps the search recent',
+    (tester) async {
+      final search = sampleSearchRepository();
+      await pumpLumemor(tester, search: search);
+      await _openSearch(tester);
+      await _submit(tester, 'beach');
+      await tester.tap(find.text('Photos'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+
+      // Back to the browse face: the kind filter is gone with the query ...
+      expect(find.text('Photos'), findsNothing);
+      // ... and the search the session just ran is under Recent.
+      expect(find.text('Recent'), findsOneWidget);
+      expect(find.text('beach'), findsOneWidget);
+      // The empty query's page is the one that already loaded: a cached
+      // browse request is not re-fetched.
+      expect(search.calls.length, 3);
+      expect(
+        search.calls.where((request) => request.isBrowse).single.kind,
+        SearchKind.all,
+      );
+    },
+  );
+
+  testWidgets('a query with no matches keeps the chips over the empty face', (
+    tester,
+  ) async {
+    await pumpLumemor(tester);
+    await _openSearch(tester);
+    await _submit(tester, 'nothing-here');
+
+    expect(find.text('No matching photos'), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
   });
 
   testWidgets('typing and submitting shows the count and the wall', (

@@ -7,9 +7,10 @@ collapsed top bar, sheet, states), the timeline with long-press selection, the
 people tab with the unnamed groups and the naming dialog, the read-only album
 wall and album detail, the me tab with the backup card, its three groups and
 the backup detail's five-state hero and switch group, the full-screen viewer
-(swipe, held Live Photo, info sheet), the search surface, and the places
-surface (heat map + city timeline + city wall). Pairing, memory playback and
-the adaptive layer are later slices.
+(swipe, held Live Photo, info sheet), the search surface (filter chips, the
+empty query's two groups, the wall), and the places surface (heat map + city
+timeline + city wall, with the base layer's honest degradation line).
+Pairing, memory playback and the adaptive layer are later slices.
 
 ## Running it
 
@@ -49,6 +50,16 @@ flips the five-state card for a device walk-through:
 --dart-define=LUMEMOR_BACKUP_STATE=running   # or waiting_wifi / failed / paused / done
 ```
 
+The places map's base-layer sentence is behind its own switch until a tile
+engine exists:
+
+```sh
+--dart-define=LUMEMOR_MAP_TILES=unavailable   # renders the degradation line
+```
+
+`available` (or leaving it out) is the silent default; the engine, when it
+lands, reports through `mapTilesProvider` and the switch goes away.
+
 The counts a real engine will own are the test fixture's today; the README's
 "Known limits" records what is deferred.
 
@@ -68,10 +79,12 @@ repository with `test/support/fake_timeline_repository.dart`.
   pick a different face. The web's `system-ui` body stack becomes the
   bundled neutral face on mobile; the @fontsource OFL text ships beside the
   files. MaterialIcons is bundled for the same golden reason.
-- **Copy**: the shared files now carry the mobile key table (64 keys,
-  landed 2026-12-01: the `mobile_*` family, `nav_me`, `action_more`,
-  `action_back`, `mobile_favorite_done`, `mobile_trash_done`, and the people
-  family `mobile_unnamed_*` / `mobile_name_*`). `tool/gen_i18n.dart`
+- **Copy**: the shared files now carry the mobile key table (69 keys,
+  landed 2026-12-01 and 2026-12-02: the `mobile_*` family, `nav_me`,
+  `action_more`, `action_back`, `mobile_favorite_done`, `mobile_trash_done`,
+  the people family `mobile_unnamed_*` / `mobile_name_*`, and the browse-depth
+  pin's five -- the search filter chips, the two empty-query group titles and
+  the tile degradation line). `tool/gen_i18n.dart`
   compiles `i18n/en.json` and `i18n/zh-Hans.json` into
   `lib/core/i18n_catalog.g.dart` (committed; a test fails on drift), and
   `lib/core/i18n.dart` is the tiny lookup layer with the ICU plural subset
@@ -96,9 +109,10 @@ repository with `test/support/fake_timeline_repository.dart`.
   The codegen leg now runs `build_runner`, so the package analyzes and
   compiles, and `api-check` keeps it byte-identical. `lib/repository/api_client.dart`
   is a thin mapping layer over the generated `AssetsApi` / `AlbumsApi` /
-  `PeopleApi` / `UsersApi` / `SearchApi` / `PlacesApi`: it picks the
-  operations the shipped surfaces read and turns the built_value shapes into
-  the app's small plain models. Do not add another hand-written HTTP client.
+  `PeopleApi` / `UsersApi` / `SearchApi` / `PlacesApi` / `TagsApi`: it picks
+  the operations the shipped surfaces read and turns the built_value shapes
+  into the app's small plain models. Do not add another hand-written HTTP
+  client. (`TagsApi` is one read: the search page's empty-state vocabulary.)
 - **One new dependency: `video_player`** (Flutter's official plugin, 2.14.0).
   The viewer's motion -- a Live Photo's component row and a standalone
   video's transcoded copy -- is an MP4 stream the contract serves at
@@ -162,6 +176,31 @@ repository with `test/support/fake_timeline_repository.dart`.
   per-place asset listing, and `GET /search?placeIds=` is its own operation
   for exactly this question -- no second path is invented, and the search
   endpoint's archive exclusion applies to the city wall for free.
+- **The search filter row drives the contract's `kinds`**: All / Photos /
+  Videos are chips on one 44px strip pinned over the wall together with the
+  count line (§7.10), so scrolling the photos keeps the context. Video is not
+  a new key -- the chip reads the desktop's `asset_video_label`. A chosen
+  filter belongs to a query: clearing the field drops it back to All (a filter
+  with nothing to filter is a dead state), and the request that returns is the
+  browse page the provider already cached, not a re-fetch.
+- **The empty query's two groups are real data, not sample copy**: "Recent"
+  is the searches this app session has run (newest first, six at most, with a
+  longer or shorter form of the same word folded away), and "Search by
+  meaning" is the caller's own tag vocabulary from `GET /tags` -- one tap runs
+  the word through the same merged search. The sample's example phrases are
+  sample content; inventing them here would have been copy the pin does not
+  own. A group with no rows is not drawn, and a tag the session already
+  searched appears once (under Recent).
+- **The map's tile degradation is a seam, not a paint**: §7.11's sentence
+  ("tiles unavailable -- check the network or the configuration; the heat map
+  is still here") is tied to `mapTilesProvider`, and it renders under the map
+  band only -- never on the list face, which needs no tiles at all. The heat
+  is untouched and the map still takes no tap: the sentence promises the heat,
+  not pins. This slice has no tile engine, so the state is reached with a
+  build switch: `flutter run --dart-define=LUMEMOR_MAP_TILES=unavailable`
+  renders the line (the places golden is taken in that state); `available` and
+  an unset value are the silent default, and the engine, when it lands,
+  reports through the same provider instead of the switch.
 
 ## What the shell and the timeline cover
 
@@ -252,16 +291,17 @@ pass and stops at the end -- no loop. No filmstrip, no editing.
 Search (§7.10): a pushed page with no tab bar, focused on entry; one field
 that sends its text to the contract's merged substring + semantic path (no
 mode switch in the UI); the results are the wall itself, three columns, with
-the count line pinned over it; an empty query is the pure filter browse --
-the recent photos plus the line that says so; clear the field and you are
-back there. The archived exclusion is the endpoint's own: there is no
-"include archived" switch to add.
+the All / Photos / Videos chips and the count line pinned over it; an empty
+query is the two suggestion groups (this session's recent searches, then the
+family's tag vocabulary) over the recent photos, with the line that says so;
+clear the field and you are back there. The archived exclusion is the
+endpoint's own: there is no "include archived" switch to add.
 
 Places (§7.11): the heat map over the city timeline; each city row a 2×2
 mosaic of the place's own cover candidates, the name, `CN · 2019–2026 · 93
 photos`; the whole row pushes that city's wall; the top-bar key flips to the
 list reading (no map engine needed); the map itself takes no tap and opens no
-panel.
+panel; a missing base layer says so under the map and leaves the heat alone.
 
 Pushed pages now carry `action_back` as their back button's name; the
 timeline's backup entry and the person detail keep their more specific
@@ -314,16 +354,14 @@ Known limits of this slice:
 
 Known limits of the browse-depth slice:
 
-- **The search filter row is not drawn, and the empty query carries no
-  suggestion chips**: §7.10 names All / Photos / Videos (and the recent /
-  "search by meaning" groups), but the shared catalog has no key for "All" or
-  "Photos" (only `asset_video_label` exists) and none for the two suggestion
-  group titles. This slice adds no copy of its own, so the row and the
-  suggestion groups wait for the design pin that ratifies
-  `mobile_search_filter_all` / `mobile_search_filter_photos` /
-  `mobile_search_recent` / `mobile_search_by_meaning`. The kind filter is
-  already threaded through the repository (`SearchKind` → the contract's
-  `kinds`) and exercised by the fake, so the pin lands as a UI-only change.
+- **The recent-search group is session state, not a history**: there is no
+  contract operation (and no local store in this slice) that keeps a search
+  log, so the group empties when the app process ends. A persisted history is
+  a later slice's decision, not a silent addition here.
+- **The "search by meaning" group suggests the tag vocabulary**: the family's
+  own words via `GET /tags`; a family with no tags has no second group. A
+  curated list of example semantic phrases would be product copy (keys) the
+  pin does not carry, so the vocabulary is the honest stand-in.
 - **Search reads the first page (100)**: the contract carries `nextCursor` and
   the page model keeps it, but the wall does not page on scroll yet -- the
   same known limit the timeline and album walls carry.
@@ -332,15 +370,14 @@ Known limits of the browse-depth slice:
   (`intl` carries no region names). The web falls back to the code on a host
   without region data; the app does the same, so `CN · 2019–2026` is the
   honest label rather than an invented table.
-- **The map draws no tiles and states no tile degradation**: the design's
-  mobile map is the heat layer (§6/§7.11) and this slice has no tile engine
-  (`flutter-maplibre-gl` is the pinned stack, not added yet). The honest line
-  for a map without a base layer -- "tiles unavailable — check the network or
-  settings; the heat remains" -- has no key whose tail tells the truth on a
-  heat-only surface (`places_map_tiles_unavailable` / `_unconfigured` end on
-  the pins' promise, and there are no pins here). Waiting on the pin that adds
-  the heat-shaped sentence and on the engine; until then the map shows only
-  what it can draw, with no coastlines to mislead.
+- **The map is heat only: no base layer, and the degradation line is reached
+  by a build switch**: this slice has no tile engine (`flutter-maplibre-gl`
+  is the pinned stack, not added yet) and does not read the instance's tile
+  source, so nothing in the app claims tiles are working. The sentence and its
+  reporting seam exist and are exercised with
+  `--dart-define=LUMEMOR_MAP_TILES=unavailable`; the engine replaces the
+  switch, not the sentence. Until then the map shows only what it can draw,
+  with no coastlines to mislead.
 - **The viewer's info sheet uses icon + value rows** instead of the sample's
   labelled rows (see the decision above): the five labels have no keys.
 - **A long press on a photo whose detail has not loaded yet** still plays,
@@ -357,30 +394,32 @@ row and a memory card still open the honest "arrives later" sheet.
 
 ## The mobile key table
 
-The 64 keys the mobile surfaces own are in both locales (939 keys each;
-`python3 scripts/check_i18n.py` reports 939). This follow-up added the 17
+The 69 keys the mobile surfaces own are in both locales (944 keys each;
+`python3 scripts/check_i18n.py` reports 944). This follow-up added the 17
 keys §7.13's 2026-12-01 pin three ratified -- nothing else: the albums, me and
 backup surfaces still render the pin's values plus desktop keys
 (`albums_own_section` / `albums_shared_section` / `albums_shared_by` /
 `albums_excluded_badge` / `shared_readonly_badge` / `albums_photo_count` /
 `album_all_photos`, `account_menu`, `settings_*`, `theme_*`, `nav_*`).
 
-**The browse-depth slice added no keys at all** (the catalog stays at 939).
-The viewer, search and places surfaces read 34 existing keys -- the viewer
-family (`viewer_info_title` / `viewer_info_section` / `viewer_info_loading` /
-`viewer_info_failed` / `viewer_live_play` / `viewer_live_stop` /
-`viewer_faces_placeholder` / `viewer_processing`), the action names
-(`asset_favorite_label` / `action_unfavorite` / `memories_play_action` /
-`memories_pause_action` / `asset_video_label`), the search family
-(`search_query_placeholder` / `search_loading` / `search_match_count` /
-`search_match_count_so_far` / `search_browse_count` / `search_browse_hint` /
-`search_empty_title` / `search_empty_body`), the places family
-(`places_loading` / `places_empty_title` / `places_empty_body` /
-`places_map_summary` / `places_bar_count` / `places_card_span` /
-`places_photo_count` / `places_year_range` / `mobile_places_list` /
-`mobile_places_map`) and the city wall's three (`place_loading` /
-`place_empty_title` / `place_empty_body`). The surfaces that must wait on a
-pin are listed under the known limits above.
+**The browse-depth slice added no keys; its follow-up added the pin's five**
+(the catalog goes 939 → 944). §7.13's 2026-12-02 pin counts six copy slots,
+not six new keys: the video chip is the desktop's `asset_video_label`, and the
+five new names are the two filter chips, the two group titles and the tile
+degradation line below. The viewer, search and places surfaces read those plus
+34 existing keys -- the viewer family (`viewer_info_title` /
+`viewer_info_section` / `viewer_info_loading` / `viewer_info_failed` /
+`viewer_live_play` / `viewer_live_stop` / `viewer_faces_placeholder` /
+`viewer_processing`), the action names (`asset_favorite_label` /
+`action_unfavorite` / `memories_play_action` / `memories_pause_action` /
+`asset_video_label`), the search family (`search_query_placeholder` /
+`search_loading` / `search_match_count` / `search_match_count_so_far` /
+`search_browse_count` / `search_browse_hint` / `search_empty_title` /
+`search_empty_body`), the places family (`places_loading` /
+`places_empty_title` / `places_empty_body` / `places_map_summary` /
+`places_bar_count` / `places_card_span` / `places_photo_count` /
+`places_year_range` / `mobile_places_list` / `mobile_places_map`) and the city
+wall's three (`place_loading` / `place_empty_title` / `place_empty_body`).
 
 | Surface | Key |
 |---|---|
@@ -401,6 +440,9 @@ pin are listed under the known limits above.
 | Unnamed entry, sheet title, row counts and years, sheet note | `mobile_unnamed_entry` / `mobile_unnamed_title` / `mobile_unnamed_group` / `mobile_unnamed_hint` / `mobile_unnamed_years` / `mobile_unnamed_note` |
 | Naming dialog (title, field, placeholder, rule, merge warning, meta, note, save/saving, two echoes, gone) | `mobile_name_title` / `_field` / `_placeholder` / `_hint` / `_merge` / `_meta` / `_note` / `_save` / `_saving` / `_done` / `_merged` / `_gone` |
 | Albums empty body / admin footer | `mobile_albums_empty_body` / `mobile_admin_web_only` |
+| Search filter chips (2026-12-02 pin) | `mobile_search_filter_all` / `mobile_search_filter_photos` (video reuses `asset_video_label`) |
+| Search empty query's two groups | `mobile_search_recent` / `mobile_search_by_meaning` |
+| Map tile degradation line | `mobile_map_tiles_unavailable` |
 
 The rest are for later slices: the pairing family
 (`mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
@@ -436,10 +478,15 @@ The visual evidence lives at 390×844 (`test/goldens/`):
 - `backup_light.png`, `backup_dark.png` (the backup detail)
 - `viewer_light.png`, `viewer_dark.png` (the stage, a Live Photo, a face box)
 - `viewer_info_light.png`, `viewer_info_dark.png` (the info sheet)
-- `search_light.png`, `search_dark.png` (a query's results)
-- `search_empty_light.png`, `search_empty_dark.png` (the empty query: recent)
-- `places_light.png`, `places_dark.png` (the heat map + city timeline)
-- `places_list_light.png`, `places_list_dark.png` (the list reading)
+- `search_light.png`, `search_dark.png` (a query's results, with the kind chips
+  and the count line pinned)
+- `search_empty_light.png`, `search_empty_dark.png` (the empty query: the
+  recent-search and tag-vocabulary groups over the recent photos)
+- `places_light.png`, `places_dark.png` (the heat map + city timeline, with the
+  forced tile-degradation line -- `MapTilesState.unavailable` in the golden's
+  pump, the same state the build switch forces)
+- `places_list_light.png`, `places_list_dark.png` (the list reading, no tile
+  sentence: it needs no tiles)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is
