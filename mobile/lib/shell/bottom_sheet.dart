@@ -88,6 +88,7 @@ Future<T?> showLumemorPanel<T>(
   required Widget child,
   Key? cardKey,
   double maxHeightFactor = LumemorMetrics.panelMaxHeight,
+  bool scrollable = true,
 }) {
   final colors = context.colors;
   return showGeneralDialog<T>(
@@ -104,12 +105,21 @@ Future<T?> showLumemorPanel<T>(
       },
       child: Focus(
         autofocus: true,
-        child: Center(
-          child: LumemorPanelCard(
-            key: cardKey,
-            title: title,
-            maxHeightFactor: maxHeightFactor,
-            child: child,
+        // The keyboard takes its slice off the centring area too: a card
+        // centred in the full screen would keep its lower edge (and the
+        // caller's footer) under the keys.
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(dialogContext).bottom,
+          ),
+          child: Center(
+            child: LumemorPanelCard(
+              key: cardKey,
+              title: title,
+              maxHeightFactor: maxHeightFactor,
+              scrollable: scrollable,
+              child: child,
+            ),
           ),
         ),
       ),
@@ -126,21 +136,36 @@ class LumemorPanelCard extends StatelessWidget {
     this.title,
     required this.child,
     this.maxHeightFactor = LumemorMetrics.panelMaxHeight,
+    this.scrollable = true,
   });
 
   final String? title;
   final Widget child;
   final double maxHeightFactor;
 
+  /// Whether the frame scrolls the child itself. True for the ordinary
+  /// panels (the frame owns the scroll); false for a child that brings its
+  /// own pinned header and body scroll (the naming layer), so the header
+  /// cannot scroll away -- the same shape the phone's sheet gives it.
+  final bool scrollable;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final screenHeight = MediaQuery.sizeOf(context).height;
+    final insets = MediaQuery.viewInsetsOf(context);
+    final padding = MediaQuery.viewPaddingOf(context);
+    // The keyboard and the status bar shrink the room the card may take:
+    // without this the card keeps its full-screen height and its lower
+    // edge (and the caller's footer) sits under the keyboard.
+    final available =
+        MediaQuery.sizeOf(context).height - insets.bottom - padding.top;
     final heading = title;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: LumemorMetrics.panelWidth,
-        maxHeight: screenHeight * maxHeightFactor,
+        maxHeight: available > 0
+            ? available * maxHeightFactor
+            : MediaQuery.sizeOf(context).height * maxHeightFactor,
       ),
       child: Material(
         color: colors.card,
@@ -162,10 +187,12 @@ class LumemorPanelCard extends StatelessWidget {
                 ),
               ),
             Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: child,
-              ),
+              child: scrollable
+                  ? SingleChildScrollView(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: child,
+                    )
+                  : child,
             ),
           ],
         ),

@@ -11,6 +11,7 @@ import '../repository/timeline_models.dart';
 import '../repository/timeline_repository.dart';
 import '../shell/adaptive.dart';
 import '../shell/capsule_bar.dart';
+import '../shell/glass.dart';
 import '../shell/state_view.dart';
 import '../shell/toast.dart';
 import '../shell/top_bar.dart';
@@ -129,13 +130,30 @@ class _LumemorAlbumDetailPageState
           Column(
             children: [
               if (_selecting)
-                LumemorSelectionBar(
-                  count: _selected.length,
-                  onCancel: _clearSelection,
-                  onSelectAll: () => setState(
-                    () => _selected.addAll(items.map((item) => item.id)),
-                  ),
-                )
+                // The pane sits under the tab strip, which already consumed
+                // the status bar inset; the phone's bar adds it itself.
+                widget.pane
+                    ? LumemorGlass(
+                        child: SizedBox(
+                          height: LumemorMetrics.topBarHeight,
+                          child: LumemorSelectionRow(
+                            count: _selected.length,
+                            onCancel: _clearSelection,
+                            onSelectAll: () => setState(
+                              () => _selected.addAll(
+                                items.map((item) => item.id),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : LumemorSelectionBar(
+                        count: _selected.length,
+                        onCancel: _clearSelection,
+                        onSelectAll: () => setState(
+                          () => _selected.addAll(items.map((item) => item.id)),
+                        ),
+                      )
               else if (!widget.pane)
                 LumemorTopBar(
                   title: _title(context),

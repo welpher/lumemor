@@ -170,47 +170,58 @@ class _LumemorAlbumsPageState extends ConsumerState<LumemorAlbumsPage> {
         if (album.role == AlbumRole.viewer) album,
     ];
 
-    return LumemorTwoPane(
-      list: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LumemorPaneHeader(title: context.t('nav_albums')),
-          Expanded(
-            child: ListView(
-              children: [
-                if (own.isNotEmpty) ...[
-                  _PaneGroupLabel(label: context.t('albums_own_section')),
-                  for (final album in own)
-                    _AlbumRow(
-                      album: album,
-                      imageHeaders: headers,
-                      selected: album.id == _selectedId,
-                      onTap: () => setState(() => _selectedId = album.id),
-                    ),
+    return PopScope(
+      // The pane is not a pushed route: the system back hands the detail
+      // back to the list (the phone's back pops to the same place), and only
+      // an empty selection leaves the tab (§7.17: the back behaviour does
+      // not change with the container).
+      canPop: _selectedId == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() => _selectedId = null);
+      },
+      child: LumemorTwoPane(
+        list: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LumemorPaneHeader(title: context.t('nav_albums')),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (own.isNotEmpty) ...[
+                    _PaneGroupLabel(label: context.t('albums_own_section')),
+                    for (final album in own)
+                      _AlbumRow(
+                        album: album,
+                        imageHeaders: headers,
+                        selected: album.id == _selectedId,
+                        onTap: () => setState(() => _selectedId = album.id),
+                      ),
+                  ],
+                  if (shared.isNotEmpty) ...[
+                    _PaneGroupLabel(label: context.t('albums_shared_section')),
+                    for (final album in shared)
+                      _AlbumRow(
+                        album: album,
+                        imageHeaders: headers,
+                        selected: album.id == _selectedId,
+                        onTap: () => setState(() => _selectedId = album.id),
+                      ),
+                  ],
+                  const SizedBox(height: 16),
                 ],
-                if (shared.isNotEmpty) ...[
-                  _PaneGroupLabel(label: context.t('albums_shared_section')),
-                  for (final album in shared)
-                    _AlbumRow(
-                      album: album,
-                      imageHeaders: headers,
-                      selected: album.id == _selectedId,
-                      onTap: () => setState(() => _selectedId = album.id),
-                    ),
-                ],
-                const SizedBox(height: 16),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        detail: selected == null
+            ? null
+            : LumemorAlbumDetailPage(
+                key: ValueKey(selected.id),
+                album: selected,
+                pane: true,
+              ),
       ),
-      detail: selected == null
-          ? null
-          : LumemorAlbumDetailPage(
-              key: ValueKey(selected.id),
-              album: selected,
-              pane: true,
-            ),
     );
   }
 

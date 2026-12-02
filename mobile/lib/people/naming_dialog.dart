@@ -85,7 +85,11 @@ Future<String?> _showAsCard(BuildContext context, UnnamedCluster cluster) {
   return showLumemorPanel<String>(
     context,
     cardKey: const ValueKey('naming-card'),
-    maxHeightFactor: .9,
+    maxHeightFactor: LumemorMetrics.namingSheetMaxHeight,
+    // The dialog brings its own header and body scroll: the frame must not
+    // wrap them again, or the cancel/title/save row scrolls out of the card
+    // (the phone's sheet keeps it pinned too).
+    scrollable: false,
     child: LumemorNamingDialog(cluster: cluster, wide: true),
   );
 }
@@ -245,8 +249,11 @@ class _LumemorNamingDialogState extends ConsumerState<LumemorNamingDialog> {
         ref.watch(namedPeopleProvider).value ?? const <NamedPerson>[];
     final intent = namingIntentFor(_name.text, people);
     final canSave = intent != null && !_saving;
+    // Both containers clear the keyboard: the sheet adds the padding and the
+    // keyboard to its body, the card adds the keyboard to its own bottom
+    // (the frame already took the status bar into its height budget).
     final bottom = widget.wide
-        ? 16.0
+        ? 16 + MediaQuery.viewInsetsOf(context).bottom
         : 12 +
               MediaQuery.viewPaddingOf(context).bottom +
               MediaQuery.viewInsetsOf(context).bottom;

@@ -547,4 +547,73 @@ void main() {
       expect(find.byIcon(Icons.edit_outlined), findsNothing);
     });
   });
+
+  group('the container never duplicates a system inset', () {
+    // The pane sits under the tab strip, which already consumed the status
+    // bar; the phone's selection bar adds that inset itself, so the pane must
+    // use the row alone. Double-counting showed as a 24px band on a device
+    // with a notch/status bar.
+    testWidgets('the pane selection row sits at the pane top, not 24 lower', (
+      tester,
+    ) async {
+      tester.view.viewPadding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.resetViewPadding);
+      await pumpLumemor(tester, size: _wide);
+
+      await openTab(tester, 'Albums');
+      // This album carries members, so the detail pane has tiles to select.
+      await tester.tap(find.text('Spring Festival 2026'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LumemorPhotoTile), findsWidgets);
+
+      // Select one photo inside the detail pane.
+      final tile = find
+          .descendant(
+            of: find.byType(LumemorAlbumDetailPage),
+            matching: find.byType(LumemorPhotoTile),
+          )
+          .first;
+      final gesture = await tester.startGesture(tester.getCenter(tile));
+      await tester.pump(const Duration(milliseconds: 430));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      final row = tester.getRect(find.byType(LumemorSelectionRow));
+      final pane = tester.getRect(find.byType(LumemorAlbumDetailPage));
+      expect(
+        row.top,
+        moreOrLessEquals(pane.top, epsilon: .5),
+        reason: 'the pane must not add the status bar inset twice',
+      );
+    });
+  });
+
+  group('the system back means the same thing at both widths', () {
+    // §7.17: the back behaviour does not change with the container. A wide
+    // pane's back hands the detail back to the list (the phone pops to the
+    // same place) instead of leaving the app.
+    for (final (label, tab, row, detail) in [
+      ('albums', 'Albums', 'Sanya', LumemorAlbumDetailPage),
+      ('people', 'People', 'Ada', LumemorPersonDetailPage),
+    ]) {
+      testWidgets('$label: wide back clears the pane, a second one leaves', (
+        tester,
+      ) async {
+        await pumpLumemor(tester, size: _wide);
+        await openTab(tester, tab);
+        await tester.tap(find.text(row));
+        await tester.pumpAndSettle();
+        expect(find.byType(detail), findsOneWidget);
+
+        // The system back: nothing was pushed, so the page handles it.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(detail), findsNothing, reason: 'the pane closed');
+        expect(find.text(row), findsOneWidget, reason: 'the list is back');
+        // The app is still on the same tab: it did not leave.
+        expect(find.byType(LumemorTabStrip), findsOneWidget);
+      });
+    }
+  });
 }

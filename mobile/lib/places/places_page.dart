@@ -107,95 +107,107 @@ class _LumemorPlacesPageState extends ConsumerState<LumemorPlacesPage> {
       if (city.placeId == _selectedPlaceId) selected = city;
     }
 
-    return LumemorTwoPane(
-      list: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LumemorPaneHeader(title: context.t('nav_places')),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              context.t('places_map_summary', {
-                'cities': overview.cities,
-                'photos': overview.photos,
-                'countries': overview.countries,
-              }),
-              style: LumemorType.caption.copyWith(
-                fontSize: 13,
-                color: colors.textSoft,
+    return PopScope(
+      // The pane is not a pushed route: the system back hands the detail
+      // back to the list (the phone's back pops to the same place), and only
+      // an empty selection leaves the tab (§7.17: the back behaviour does
+      // not change with the container).
+      canPop: _selectedPlaceId == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() => _selectedPlaceId = null);
+      },
+      child: LumemorTwoPane(
+        list: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LumemorPaneHeader(title: context.t('nav_places')),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                context.t('places_map_summary', {
+                  'cities': overview.cities,
+                  'photos': overview.photos,
+                  'countries': overview.countries,
+                }),
+                style: LumemorType.caption.copyWith(
+                  fontSize: 13,
+                  color: colors.textSoft,
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            height: LumemorMetrics.paneHeatHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(LumemorRadii.card),
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: LumemorHeatMap(cities: cities)),
-                    Positioned(
-                      left: 12,
-                      top: 12,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.card.withValues(alpha: .85),
-                          borderRadius: BorderRadius.circular(
-                            LumemorRadii.pill,
+            SizedBox(
+              height: LumemorMetrics.paneHeatHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(LumemorRadii.card),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: LumemorHeatMap(cities: cities)),
+                      Positioned(
+                        left: 12,
+                        top: 12,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.card.withValues(alpha: .85),
+                            borderRadius: BorderRadius.circular(
+                              LumemorRadii.pill,
+                            ),
                           ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            context.t('places_bar_count', {
-                              'count': overview.cities,
-                            }),
-                            style: LumemorType.caption.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: colors.textSoft,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              context.t('places_bar_count', {
+                                'count': overview.cities,
+                              }),
+                              style: LumemorType.caption.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: colors.textSoft,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (tiles == MapTilesState.unavailable) const _TilesUnavailableLine(),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.only(top: 6),
-              children: [
-                for (final city in cities)
-                  LumemorPaneRow(
-                    key: ValueKey(city.placeId),
-                    leading: LumemorCityMosaic(city: city, headers: headers),
-                    title: city.name,
-                    meta: lumemorCityMeta(context, city),
-                    selected: city.placeId == _selectedPlaceId,
-                    onTap: () =>
-                        setState(() => _selectedPlaceId = city.placeId),
-                  ),
-                const SizedBox(height: 16),
-              ],
+            if (tiles == MapTilesState.unavailable)
+              const _TilesUnavailableLine(),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(top: 6),
+                children: [
+                  for (final city in cities)
+                    LumemorPaneRow(
+                      key: ValueKey(city.placeId),
+                      leading: LumemorCityMosaic(city: city, headers: headers),
+                      title: city.name,
+                      meta: lumemorCityMeta(context, city),
+                      selected: city.placeId == _selectedPlaceId,
+                      onTap: () =>
+                          setState(() => _selectedPlaceId = city.placeId),
+                    ),
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        detail: selected == null
+            ? null
+            : LumemorPlacePage(
+                key: ValueKey(selected.placeId),
+                city: selected,
+                pane: true,
+              ),
       ),
-      detail: selected == null
-          ? null
-          : LumemorPlacePage(
-              key: ValueKey(selected.placeId),
-              city: selected,
-              pane: true,
-            ),
     );
   }
 

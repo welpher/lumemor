@@ -134,51 +134,62 @@ class _LumemorPeoplePageState extends ConsumerState<LumemorPeoplePage> {
       if (person.clusterId == _selectedClusterId) selected = person;
     }
 
-    return LumemorTwoPane(
-      list: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LumemorPaneHeader(title: context.t('nav_people')),
-          Expanded(
-            child: ListView(
-              children: [
-                if (unnamedCount > 0)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                    child: _UnnamedEntry(
-                      count: unnamedCount,
-                      onTap: _openUnnamed,
+    return PopScope(
+      // The pane is not a pushed route: the system back hands the detail
+      // back to the list (the phone's back pops to the same place), and only
+      // an empty selection leaves the tab (§7.17: the back behaviour does
+      // not change with the container).
+      canPop: _selectedClusterId == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() => _selectedClusterId = null);
+      },
+      child: LumemorTwoPane(
+        list: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LumemorPaneHeader(title: context.t('nav_people')),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (unnamedCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                      child: _UnnamedEntry(
+                        count: unnamedCount,
+                        onTap: _openUnnamed,
+                      ),
                     ),
-                  ),
-                for (final person in people)
-                  LumemorPaneRow(
-                    leading: LumemorFaceAvatar(
-                      seed: person.clusterId,
-                      imageHeaders: headers,
-                      url: person.thumbnailUrl,
-                      size: LumemorMetrics.rowAvatar,
+                  for (final person in people)
+                    LumemorPaneRow(
+                      leading: LumemorFaceAvatar(
+                        seed: person.clusterId,
+                        imageHeaders: headers,
+                        url: person.thumbnailUrl,
+                        size: LumemorMetrics.rowAvatar,
+                      ),
+                      title: person.name,
+                      meta: context.t('people_photo_count', {
+                        'count': person.photoCount,
+                      }),
+                      selected: person.clusterId == _selectedClusterId,
+                      onTap: () =>
+                          setState(() => _selectedClusterId = person.clusterId),
                     ),
-                    title: person.name,
-                    meta: context.t('people_photo_count', {
-                      'count': person.photoCount,
-                    }),
-                    selected: person.clusterId == _selectedClusterId,
-                    onTap: () =>
-                        setState(() => _selectedClusterId = person.clusterId),
-                  ),
-                const SizedBox(height: 16),
-              ],
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        detail: selected == null
+            ? null
+            : LumemorPersonDetailPage(
+                key: ValueKey(selected.clusterId),
+                person: selected,
+                pane: true,
+              ),
       ),
-      detail: selected == null
-          ? null
-          : LumemorPersonDetailPage(
-              key: ValueKey(selected.clusterId),
-              person: selected,
-              pane: true,
-            ),
     );
   }
 

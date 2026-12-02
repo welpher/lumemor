@@ -332,4 +332,41 @@ void main() {
 
     expect(find.text('No people yet'), findsOneWidget);
   });
+
+  // The ≥600 card is the phone's sheet in another container: the keyboard
+  // must not bury the card's footer, and the header must stay pinned while
+  // the body scrolls (§7.19's cancel / title / save row). Both were true of
+  // the sheet and false of the card before the adaptive review.
+  testWidgets('the naming card clears the keyboard and keeps its header', (
+    tester,
+  ) async {
+    await pumpLumemor(tester);
+    tester.view.physicalSize = const Size(834, 1194);
+    await tester.pumpAndSettle();
+    await _openNamingDialog(tester);
+
+    // The keyboard arrives: 320 of the screen's bottom.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const ValueKey('naming-card'));
+    final cardRect = tester.getRect(card);
+    expect(
+      cardRect.bottom,
+      lessThanOrEqualTo(1194 - 320 + 0.5),
+      reason: 'the card must end above the keyboard',
+    );
+
+    // The header does not scroll: drag the body and the save label stays.
+    final before = tester.getRect(find.widgetWithText(TextButton, 'Save')).top;
+    await tester.drag(
+      find.descendant(of: card, matching: find.byType(SingleChildScrollView)),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    final after = tester.getRect(find.widgetWithText(TextButton, 'Save')).top;
+    expect(after, before, reason: 'the header is pinned in both containers');
+    expect(find.text('Name this group'), findsOneWidget);
+  });
 }

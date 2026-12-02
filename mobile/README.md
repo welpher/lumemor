@@ -334,21 +334,34 @@ repository with `test/support/fake_timeline_repository.dart`.
   capped at 255px (34 characters at the 14px body size), centred in whatever
   container it was given.
 
-Known ambiguity in the pin, decided here and worth a later pin: **the
-selection's action bar on a tablet**. §7.17 moves the *navigation* to the top
-and says nothing about §7.4's action capsule; the sample's tablet frames
-show no selection at all. This slice keeps the action capsule in its phone
-place at every width (the verbs did not change, and the sample gives no
-tablet shape to copy) and swaps the top strip to the selection row -- so the
-tab bar and the selection bar stay mutually exclusive at every width. A
-future pin can move those four actions to the strip's right (where the
-sample puts page actions) without touching the semantics.
+**The pin now answers both adaptive ambiguities** (mobile-ia §7.17's
+2026-12-02 note): the selection's action capsule keeps its phone place at
+every width while the top strip becomes the selection row, and a pane's
+column count follows the pane's own width (854 -> compact -> five columns).
 
-Known ambiguity, decided here: **the sample's two-pane draws six columns in
-the album detail; the pin says the columns come from the container.** The
-pin wins: the pane is 854 wide, which lands in the compact class, so the
-detail wall lays out five columns. Both numbers are "from the constraints";
-only the pin's table is authoritative.
+Known limits of this slice:
+
+- **The tablet's scroll end keeps the phone's 104px bottom space.** On a
+  phone the capsule floats over it; a tablet's tabs sit at the top, so the
+  gap is only generous padding, never a white band over content. Making it
+  conditional needs the shell to publish "a floating bar is up" (the
+  selection capsule still is), which is a follow-up rather than a guess here.
+- **The sample's two sizes are not adopted**: the tablet title's 34/800 and
+  the memory card's 300x180 are not container rules, and adopting them means
+  a new type/size ramp; the tablet keeps the phone's sizes (the pin's table
+  is the authority for both).
+- **The right pane is blank until a row is chosen.** The pin gives no
+  sentence for it and no sixth key exists; "select the first row on entry"
+  is recorded as an open question, not decided by this slice.
+
+**Three container-parity rules this slice had to learn** (their absence
+showed as device bugs, not as test failures): a card must clear the keyboard
+(the centring area gives up the inset, not just the card's height); the
+naming card's header stays pinned because the frame does not wrap the child
+in a second scroll view; and a pane under the tab strip uses the selection
+row rather than the bar, because the strip already consumed the status bar
+inset. The wide pane's system back clears the selection instead of leaving
+the app -- the same result the phone's back has.
 
 ## What the shell and the timeline cover
 

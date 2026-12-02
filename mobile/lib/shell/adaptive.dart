@@ -24,11 +24,19 @@ class LumemorLayout {
 
   factory LumemorLayout.ofWidth(double width) => LumemorLayout(_classOf(width));
 
-  /// The class of the surface's own container. For a full-width page the
-  /// window is that container; a surface inside a column derives its grid
-  /// from its constraints instead (`lumemorTileColumns`).
-  factory LumemorLayout.of(BuildContext context) =>
+  /// The class of the WINDOW, not of an arbitrary ancestor box: every caller
+  /// today is a full-width page (hence the name). A surface inside a narrower
+  /// column must derive its own geometry from its constraints instead
+  /// (`LayoutBuilder`, then [ofWidth] / `lumemorTileColumns`) -- the two-pane
+  /// detail column does exactly that, and a grid inside a pane counts its own
+  /// width, not the screen's.
+  factory LumemorLayout.ofWindow(BuildContext context) =>
       LumemorLayout.ofWidth(MediaQuery.sizeOf(context).width);
+
+  /// Deprecated alias of [ofWindow], kept while the call sites move: the old
+  /// name claimed "this widget's container", which was never true.
+  factory LumemorLayout.of(BuildContext context) =>
+      LumemorLayout.ofWindow(context);
 
   final LumemorSizeClass sizeClass;
 
