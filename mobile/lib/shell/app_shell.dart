@@ -8,14 +8,23 @@ import '../me/me_page.dart';
 import '../people/people_page.dart';
 import '../repository/timeline_repository.dart';
 import '../timeline/selection.dart';
+import '../timeline/header_actions.dart';
 import '../timeline/timeline_page.dart';
+import 'adaptive.dart';
+import 'adaptive_scaffold.dart';
 import 'bottom_sheet.dart';
 import 'capsule_bar.dart';
+import 'tab_strip.dart';
 import 'toast.dart';
+import 'top_bar.dart';
 
-/// The four-tab shell: an IndexedStack of tab pages with the floating
-/// capsule over it. While selecting, the tab capsule gives way to the action
-/// capsule in the same place (§7.4).
+/// The four-tab shell: an IndexedStack of tab pages under the navigation.
+///
+/// The navigation is the phone's floating capsule, or -- from 600 up -- the
+/// tablet's top strip (§7.17). While selecting, the tabs give way in the same
+/// place: the capsule becomes the action capsule on the phone, the strip
+/// becomes the selection row on a tablet. The two tab bars are mutually
+/// exclusive at every width (§7.4).
 class LumemorShell extends ConsumerStatefulWidget {
   const LumemorShell({super.key});
 
@@ -72,9 +81,17 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
     );
   }
 
+  void _selectAll() {
+    final ids =
+        ref.read(timelineProvider).value?.assets.map((asset) => asset.id) ??
+        const <String>[];
+    ref.read(selectionProvider.notifier).selectAll(ids);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final layout = LumemorLayout.of(context);
     final selected = ref.watch(selectionProvider);
     final selecting = selected.isNotEmpty;
     final bottomInset =
@@ -136,14 +153,28 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
       ),
     ];
 
-    return Scaffold(
-      backgroundColor: colors.page,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: IndexedStack(index: _index, children: pages),
-          ),
-          Positioned(
+    // The navigation's one face: the four tabs, or the selection's words.
+    final navigation = selecting
+        ? LumemorSelectionRow(
+            count: selected.length,
+            onCancel: () => ref.read(selectionProvider.notifier).clear(),
+            onSelectAll: _selectAll,
+          )
+        : LumemorTabStrip(
+            tabs: tabs,
+            selectedIndex: _index,
+            onSelected: (index) => setState(() => _index = index),
+            // The timeline alone carries actions; the other tabs have none to
+            // carry (§7.3, §7.5, §7.6, §7.7).
+            trailing: _index == 0 ? const [LumemorTimelineActions()] : const [],
+          );
+
+    // The phone's floating bar: the tab capsule, or the actions in its exact
+    // place. A tablet keeps the action capsule (the selection's verbs do not
+    // change with the container) and nothing when nothing is selected.
+    final floatingBar = (!layout.isPhone && !selecting)
+        ? null
+        : Positioned(
             left: LumemorMetrics.capsuleInset,
             right: LumemorMetrics.capsuleInset,
             bottom: bottomInset,
@@ -176,8 +207,14 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
                       ),
                     ),
             ),
-          ),
-        ],
+          );
+
+    return Scaffold(
+      backgroundColor: colors.page,
+      body: LumemorAdaptiveScaffold(
+        pages: IndexedStack(index: _index, children: pages),
+        tabBar: LumemorTopStrip(child: navigation),
+        bottomBar: floatingBar,
       ),
     );
   }

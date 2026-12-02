@@ -10,6 +10,7 @@ import '../shell/bottom_sheet.dart';
 import '../shell/pushed_page.dart';
 import '../shell/state_view.dart';
 import '../shell/toggle_switch.dart';
+import '../shell/two_pane.dart';
 
 /// The backup detail (§7.8): the state hero, the switch group, then the
 /// range/cleanup/conflict rows a phone can honestly offer today.
@@ -70,49 +71,53 @@ class _BackupBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        _BackupHero(snapshot: snapshot),
-        const SizedBox(height: 16),
-        const _BackupSwitchGroup(),
-        const SizedBox(height: 20),
-        _Group(
-          children: [
-            _BackupRow(
-              icon: Icons.photo_album_outlined,
-              label: context.t('mobile_backup_scope'),
-              onTap: () => _later(context, 'mobile_backup_scope'),
-            ),
-            _BackupRow(
-              icon: Icons.upload_file_outlined,
-              label: context.t('mobile_backup_cleanup'),
-              onTap: () => _later(context, 'mobile_backup_cleanup'),
-            ),
-            if (snapshot.conflictCount > 0)
+    // A reading surface (§7.17): 640 wide in the middle of a tablet, full
+    // width on the phone.
+    return LumemorReadingPane(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          _BackupHero(snapshot: snapshot),
+          const SizedBox(height: 16),
+          const _BackupSwitchGroup(),
+          const SizedBox(height: 20),
+          _Group(
+            children: [
               _BackupRow(
-                icon: Icons.swap_horiz_rounded,
-                label: context.t('mobile_backup_conflict', {
-                  'n': snapshot.conflictCount,
-                }),
-                value: context.t('mobile_trash_days', {
-                  'n': snapshot.conflictTrashDays,
-                }),
-                onTap: () => _later(context, 'mobile_backup_conflict'),
+                icon: Icons.photo_album_outlined,
+                label: context.t('mobile_backup_scope'),
+                onTap: () => _later(context, 'mobile_backup_scope'),
               ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text(
-          context.t('mobile_backup_background_note'),
-          style: LumemorType.caption.copyWith(
-            fontSize: 11.5,
-            height: 1.45,
-            color: context.colors.textFaint,
+              _BackupRow(
+                icon: Icons.upload_file_outlined,
+                label: context.t('mobile_backup_cleanup'),
+                onTap: () => _later(context, 'mobile_backup_cleanup'),
+              ),
+              if (snapshot.conflictCount > 0)
+                _BackupRow(
+                  icon: Icons.swap_horiz_rounded,
+                  label: context.t('mobile_backup_conflict', {
+                    'n': snapshot.conflictCount,
+                  }),
+                  value: context.t('mobile_trash_days', {
+                    'n': snapshot.conflictTrashDays,
+                  }),
+                  onTap: () => _later(context, 'mobile_backup_conflict'),
+                ),
+            ],
           ),
-        ),
-        const SizedBox(height: 20),
-      ],
+          const SizedBox(height: 16),
+          Text(
+            context.t('mobile_backup_background_note'),
+            style: LumemorType.caption.copyWith(
+              fontSize: 11.5,
+              height: 1.45,
+              color: context.colors.textFaint,
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
     );
   }
 }

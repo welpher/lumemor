@@ -12,9 +12,11 @@ import '../repository/me_models.dart';
 import '../repository/me_repository.dart';
 import '../repository/timeline_models.dart';
 import '../repository/timeline_repository.dart';
+import '../shell/adaptive.dart';
 import '../shell/bottom_sheet.dart';
 import '../shell/toast.dart';
 import '../shell/top_bar.dart';
+import '../shell/two_pane.dart';
 import '../timeline/gradients.dart';
 
 /// The "me" tab (§7.7): the backup card first -- the app's front door is the
@@ -232,11 +234,12 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
 
     return Column(
       children: [
-        ValueListenableBuilder<bool>(
-          valueListenable: _collapsed,
-          builder: (context, collapsed, child) =>
-              LumemorTopBar(title: context.t('nav_me'), showTitle: collapsed),
-        ),
+        if (!LumemorLayout.of(context).isTablet)
+          ValueListenableBuilder<bool>(
+            valueListenable: _collapsed,
+            builder: (context, collapsed, child) =>
+                LumemorTopBar(title: context.t('nav_me'), showTitle: collapsed),
+          ),
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
@@ -247,138 +250,142 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
               }
               return false;
             },
-            child: ListView(
-              padding: const EdgeInsets.only(
-                bottom: LumemorMetrics.contentBottomSpace,
-              ),
-              children: [
-                LumemorLargeTitle(title: context.t('nav_me')),
-                _BackupCard(snapshot: snapshot, onTap: _openBackup),
-                if (profile != null && profile.name.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _AccountRow(
-                    profile: profile,
-                    onTap: () => _openAccount(profile),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                // Browse (§7.7): the four lists the phone will own. Their
-                // counts are absent on purpose -- the contract's list
-                // responses carry no total, and paging to count would lie.
-                _GroupLabel(label: context.t('mobile_me_browse')),
-                _Group(
-                  children: [
-                    _SettingsRow(
-                      icon: Icons.place_outlined,
-                      label: context.t('nav_places'),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => LumemorPlacesPage(
-                            backLabel: context.t('action_back'),
+            // A reading surface (§7.17): 640 wide in the middle of a tablet,
+            // full width on the phone.
+            child: LumemorReadingPane(
+              child: ListView(
+                padding: const EdgeInsets.only(
+                  bottom: LumemorMetrics.contentBottomSpace,
+                ),
+                children: [
+                  LumemorLargeTitle(title: context.t('nav_me')),
+                  _BackupCard(snapshot: snapshot, onTap: _openBackup),
+                  if (profile != null && profile.name.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _AccountRow(
+                      profile: profile,
+                      onTap: () => _openAccount(profile),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  // Browse (§7.7): the four lists the phone will own. Their
+                  // counts are absent on purpose -- the contract's list
+                  // responses carry no total, and paging to count would lie.
+                  _GroupLabel(label: context.t('mobile_me_browse')),
+                  _Group(
+                    children: [
+                      _SettingsRow(
+                        icon: Icons.place_outlined,
+                        label: context.t('nav_places'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => LumemorPlacesPage(
+                              backLabel: context.t('action_back'),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    _SettingsRow(
-                      icon: Icons.favorite_border_rounded,
-                      label: context.t('nav_favorites'),
-                      onTap: () => _later('nav_favorites'),
-                    ),
-                    _SettingsRow(
-                      icon: Icons.inventory_2_outlined,
-                      label: context.t('nav_archived'),
-                      onTap: () => _later('nav_archived'),
-                    ),
-                    _SettingsRow(
-                      icon: Icons.delete_outline_rounded,
-                      label: context.t('nav_trash'),
-                      onTap: () => _later('nav_trash'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                _GroupLabel(label: context.t('mobile_me_settings')),
-                _Group(
-                  children: [
-                    _SettingsRow(
-                      icon: Icons.palette_outlined,
-                      label: context.t('settings_appearance_title'),
-                      value: context.t(switch (preference) {
-                        ThemePreference.system => 'theme_system',
-                        ThemePreference.light => 'theme_light',
-                        ThemePreference.dark => 'theme_dark',
-                      }),
-                      onTap: _openAppearance,
-                    ),
-                    _SettingsRow(
-                      icon: Icons.language_rounded,
-                      label: context.t('settings_appearance_locale'),
-                      value: context.t('meta_language_name'),
-                      onTap: _openLanguage,
-                    ),
-                    _SettingsRow(
-                      icon: Icons.devices_outlined,
-                      label: context.t('settings_devices_title'),
-                      onTap: _openDevices,
-                    ),
-                    // Pairing is a later slice (§7.12): the row exists, the
-                    // sheet it opens says so rather than pretending.
-                    _SettingsRow(
-                      icon: Icons.qr_code_2_rounded,
-                      label: context.t('mobile_me_pair_device'),
-                      onTap: () => _later('mobile_me_pair_device'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                // About (§7.7): the instance's address and its own version.
-                // Both are read, not invented -- the address is what the app
-                // was pointed at, the version is `GET /server/info`'s. A dash
-                // stands where an answer is missing.
-                _GroupLabel(label: context.t('mobile_me_about')),
-                _Group(
-                  children: [
-                    _SettingsRow(
-                      icon: Icons.dns_outlined,
-                      label: context.t('mobile_me_instance'),
-                      value: instance == null || !instance.isConfigured
-                          ? _absent
-                          : instance.address,
-                    ),
-                    _SettingsRow(
-                      icon: Icons.info_outline_rounded,
-                      label: context.t('mobile_me_version'),
-                      value: instance?.version ?? _absent,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                // Sign-out is red and reads as a real row, but the app has no
-                // session store yet: the token is a build-time define. The
-                // sheet says so; the real action arrives with pairing.
-                _Group(
-                  children: [
-                    _SettingsRow(
-                      icon: Icons.logout_rounded,
-                      label: context.t('mobile_me_sign_out'),
-                      danger: true,
-                      onTap: _signOut,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    context.t('mobile_admin_web_only'),
-                    textAlign: TextAlign.center,
-                    style: LumemorType.caption.copyWith(
-                      fontSize: 11.5,
-                      color: colors.textFaint,
+                      _SettingsRow(
+                        icon: Icons.favorite_border_rounded,
+                        label: context.t('nav_favorites'),
+                        onTap: () => _later('nav_favorites'),
+                      ),
+                      _SettingsRow(
+                        icon: Icons.inventory_2_outlined,
+                        label: context.t('nav_archived'),
+                        onTap: () => _later('nav_archived'),
+                      ),
+                      _SettingsRow(
+                        icon: Icons.delete_outline_rounded,
+                        label: context.t('nav_trash'),
+                        onTap: () => _later('nav_trash'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  _GroupLabel(label: context.t('mobile_me_settings')),
+                  _Group(
+                    children: [
+                      _SettingsRow(
+                        icon: Icons.palette_outlined,
+                        label: context.t('settings_appearance_title'),
+                        value: context.t(switch (preference) {
+                          ThemePreference.system => 'theme_system',
+                          ThemePreference.light => 'theme_light',
+                          ThemePreference.dark => 'theme_dark',
+                        }),
+                        onTap: _openAppearance,
+                      ),
+                      _SettingsRow(
+                        icon: Icons.language_rounded,
+                        label: context.t('settings_appearance_locale'),
+                        value: context.t('meta_language_name'),
+                        onTap: _openLanguage,
+                      ),
+                      _SettingsRow(
+                        icon: Icons.devices_outlined,
+                        label: context.t('settings_devices_title'),
+                        onTap: _openDevices,
+                      ),
+                      // Pairing is a later slice (§7.12): the row exists, the
+                      // sheet it opens says so rather than pretending.
+                      _SettingsRow(
+                        icon: Icons.qr_code_2_rounded,
+                        label: context.t('mobile_me_pair_device'),
+                        onTap: () => _later('mobile_me_pair_device'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  // About (§7.7): the instance's address and its own version.
+                  // Both are read, not invented -- the address is what the app
+                  // was pointed at, the version is `GET /server/info`'s. A dash
+                  // stands where an answer is missing.
+                  _GroupLabel(label: context.t('mobile_me_about')),
+                  _Group(
+                    children: [
+                      _SettingsRow(
+                        icon: Icons.dns_outlined,
+                        label: context.t('mobile_me_instance'),
+                        value: instance == null || !instance.isConfigured
+                            ? _absent
+                            : instance.address,
+                      ),
+                      _SettingsRow(
+                        icon: Icons.info_outline_rounded,
+                        label: context.t('mobile_me_version'),
+                        value: instance?.version ?? _absent,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  // Sign-out is red and reads as a real row, but the app has no
+                  // session store yet: the token is a build-time define. The
+                  // sheet says so; the real action arrives with pairing.
+                  _Group(
+                    children: [
+                      _SettingsRow(
+                        icon: Icons.logout_rounded,
+                        label: context.t('mobile_me_sign_out'),
+                        danger: true,
+                        onTap: _signOut,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      context.t('mobile_admin_web_only'),
+                      textAlign: TextAlign.center,
+                      style: LumemorType.caption.copyWith(
+                        fontSize: 11.5,
+                        color: colors.textFaint,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

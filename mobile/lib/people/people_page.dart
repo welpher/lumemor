@@ -8,9 +8,11 @@ import '../core/session.dart';
 import '../core/tokens.dart';
 import '../repository/people_models.dart';
 import '../repository/people_repository.dart';
+import '../shell/adaptive.dart';
 import '../shell/state_view.dart';
 import '../shell/toast.dart';
 import '../shell/top_bar.dart';
+import '../shell/two_pane.dart';
 import 'face_avatar.dart';
 import 'naming_dialog.dart';
 import 'person_detail_page.dart';
@@ -20,6 +22,11 @@ import 'unnamed_sheet.dart';
 /// name, then the named people as 92px circles -- a circle is a person, a
 /// square is a photo. An unnamed cluster is NOT another cell: it lives behind
 /// the one entry, which opens the group sheet.
+///
+/// From 1024 up the same people and the same detail become two panes
+/// (§7.17): the names on the left, the chosen person's wall on the right. The
+/// unnamed entry stays one row at the top of the list -- still one entry, not
+/// a cell.
 class LumemorPeoplePage extends ConsumerStatefulWidget {
   const LumemorPeoplePage({super.key});
 
@@ -30,6 +37,10 @@ class LumemorPeoplePage extends ConsumerStatefulWidget {
 class _LumemorPeoplePageState extends ConsumerState<LumemorPeoplePage> {
   final ScrollController _scroll = ScrollController();
   final ValueNotifier<bool> _collapsed = ValueNotifier(false);
+
+  /// The person the right pane is showing. Kept across tab switches, so the
+  /// tab returns to the person who was open.
+  String? _selectedClusterId;
 
   @override
   void dispose() {
@@ -70,127 +81,216 @@ class _LumemorPeoplePageState extends ConsumerState<LumemorPeoplePage> {
         (named.hasError && !named.hasValue) ||
         (unnamed.hasError && !unnamed.hasValue);
     final headers = ref.watch(thumbnailHeadersProvider);
+    final layout = LumemorLayout.of(context);
+
+    final body = layout.isWide
+        ? _panes(
+            context: context,
+            people: people,
+            headers: headers,
+            unnamedCount: unnamedCount,
+            loading: loading,
+            failed: failed,
+          )
+        : _stacked(
+            context: context,
+            people: people,
+            headers: headers,
+            unnamedCount: unnamedCount,
+            loading: loading,
+            failed: failed,
+          );
 
     return Column(
       children: [
-        ValueListenableBuilder<bool>(
-          valueListenable: _collapsed,
-          builder: (context, collapsed, child) => LumemorTopBar(
-            title: context.t('nav_people'),
-            showTitle: collapsed,
+        if (!layout.isTablet)
+          ValueListenableBuilder<bool>(
+            valueListenable: _collapsed,
+            builder: (context, collapsed, child) => LumemorTopBar(
+              title: context.t('nav_people'),
+              showTitle: collapsed,
+            ),
           ),
-        ),
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification.depth == 0) {
-                _collapsed.value =
-                    notification.metrics.pixels >
-                    LumemorMetrics.collapseThreshold;
-              }
-              return false;
-            },
-            child: CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: LumemorLargeTitle(title: context.t('nav_people')),
-                ),
-                if (loading)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: LumemorStateView.loading(
-                      body: context.t('people_loading'),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  /// ≥1024: the names and the chosen person's wall side by side.
+  Widget _panes({
+    required BuildContext context,
+    required List<NamedPerson> people,
+    required Map<String, String> headers,
+    required int unnamedCount,
+    required bool loading,
+    required bool failed,
+  }) {
+    if (loading || failed || (people.isEmpty && unnamedCount == 0)) {
+      return _state(context, loading: loading, failed: failed);
+    }
+
+    NamedPerson? selected;
+    for (final person in people) {
+      if (person.clusterId == _selectedClusterId) selected = person;
+    }
+
+    return LumemorTwoPane(
+      list: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LumemorPaneHeader(title: context.t('nav_people')),
+          Expanded(
+            child: ListView(
+              children: [
+                if (unnamedCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    child: _UnnamedEntry(
+                      count: unnamedCount,
+                      onTap: _openUnnamed,
                     ),
-                  )
-                else if (failed)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: LumemorStateView.error(
-                      body: context.t('internal'),
-                      action: TextButton(
-                        onPressed: () {
-                          ref.invalidate(namedPeopleProvider);
-                          ref.invalidate(unnamedPeopleProvider);
-                        },
-                        child: Text(context.t('action_retry')),
-                      ),
-                    ),
-                  )
-                else if (people.isEmpty && unnamedCount == 0)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: LumemorStateView.empty(
-                      icon: Icons.people_outline,
-                      title: context.t('people_empty_title'),
-                      body: context.t('people_empty'),
-                    ),
-                  )
-                else ...[
-                  if (unnamedCount > 0)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        child: _UnnamedEntry(
-                          count: unnamedCount,
-                          onTap: _openUnnamed,
-                        ),
-                      ),
-                    ),
-                  if (people.isNotEmpty)
-                    SliverLayoutBuilder(
-                      builder: (context, constraints) {
-                        final columns = math.max(
-                          3,
-                          (constraints.crossAxisExtent /
-                                  LumemorMetrics.peopleGridMinExtent)
-                              .floor(),
-                        );
-                        const inset = 12.0;
-                        final cellWidth =
-                            (constraints.crossAxisExtent -
-                                inset * 2 -
-                                LumemorMetrics.peopleGridGap * (columns - 1)) /
-                            columns;
-                        return SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: inset,
-                          ),
-                          sliver: SliverGrid(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: columns,
-                                  mainAxisSpacing: 12,
-                                  crossAxisSpacing:
-                                      LumemorMetrics.peopleGridGap,
-                                  childAspectRatio:
-                                      cellWidth /
-                                      LumemorMetrics.peopleCellHeight,
-                                ),
-                            delegate: SliverChildBuilderDelegate((
-                              context,
-                              index,
-                            ) {
-                              final person = people[index];
-                              return _PersonCell(
-                                person: person,
-                                imageHeaders: headers,
-                                onTap: () => _openPerson(person),
-                              );
-                            }, childCount: people.length),
-                          ),
-                        );
-                      },
-                    ),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: LumemorMetrics.contentBottomSpace),
                   ),
-                ],
+                for (final person in people)
+                  LumemorPaneRow(
+                    leading: LumemorFaceAvatar(
+                      seed: person.clusterId,
+                      imageHeaders: headers,
+                      url: person.thumbnailUrl,
+                      size: LumemorMetrics.rowAvatar,
+                    ),
+                    title: person.name,
+                    meta: context.t('people_photo_count', {
+                      'count': person.photoCount,
+                    }),
+                    selected: person.clusterId == _selectedClusterId,
+                    onTap: () =>
+                        setState(() => _selectedClusterId = person.clusterId),
+                  ),
+                const SizedBox(height: 16),
               ],
             ),
           ),
+        ],
+      ),
+      detail: selected == null
+          ? null
+          : LumemorPersonDetailPage(
+              key: ValueKey(selected.clusterId),
+              person: selected,
+              pane: true,
+            ),
+    );
+  }
+
+  Widget _stacked({
+    required BuildContext context,
+    required List<NamedPerson> people,
+    required Map<String, String> headers,
+    required int unnamedCount,
+    required bool loading,
+    required bool failed,
+  }) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0) {
+          _collapsed.value =
+              notification.metrics.pixels > LumemorMetrics.collapseThreshold;
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          SliverToBoxAdapter(
+            child: LumemorLargeTitle(title: context.t('nav_people')),
+          ),
+          if (loading || failed || (people.isEmpty && unnamedCount == 0))
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _state(context, loading: loading, failed: failed),
+            )
+          else ...[
+            if (unnamedCount > 0)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: _UnnamedEntry(
+                    count: unnamedCount,
+                    onTap: _openUnnamed,
+                  ),
+                ),
+              ),
+            if (people.isNotEmpty)
+              SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = math.max(
+                    3,
+                    (constraints.crossAxisExtent /
+                            LumemorMetrics.peopleGridMinExtent)
+                        .floor(),
+                  );
+                  const inset = 12.0;
+                  final cellWidth =
+                      (constraints.crossAxisExtent -
+                          inset * 2 -
+                          LumemorMetrics.peopleGridGap * (columns - 1)) /
+                      columns;
+                  return SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: inset),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: LumemorMetrics.peopleGridGap,
+                        childAspectRatio:
+                            cellWidth / LumemorMetrics.peopleCellHeight,
+                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final person = people[index];
+                        return _PersonCell(
+                          person: person,
+                          imageHeaders: headers,
+                          onTap: () => _openPerson(person),
+                        );
+                      }, childCount: people.length),
+                    ),
+                  );
+                },
+              ),
+            const SliverToBoxAdapter(
+              child: SizedBox(height: LumemorMetrics.contentBottomSpace),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The tab's three faces, shared by both containers: one set of words.
+  Widget _state(
+    BuildContext context, {
+    required bool loading,
+    required bool failed,
+  }) {
+    if (loading) {
+      return LumemorStateView.loading(body: context.t('people_loading'));
+    }
+    if (failed) {
+      return LumemorStateView.error(
+        body: context.t('internal'),
+        action: TextButton(
+          onPressed: () {
+            ref.invalidate(namedPeopleProvider);
+            ref.invalidate(unnamedPeopleProvider);
+          },
+          child: Text(context.t('action_retry')),
         ),
-      ],
+      );
+    }
+    return LumemorStateView.empty(
+      icon: Icons.people_outline,
+      title: context.t('people_empty_title'),
+      body: context.t('people_empty'),
     );
   }
 }

@@ -5,6 +5,22 @@ import '../core/tokens.dart';
 import '../repository/places_models.dart';
 import '../timeline/gradients.dart';
 
+/// One city's facts as one line: the country and capture span the contract
+/// carries, then the caller's photo count. The row, the two-pane list and the
+/// city detail all print the same sentence.
+String lumemorCityMeta(BuildContext context, PlaceCity city) {
+  final span = city.yearFrom == city.yearTo
+      ? '${city.yearFrom}'
+      : context.t('places_year_range', {
+          'from': city.yearFrom,
+          'to': city.yearTo,
+        });
+  return [
+    context.t('places_card_span', {'country': city.country, 'years': span}),
+    context.t('places_photo_count', {'count': city.assetCount}),
+  ].join(' · ');
+}
+
 /// One city of the places timeline (§7.11): a 2×2 mosaic of the place's own
 /// cover candidates, the name, and the facts the contract carries -- the
 /// country code, the capture span and the caller's photo count.
@@ -26,24 +42,13 @@ class LumemorCityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final span = city.yearFrom == city.yearTo
-        ? '${city.yearFrom}'
-        : context.t('places_year_range', {
-            'from': city.yearFrom,
-            'to': city.yearTo,
-          });
-    final meta = [
-      context.t('places_card_span', {'country': city.country, 'years': span}),
-      context.t('places_photo_count', {'count': city.assetCount}),
-    ].join(' · ');
-
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            _Mosaic(city: city, headers: imageHeaders),
+            LumemorCityMosaic(city: city, headers: imageHeaders),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -63,7 +68,7 @@ class LumemorCityRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    meta,
+                    lumemorCityMeta(context, city),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: LumemorType.caption.copyWith(
@@ -86,8 +91,14 @@ class LumemorCityRow extends StatelessWidget {
   }
 }
 
-class _Mosaic extends StatelessWidget {
-  const _Mosaic({required this.city, required this.headers});
+/// The 2×2 cover mosaic: four of the place's own frames, the gradient
+/// stand-in where a cover is absent.
+class LumemorCityMosaic extends StatelessWidget {
+  const LumemorCityMosaic({
+    super.key,
+    required this.city,
+    required this.headers,
+  });
 
   final PlaceCity city;
   final Map<String, String> headers;

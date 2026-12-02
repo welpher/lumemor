@@ -13,6 +13,7 @@ import '../repository/people_repository.dart';
 import '../repository/timeline_models.dart';
 import '../repository/viewer_models.dart';
 import '../repository/viewer_repository.dart';
+import '../shell/adaptive.dart';
 import '../shell/bottom_sheet.dart';
 import '../shell/toast.dart';
 import '../people/person_detail_page.dart';
@@ -257,68 +258,86 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
     final session = ref.watch(sessionProvider);
     final headers = ref.watch(thumbnailHeadersProvider);
     final detail = ref.watch(assetDetailProvider(_request)).value;
+    final layout = LumemorLayout.of(context);
+    final rail = layout.isWide;
 
-    return Scaffold(
-      backgroundColor: LumemorPalette.night,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: _onDragUpdate,
-              onHorizontalDragEnd: _onDragEnd,
-              child: Listener(
-                onPointerDown: _startHold,
-                onPointerMove: _moveHold,
-                onPointerUp: _cancelHold,
-                onPointerCancel: _cancelHold,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    _stageWidth = constraints.maxWidth;
-                    return Stack(
-                      children: [
-                        if (_index > 0)
-                          _positioned(
-                            asset: widget.assets[_index - 1],
-                            left: -constraints.maxWidth + _dx,
-                            detail: null,
-                            session: session,
-                            headers: headers,
-                          ),
+    final stage = Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragUpdate: _onDragUpdate,
+            onHorizontalDragEnd: _onDragEnd,
+            child: Listener(
+              onPointerDown: _startHold,
+              onPointerMove: _moveHold,
+              onPointerUp: _cancelHold,
+              onPointerCancel: _cancelHold,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  _stageWidth = constraints.maxWidth;
+                  return Stack(
+                    children: [
+                      if (_index > 0)
                         _positioned(
-                          asset: _asset,
-                          left: _dx,
-                          detail: detail,
+                          asset: widget.assets[_index - 1],
+                          left: -constraints.maxWidth + _dx,
+                          detail: null,
                           session: session,
                           headers: headers,
                         ),
-                        if (_index < widget.assets.length - 1)
-                          _positioned(
-                            asset: widget.assets[_index + 1],
-                            left: constraints.maxWidth + _dx,
-                            detail: null,
-                            session: session,
-                            headers: headers,
-                          ),
-                      ],
-                    );
-                  },
-                ),
+                      _positioned(
+                        asset: _asset,
+                        left: _dx,
+                        detail: detail,
+                        session: session,
+                        headers: headers,
+                      ),
+                      if (_index < widget.assets.length - 1)
+                        _positioned(
+                          asset: widget.assets[_index + 1],
+                          left: constraints.maxWidth + _dx,
+                          detail: null,
+                          session: session,
+                          headers: headers,
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
-          _topBar(context),
-          _bottomBar(context),
-          if (_playing)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: LumemorMetrics.liveProgressHeight,
-              child: _progressLine(context),
-            ),
-        ],
-      ),
+        ),
+        _topBar(context, rail: rail),
+        _bottomBar(context, rail: rail),
+        if (_playing)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: LumemorMetrics.liveProgressHeight,
+            child: _progressLine(context),
+          ),
+      ],
+    );
+
+    return Scaffold(
+      backgroundColor: LumemorPalette.night,
+      body: rail
+          // The web's shape (§7.17): the media on the left, a 360 info rail on
+          // the right, so the facts are beside the photo instead of under it.
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: stage),
+                SizedBox(
+                  key: const ValueKey('viewer-info-rail'),
+                  width: LumemorMetrics.viewerRailWidth,
+                  child: _InfoRail(request: _request),
+                ),
+              ],
+            )
+          : stage,
     );
   }
 
@@ -357,7 +376,7 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
     );
   }
 
-  Widget _topBar(BuildContext context) {
+  Widget _topBar(BuildContext context, {required bool rail}) {
     final topInset = MediaQuery.viewPaddingOf(context).top;
     return Positioned(
       top: 0,
@@ -413,18 +432,21 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
               active: _favorite,
               onPressed: _toggleFavorite,
             ),
-            _StageButton(
-              icon: Icons.info_outline_rounded,
-              label: context.t('viewer_info_title'),
-              onPressed: _openInfo,
-            ),
+            // With the rail the facts are always on screen (§7.17), so the
+            // info key would open what is already visible: it is not drawn.
+            if (!rail)
+              _StageButton(
+                icon: Icons.info_outline_rounded,
+                label: context.t('viewer_info_title'),
+                onPressed: _openInfo,
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _bottomBar(BuildContext context) {
+  Widget _bottomBar(BuildContext context, {required bool rail}) {
     final ink = context.colors.mediaInk;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Positioned(
@@ -465,29 +487,32 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
               ),
             ),
             const Spacer(),
-            TextButton(
-              onPressed: _openInfo,
-              style: TextButton.styleFrom(
-                foregroundColor: ink.withValues(alpha: .9),
-                minimumSize: const Size(44, LumemorMetrics.tapTarget),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    context.t('viewer_info_section'),
-                    style: const TextStyle(
-                      fontFamily: LumemorType.bodyFamily,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+            // The rail already holds the facts; the handle would open a sheet
+            // over a page that does not need one.
+            if (!rail)
+              TextButton(
+                onPressed: _openInfo,
+                style: TextButton.styleFrom(
+                  foregroundColor: ink.withValues(alpha: .9),
+                  minimumSize: const Size(44, LumemorMetrics.tapTarget),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      context.t('viewer_info_section'),
+                      style: const TextStyle(
+                        fontFamily: LumemorType.bodyFamily,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Icon(Icons.expand_less_rounded, size: 16),
-                ],
+                    const SizedBox(width: 6),
+                    const Icon(Icons.expand_less_rounded, size: 16),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -734,7 +759,8 @@ class _StageButton extends StatelessWidget {
 
 /// The info sheet (§7.9): the facts the contract carries, one icon + value row
 /// each (the web panel's own shape, §7.42 -- the sample's labels have no keys),
-/// then the people chips.
+/// then the people chips. Below 1024 the facts are a sheet; from 1024 they are
+/// the viewer's right rail (§7.17), the same body in a different container.
 class _InfoSheet extends ConsumerWidget {
   const _InfoSheet({required this.request});
 
@@ -759,82 +785,141 @@ class _InfoSheet extends ConsumerWidget {
           style: LumemorType.caption.copyWith(color: colors.textSoft),
         ),
       ),
-      data: (detail) {
-        final rows = <(IconData, String)>[
-          (Icons.calendar_today_outlined, _dateLine(context, detail)),
-          if (detail.placeName != null)
-            (Icons.place_outlined, detail.placeName!),
-          if (detail.placeName == null && detail.latitude != null)
-            (
-              Icons.place_outlined,
-              '${detail.latitude!.toStringAsFixed(4)}, '
-                  '${detail.longitude!.toStringAsFixed(4)}',
+      data: (detail) => _InfoBody(detail: detail),
+    );
+  }
+}
+
+/// The viewer's right rail on ≥1024: the same facts and the same chips as the
+/// sheet, on the card ground, beside the photo rather than over it -- the
+/// web's shape (§7.17).
+class _InfoRail extends ConsumerWidget {
+  const _InfoRail({required this.request});
+
+  final AssetDetailRequest request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final async = ref.watch(assetDetailProvider(request));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(left: BorderSide(color: colors.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Text(
+              context.t('viewer_info_title'),
+              style: LumemorType.panelTitle.copyWith(color: colors.text),
             ),
-          if (detail.cameraLine != null)
-            (Icons.photo_camera_outlined, detail.cameraLine!),
-          if (detail.width != null && detail.height != null)
-            (Icons.aspect_ratio_rounded, _sizeLine(context, detail)),
-          if (detail.isLivePhoto)
-            (
-              Icons.motion_photos_on_outlined,
-              context.t('asset_live_photo_label'),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              child: async.when(
+                loading: () => Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: Text(
+                    context.t('viewer_info_loading'),
+                    style: LumemorType.caption.copyWith(color: colors.textSoft),
+                  ),
+                ),
+                error: (error, stack) => Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: Text(
+                    context.t('viewer_info_failed'),
+                    style: LumemorType.caption.copyWith(color: colors.textSoft),
+                  ),
+                ),
+                data: (detail) => _InfoBody(detail: detail),
+              ),
             ),
-        ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final row in rows)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
-                  children: [
-                    Icon(row.$1, size: 17, color: colors.textFaint),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        row.$2,
-                        style: LumemorType.caption.copyWith(
-                          fontSize: 14,
-                          color: colors.text,
-                        ),
-                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The facts: one row per fact the contract carries, then the people chips.
+class _InfoBody extends StatelessWidget {
+  const _InfoBody({required this.detail});
+
+  final AssetDetailData detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final rows = <(IconData, String)>[
+      (Icons.calendar_today_outlined, _dateLine(context, detail)),
+      if (detail.placeName != null) (Icons.place_outlined, detail.placeName!),
+      if (detail.placeName == null && detail.latitude != null)
+        (
+          Icons.place_outlined,
+          '${detail.latitude!.toStringAsFixed(4)}, '
+              '${detail.longitude!.toStringAsFixed(4)}',
+        ),
+      if (detail.cameraLine != null)
+        (Icons.photo_camera_outlined, detail.cameraLine!),
+      if (detail.width != null && detail.height != null)
+        (Icons.aspect_ratio_rounded, _sizeLine(context, detail)),
+      if (detail.isLivePhoto)
+        (Icons.motion_photos_on_outlined, context.t('asset_live_photo_label')),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final row in rows)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Row(
+              children: [
+                Icon(row.$1, size: 17, color: colors.textFaint),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    row.$2,
+                    style: LumemorType.caption.copyWith(
+                      fontSize: 14,
+                      color: colors.text,
                     ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: Text(
+            context.t('nav_people'),
+            style: LumemorType.caption.copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: colors.textFaint,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+          child: detail.people.isEmpty
+              ? Text(
+                  context.t('viewer_faces_placeholder'),
+                  style: LumemorType.caption.copyWith(color: colors.textSoft),
+                )
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final person in detail.people)
+                      _PersonChip(person: person),
                   ],
                 ),
-              ),
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-              child: Text(
-                context.t('nav_people'),
-                style: LumemorType.caption.copyWith(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textFaint,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-              child: detail.people.isEmpty
-                  ? Text(
-                      context.t('viewer_faces_placeholder'),
-                      style: LumemorType.caption.copyWith(
-                        color: colors.textSoft,
-                      ),
-                    )
-                  : Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final person in detail.people)
-                          _PersonChip(person: person),
-                      ],
-                    ),
-            ),
-          ],
-        );
-      },
+        ),
+      ],
     );
   }
 

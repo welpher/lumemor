@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import '../core/tokens.dart';
 import '../repository/timeline_models.dart';
+import '../shell/adaptive.dart';
 import 'date_labels.dart';
 import 'photo_tile.dart';
 
@@ -46,30 +47,37 @@ List<Widget> monthSlivers({
           ),
         ),
       ),
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LumemorMetrics.tileEdge,
-        ),
-        sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: LumemorMetrics.tileColumns,
-            mainAxisSpacing: LumemorMetrics.tileSeam,
-            crossAxisSpacing: LumemorMetrics.tileSeam,
-            childAspectRatio: 1,
-          ),
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final asset = day.assets[index];
-            return LumemorPhotoTile(
-              key: ValueKey(asset.id),
-              asset: asset,
-              selecting: selecting,
-              selected: selectedIds.contains(asset.id),
-              imageHeaders: imageHeaders,
-              onTap: () => onTap(asset),
-              onLongPress: () => onLongPress(asset),
-            );
-          }, childCount: day.assets.length),
-        ),
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          // The wall's columns are the container's business (§7.17): five at
+          // 600-1023, six or seven from 1024, never a constant beside a width.
+          final columns = lumemorTileColumns(constraints.crossAxisExtent);
+          return SliverPadding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LumemorMetrics.tileEdge,
+            ),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisSpacing: LumemorMetrics.tileSeam,
+                crossAxisSpacing: LumemorMetrics.tileSeam,
+                childAspectRatio: 1,
+              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final asset = day.assets[index];
+                return LumemorPhotoTile(
+                  key: ValueKey(asset.id),
+                  asset: asset,
+                  selecting: selecting,
+                  selected: selectedIds.contains(asset.id),
+                  imageHeaders: imageHeaders,
+                  onTap: () => onTap(asset),
+                  onLongPress: () => onLongPress(asset),
+                );
+              }, childCount: day.assets.length),
+            ),
+          );
+        },
       ),
     ],
   ];
