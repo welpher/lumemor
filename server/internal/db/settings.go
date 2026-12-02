@@ -11,7 +11,10 @@
 // preset source). The albums-as-sources rework once added
 // the mount-root allowlist's pair here too; the boundary ruling
 // retired it whole -- the compose file's mounts ARE the boundary
-// now, and no allowlist row remains for this table to interpret.
+// now, and no allowlist row remains for this table to interpret. The
+// LAN announcement (E46) adds one switch here: the row is the
+// announcement's only truth, and the boot and the admin save both
+// read it through the same accessor.
 package db
 
 import (
@@ -760,6 +763,55 @@ type PausedJobs struct {
 	Transcode bool `json:"transcode"`
 	Ml        bool `json:"ml"`
 	Places    bool `json:"places"`
+}
+
+// LanDiscoveryKey is the instance_settings key holding the LAN
+// discovery switch (E46): whether the server announces itself on the
+// local network over mDNS. It is a jsonb boolean.
+const LanDiscoveryKey = "lan_discovery"
+
+// LanDiscoveryDefault is the switch when the setting row is absent: on.
+// The announcement is the mobile app's pairing main path, so an
+// instance that never opened the settings face still pairs by being
+// found.
+const LanDiscoveryDefault = true
+
+// LanDiscoveryOf reads the LAN discovery switch. A missing row answers
+// the default (discovery on). A row that is not a JSON boolean ALSO
+// answers the default with the error describing it: the boot and the
+// admin read both call this, and neither may fail over a corrupt row
+// -- the switch's honest reading is the default while the log line
+// points at the row to fix.
+func LanDiscoveryOf(ctx context.Context, q *dbgen.Queries) (bool, error) {
+	raw, err := q.GetInstanceSetting(ctx, LanDiscoveryKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LanDiscoveryDefault, nil
+	}
+	if err != nil {
+		return LanDiscoveryDefault, fmt.Errorf("db: read instance setting %s: %w", LanDiscoveryKey, err)
+	}
+	var enabled bool
+	if err := json.Unmarshal(raw, &enabled); err != nil {
+		return LanDiscoveryDefault, fmt.Errorf("db: instance setting %s = %s is not a JSON boolean", LanDiscoveryKey, raw)
+	}
+	return enabled, nil
+}
+
+// SetLanDiscovery writes the LAN discovery switch as a jsonb boolean
+// (the raw writer). The caller applies the value to the running
+// announcement after this returns; this leaf only writes.
+func SetLanDiscovery(ctx context.Context, q *dbgen.Queries, enabled bool) error {
+	value := []byte("false")
+	if enabled {
+		value = []byte("true")
+	}
+	if err := q.SetInstanceSettingRaw(ctx, dbgen.SetInstanceSettingRawParams{
+		Key:   LanDiscoveryKey,
+		Value: value,
+	}); err != nil {
+		return fmt.Errorf("db: write instance setting %s: %w", LanDiscoveryKey, err)
+	}
+	return nil
 }
 
 // RunBudget is the background work's budget: the concurrency dial's

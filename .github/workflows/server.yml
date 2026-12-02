@@ -156,6 +156,7 @@ jobs:
             ./internal/buildinfo/... \
             ./internal/config/... \
             ./internal/events/... \
+            ./internal/lan/... \
             ./internal/metawrite/... \
             ./internal/storage/... \
             ./internal/web/...
