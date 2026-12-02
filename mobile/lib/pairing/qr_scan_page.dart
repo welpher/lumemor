@@ -212,10 +212,8 @@ class _Frame extends StatelessWidget {
   }
 }
 
-/// The camera did not start: say so with the catalog's generic failure line
-/// and offer the way back. There is no "camera unavailable" sentence in the
-/// catalog yet (README's key-gap list); a dead black screen would be worse
-/// than the generic line.
+/// The camera did not start: say so with the catalog's own sentence and offer
+/// the way back. A dead black screen would be worse than a stated failure.
 class _Unavailable extends StatelessWidget {
   const _Unavailable({required this.onBack});
 
@@ -239,7 +237,7 @@ class _Unavailable extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  context.t('internal'),
+                  context.t('mobile_pair_camera_unavailable'),
                   textAlign: TextAlign.center,
                   style: LumemorType.caption.copyWith(
                     fontSize: 14,

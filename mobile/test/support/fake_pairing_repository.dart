@@ -12,6 +12,7 @@ class FakePairingRepository implements PairingRepository {
       pairingEnabled: true,
     ),
     this.failure,
+    this.delay = Duration.zero,
     Session? session,
   }) : session =
            session ??
@@ -26,6 +27,9 @@ class FakePairingRepository implements PairingRepository {
   /// When set, every call throws it instead of answering.
   final PairingFailure? failure;
 
+  /// How long a call takes; a widget test uses it to observe the busy face.
+  final Duration delay;
+
   /// What a successful sign-in or redemption hands back.
   final Session session;
 
@@ -36,6 +40,7 @@ class FakePairingRepository implements PairingRepository {
   @override
   Future<InstanceInfo> probe(InstanceAddress address) async {
     calls.add('probe:${address.origin}');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (failure case final failure?) throw failure;
     return instanceInfo;
   }
@@ -47,6 +52,7 @@ class FakePairingRepository implements PairingRepository {
     required String password,
   }) async {
     calls.add('signIn:${address.origin}:$email');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (failure case final failure?) throw failure;
     return session;
   }
@@ -57,6 +63,7 @@ class FakePairingRepository implements PairingRepository {
     required PairingCode code,
   }) async {
     calls.add('redeem:${address.origin}:${code.token}');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (failure case final failure?) throw failure;
     return session;
   }

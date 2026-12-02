@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumemor/app.dart';
 import 'package:lumemor/core/session.dart';
 import 'package:lumemor/pairing/pairing_models.dart';
+import 'package:lumemor/pairing/pairing_page.dart';
 import 'package:lumemor/pairing/pairing_repository.dart';
+import 'package:lumemor/pairing/qr_scanner_view.dart';
 import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
@@ -87,6 +89,7 @@ Future<void> _pumpPairing(
   String theme = 'light',
   List<DiscoveredInstance> found = const [],
   PairingRepository? pairing,
+  QrScannerViewBuilder? qrScanner,
 }) {
   return pumpLumemor(
     tester,
@@ -94,6 +97,7 @@ Future<void> _pumpPairing(
     theme: theme,
     discovery: FakeDiscovery(found: found),
     pairing: pairing,
+    qrScanner: qrScanner,
   );
 }
 
@@ -124,6 +128,65 @@ Future<void> _pumpLogin(WidgetTester tester, {String theme = 'light'}) {
     theme: theme,
     session: const Session(baseUrl: 'http://192.168.1.8:8244', token: ''),
   );
+}
+
+/// The empty state: the two-second window closed with nothing.
+Future<void> _pumpPairingEmpty(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _pumpPairing(tester, theme: theme);
+  await tester.pump(discoveryWindow);
+  await tester.pumpAndSettle();
+}
+
+/// A camera that cannot start: the QR page's own honest state.
+Widget _cameraUnavailable(
+  BuildContext context, {
+  required QrCodeCallback onCode,
+  required Widget unavailable,
+}) => unavailable;
+
+Future<void> _pumpPairingCameraUnavailable(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _pumpPairing(tester, theme: theme, qrScanner: _cameraUnavailable);
+  await tester.tap(find.text('Scan a family member\'s code'));
+  await tester.pumpAndSettle();
+}
+
+/// The full-screen red alert: the manual probe found a changed certificate.
+Future<void> _pumpPairingTofu(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _pumpPairing(
+    tester,
+    theme: theme,
+    pairing: FakePairingRepository(failure: const ChangedCertificate()),
+  );
+  await tester.tap(find.text('Enter the address manually'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), 'https://photos.example.com');
+  await tester.pump();
+  await tester.tap(find.text('Connect'));
+  await tester.pumpAndSettle();
+}
+
+/// The me page's sign-out confirmation sheet.
+Future<void> _openSignOutSheet(WidgetTester tester) async {
+  await _openTab(tester, 'Me');
+  // Scroll past the sign-out row to the footer, so the row clears the capsule
+  // bar and the tap lands on it.
+  await tester.scrollUntilVisible(
+    find.text('Server management lives in the web app, not here.'),
+    240,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Sign out'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -503,6 +566,72 @@ void main() {
     await expectLater(
       find.byType(LumemorApp),
       matchesGoldenFile('goldens/login_dark.png'),
+    );
+  });
+
+  testWidgets('pairing, empty, light', (tester) async {
+    await _pumpPairingEmpty(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_empty_light.png'),
+    );
+  });
+
+  testWidgets('pairing, empty, dark', (tester) async {
+    await _pumpPairingEmpty(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_empty_dark.png'),
+    );
+  });
+
+  testWidgets('pairing, camera unavailable, light', (tester) async {
+    await _pumpPairingCameraUnavailable(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_camera_light.png'),
+    );
+  });
+
+  testWidgets('pairing, camera unavailable, dark', (tester) async {
+    await _pumpPairingCameraUnavailable(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_camera_dark.png'),
+    );
+  });
+
+  testWidgets('pairing, changed certificate, light', (tester) async {
+    await _pumpPairingTofu(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_tofu_light.png'),
+    );
+  });
+
+  testWidgets('pairing, changed certificate, dark', (tester) async {
+    await _pumpPairingTofu(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_tofu_dark.png'),
+    );
+  });
+
+  testWidgets('sign-out sheet, light', (tester) async {
+    await pumpLumemor(tester, data: _finishedBackup());
+    await _openSignOutSheet(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/sign_out_light.png'),
+    );
+  });
+
+  testWidgets('sign-out sheet, dark', (tester) async {
+    await pumpLumemor(tester, data: _finishedBackup(), theme: 'dark');
+    await _openSignOutSheet(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/sign_out_dark.png'),
     );
   });
 }

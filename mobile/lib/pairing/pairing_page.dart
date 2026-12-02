@@ -19,7 +19,7 @@ import 'qr_scan_page.dart';
 /// The discovery window (§7.12 / §2: "同一个 Wi-Fi 下的实例会在两秒内出现").
 const Duration discoveryWindow = Duration(seconds: 2);
 
-enum _Step { scanning, found, empty, error, login }
+enum _Step { scanning, found, empty, error, tofu, login }
 
 /// The app's first-run path (§7.12): automatic discovery first, the QR code
 /// and the manual address below it, then the login face.
@@ -44,6 +44,7 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
   /// one's.
   InstanceAddress? _loginAddress;
   String? _loginName;
+  String? _loginVersion;
 
   StreamSubscription<DiscoveredInstance>? _watch;
   Timer? _window;
@@ -56,6 +57,7 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
       // A remembered address: the credential is what is missing.
       _loginAddress = InstanceAddress.parse(session.baseUrl);
       _loginName = session.instanceName;
+      _loginVersion = session.version;
       _step = _Step.login;
     } else {
       _startScan();
@@ -77,6 +79,9 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
       _instances = const [];
       _selected = 0;
       _error = null;
+      _loginAddress = null;
+      _loginName = null;
+      _loginVersion = null;
     });
     _watch = ref
         .read(discoveryProvider)
@@ -105,14 +110,35 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
     });
   }
 
-  void _openLogin(InstanceAddress address, {String? name}) {
+  void _openLogin(InstanceAddress address, {String? name, String? version}) {
     _watch?.cancel();
     _window?.cancel();
     setState(() {
       _loginAddress = address;
       _loginName = name;
+      _loginVersion = version;
       _step = _Step.login;
     });
+  }
+
+  /// A changed certificate stops the flow on the full-screen red alert
+  /// (security §2); nothing here retries or re-pins.
+  void _showTofuAlert() {
+    _watch?.cancel();
+    _window?.cancel();
+    setState(() {
+      _step = _Step.tofu;
+      _error = null;
+    });
+  }
+
+  /// The alert's only way out: back to discovery, with the suspect address
+  /// forgotten so the login face cannot resume against it.
+  void _leaveTofuAlert() {
+    _loginAddress = null;
+    _loginName = null;
+    _loginVersion = null;
+    _startScan();
   }
 
   void _leaveLogin() {
@@ -128,6 +154,10 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
   }
 
   void _fail(PairingFailure failure) {
+    if (failure is ChangedCertificate) {
+      _showTofuAlert();
+      return;
+    }
     setState(() {
       _step = _Step.error;
       _error = pairingFailureMessage(context, failure);
@@ -146,9 +176,16 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
   }
 
   Future<void> _manualEntry() async {
-    final address = await showManualEntrySheet(context);
-    if (!mounted || address == null) return;
-    _openLogin(address);
+    final result = await showManualEntrySheet(context);
+    if (!mounted) return;
+    switch (result) {
+      case ManualEntryConnected(:final address, :final version):
+        _openLogin(address, version: version);
+      case ManualEntryChangedCertificate():
+        _showTofuAlert();
+      case null:
+        break;
+    }
   }
 
   @override
@@ -156,6 +193,13 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
     final colors = context.colors;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    if (_step == _Step.tofu) {
+      return Scaffold(
+        backgroundColor: colors.danger,
+        body: SafeArea(child: _TofuAlert(onBack: _leaveTofuAlert)),
+      );
+    }
 
     if (_step == _Step.login) {
       final address = _loginAddress;
@@ -173,7 +217,9 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
           child: LumemorLoginView(
             address: address,
             instanceName: _loginName,
+            instanceVersion: _loginVersion,
             onBack: _leaveLogin,
+            onChangedCertificate: _showTofuAlert,
           ),
         ),
       );
@@ -186,15 +232,28 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(24, topInset + 32, 24, 0),
-            child: Text(
-              context.t('app_name'),
-              style: TextStyle(
-                fontFamily: LumemorType.displayFamily,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -.4,
-                color: colors.text,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.t('app_name'),
+                  style: TextStyle(
+                    fontFamily: LumemorType.displayFamily,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.4,
+                    color: colors.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  context.t('mobile_pair_tagline'),
+                  style: LumemorType.caption.copyWith(
+                    fontSize: 13,
+                    color: colors.textSoft,
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -208,7 +267,11 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
                   onSelect: (index) => setState(() => _selected = index),
                   onConnect: () {
                     final instance = _instances[_selected];
-                    _openLogin(instance.address, name: instance.name);
+                    _openLogin(
+                      instance.address,
+                      name: instance.name,
+                      version: instance.version,
+                    );
                   },
                   onRescan: _startScan,
                 ),
@@ -220,6 +283,7 @@ class _LumemorPairingFlowState extends ConsumerState<LumemorPairingFlow> {
                     child: Text(context.t('action_retry')),
                   ),
                 ),
+                _Step.tofu => const SizedBox.shrink(),
                 _Step.login => const SizedBox.shrink(),
               },
             ),
@@ -504,6 +568,27 @@ class _InstanceCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (selected) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.success.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(LumemorRadii.pill),
+                  ),
+                  child: Text(
+                    context.t('mobile_pair_found_badge'),
+                    style: LumemorType.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: colors.success,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -527,12 +612,15 @@ class _EmptyView extends StatelessWidget {
         children: [
           const _ScanRing(dimmed: true),
           const SizedBox(height: 22),
-          Text(
-            context.t('mobile_pair_scanning_hint'),
-            textAlign: TextAlign.center,
-            style: LumemorType.caption.copyWith(
-              fontSize: 13,
-              color: colors.textSoft,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300),
+            child: Text(
+              context.t('mobile_pair_empty'),
+              textAlign: TextAlign.center,
+              style: LumemorType.caption.copyWith(
+                fontSize: 13,
+                color: colors.textSoft,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -548,6 +636,60 @@ class _EmptyView extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The red full-screen alert (security §2): the pinned HTTPS fingerprint is
+/// not the one this instance presented. The connection was already refused;
+/// this face says why and offers only a way back -- no "continue anyway".
+///
+/// The ground is `danger` in both themes, and white on it is 3.2:1: the
+/// sentence therefore reads as one large-text heading (21px bold clears AA at
+/// 3:1) and the only action is the app's white secondary button, whose ink is
+/// the `text` role (13.7:1 on its own ground).
+class _TofuAlert extends StatelessWidget {
+  const _TofuAlert({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.colors.mediaInk;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.gpp_bad_rounded, size: 40, color: ink),
+            const SizedBox(height: 18),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                context.t('mobile_pair_tofu_changed'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: LumemorType.displayFamily,
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  height: 1.35,
+                  color: ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: LumemorSecondaryButton(
+                label: context.t('action_back'),
+                icon: Icons.arrow_back_rounded,
+                onPressed: onBack,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

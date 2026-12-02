@@ -158,8 +158,8 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
   }
 
   /// Sign-out (§7.7 / §7.18): the one row that ends the session. It asks
-  /// first -- the catalog has no body sentence for the question, so the sheet
-  /// is the title and the two buttons, and the destructive one is red.
+  /// first, says what signing out costs (the address stays, the credential
+  /// does not), and paints the destructive button red.
   Future<void> _signOut() async {
     final confirmed = await showLumemorSheet<bool>(
       context,
@@ -170,6 +170,15 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            Text(
+              context.t('mobile_sign_out_body'),
+              style: LumemorType.caption.copyWith(
+                fontSize: 13,
+                height: 1.4,
+                color: context.colors.textSoft,
+              ),
+            ),
+            const SizedBox(height: 14),
             SizedBox(
               height: 48,
               child: TextButton(
