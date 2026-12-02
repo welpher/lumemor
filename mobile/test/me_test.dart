@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumemor/core/session_store.dart';
 import 'package:lumemor/core/tokens.dart';
 import 'package:lumemor/repository/me_models.dart';
 import 'package:lumemor/repository/timeline_models.dart';
@@ -140,7 +141,9 @@ void main() {
     );
   });
 
-  testWidgets('a session-less device still opens the me page', (tester) async {
+  testWidgets('an account that answers nothing still renders the page', (
+    tester,
+  ) async {
     await pumpLumemor(
       tester,
       data: sampleTimeline(
@@ -213,22 +216,35 @@ void main() {
     );
   });
 
-  testWidgets('sign-out is red and says the session store is not here yet', (
+  testWidgets('sign-out asks first, then lands on the login face', (
     tester,
   ) async {
-    await pumpLumemor(tester);
+    final store = MemorySessionStore(testSession);
+    await pumpLumemor(tester, sessionStore: store);
     await _openMe(tester);
     await _scrollMeToBottom(tester);
 
     final label = tester.widget<Text>(find.text('Sign out'));
     expect(label.style?.color, LumemorColors.light.dangerText);
 
+    // The sheet asks before anything ends. Cancel keeps the credential.
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('The remaining sections arrive in a later update.'),
-      findsOneWidget,
-    );
+    expect(find.text('Cancel'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(store.session?.token, 'test-token');
+
+    // Confirming drops the token and leaves the shell for the login face,
+    // with the remembered instance still filled in.
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out').last);
+    await tester.pumpAndSettle();
+    expect(store.session?.token, '');
+    expect(store.session?.baseUrl, testSession.baseUrl);
+    expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('http://192.168.1.20:8244'), findsOneWidget);
   });
 }
 

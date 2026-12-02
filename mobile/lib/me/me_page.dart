@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backup/backup_page.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
+import '../core/session_controller.dart';
 import '../core/theme_preference.dart';
 import '../core/tokens.dart';
 import '../places/places_page.dart';
@@ -156,6 +157,60 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
     );
   }
 
+  /// Sign-out (§7.7 / §7.18): the one row that ends the session. It asks
+  /// first -- the catalog has no body sentence for the question, so the sheet
+  /// is the title and the two buttons, and the destructive one is red.
+  Future<void> _signOut() async {
+    final confirmed = await showLumemorSheet<bool>(
+      context,
+      title: context.t('action_sign_out'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 48,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(
+                  context.t('common_cancel'),
+                  style: LumemorType.barAction.copyWith(
+                    fontSize: 16,
+                    color: context.colors.text,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 48,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                style: TextButton.styleFrom(
+                  backgroundColor: context.colors.danger.withValues(alpha: .12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(LumemorRadii.control),
+                  ),
+                ),
+                child: Text(
+                  context.t('action_sign_out'),
+                  style: LumemorType.barAction.copyWith(
+                    fontSize: 16,
+                    color: context.colors.dangerText,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(sessionControllerProvider.notifier).signOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -298,7 +353,7 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
                       icon: Icons.logout_rounded,
                       label: context.t('mobile_me_sign_out'),
                       danger: true,
-                      onTap: () => _later('mobile_me_sign_out'),
+                      onTap: _signOut,
                     ),
                   ],
                 ),

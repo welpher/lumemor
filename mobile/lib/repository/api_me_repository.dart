@@ -5,11 +5,11 @@ import 'me_repository.dart';
 
 /// The "me" surface over the generated HTTP client.
 class ApiMeRepository implements MeRepository {
-  ApiMeRepository({required DevSession session})
+  ApiMeRepository({required Session session, ApiHooks hooks = const ApiHooks()})
     : _session = session,
-      _client = LumemorApiClient(session);
+      _client = LumemorApiClient(session, hooks: hooks);
 
-  final DevSession _session;
+  final Session _session;
   final LumemorApiClient _client;
 
   @override

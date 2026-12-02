@@ -26,6 +26,20 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- First-run pairing (§7.12). The local-network prompt is what lets the
+	     mDNS browse see the instance; the Bonjour entry names the service
+	     type the server advertises (tech-stack §7). The camera purpose is the
+	     QR path. (These two strings are the OS's own prompt copy: they live in
+	     the plist rather than the shared catalog, and InfoPlist.strings would
+	     localize them in a later pass.) -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>lumemor looks for your family's photo library on the same Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_lumemor._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>lumemor scans the pairing code a family member shows you.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -9,6 +9,7 @@ import 'people_models.dart';
 import 'places_models.dart';
 import 'search_models.dart';
 import 'timeline_models.dart';
+import 'transport.dart';
 import 'viewer_models.dart';
 
 /// The app's HTTP surface, now over the contract's GENERATED Dart client
@@ -23,22 +24,24 @@ import 'viewer_models.dart';
 /// Every request goes to `<baseUrl>/api/v1` with the bearer token. No
 /// telemetry, no third-party host.
 class LumemorApiClient {
-  LumemorApiClient(DevSession session)
+  LumemorApiClient(Session session, {ApiHooks hooks = const ApiHooks()})
     : _session = session,
       _api = api.LumemorApi(
-        dio: Dio(
-          BaseOptions(
-            baseUrl: session.apiRoot,
-            connectTimeout: const Duration(seconds: 5),
-            receiveTimeout: const Duration(seconds: 10),
-          ),
+        dio: buildLumemorDio(
+          baseUrl: session.apiRoot,
+          trust: hooks.trust,
+          onUnauthorized: hooks.onUnauthorized,
         ),
       ) {
-    _api.setBearerAuth('bearerAuth', session.token);
+    if (session.token.isNotEmpty) {
+      _api.setBearerAuth('bearerAuth', session.token);
+    }
   }
 
-  final DevSession _session;
+  final Session _session;
   final api.LumemorApi _api;
+
+  api.AuthApi get _auth => _api.getAuthApi();
 
   api.AssetsApi get _assets => _api.getAssetsApi();
 
@@ -67,6 +70,10 @@ class LumemorApiClient {
   }
 
   api.UsersApi get _users => _api.getUsersApi();
+
+  /// `POST /auth/logout`: revoke the session this client rides. The me page's
+  /// sign-out runs it before the phone drops the credential.
+  Future<void> logout() => _auth.logout();
 
   Future<TimelineData> fetchTimeline() async {
     final timeline = await _assets.getTimeline(limit: 200);

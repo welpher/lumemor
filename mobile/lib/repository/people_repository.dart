@@ -62,9 +62,12 @@ class EmptyPeopleRepository implements PeopleRepository {
 }
 
 final peopleRepositoryProvider = Provider<PeopleRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptyPeopleRepository();
-  return ApiPeopleRepository(session: session);
+  return ApiPeopleRepository(
+    session: session,
+    hooks: ref.watch(apiHooksProvider),
+  );
 });
 
 /// The caller's named people, server-sorted by name.

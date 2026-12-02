@@ -254,7 +254,7 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
   @override
   Widget build(BuildContext context) {
     if (widget.assets.isEmpty) return const SizedBox.shrink();
-    final session = ref.watch(devSessionProvider);
+    final session = ref.watch(sessionProvider);
     final headers = ref.watch(thumbnailHeadersProvider);
     final detail = ref.watch(assetDetailProvider(_request)).value;
 
@@ -326,7 +326,7 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
     required PhotoAsset asset,
     required double left,
     required AssetDetailData? detail,
-    required DevSession session,
+    required Session session,
     required Map<String, String> headers,
   }) {
     final isCurrent = asset.id == _asset.id;

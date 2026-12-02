@@ -29,9 +29,12 @@ class EmptyAlbumsRepository implements AlbumsRepository {
 }
 
 final albumsRepositoryProvider = Provider<AlbumsRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptyAlbumsRepository();
-  return ApiAlbumsRepository(session: session);
+  return ApiAlbumsRepository(
+    session: session,
+    hooks: ref.watch(apiHooksProvider),
+  );
 });
 
 /// The caller's album wall, own group then shared group.

@@ -2,15 +2,17 @@
 
 The Flutter app (iOS + Android, org `app.lumemor`) for one lumemor family
 instance. This tree currently holds the **shell, timeline, people, albums,
-me, backup and browse-depth slice**: the app skeleton, the shell (tabs,
-collapsed top bar, sheet, states), the timeline with long-press selection, the
-people tab with the unnamed groups and the naming dialog, the read-only album
-wall and album detail, the me tab with the backup card, its three groups and
-the backup detail's five-state hero and switch group, the full-screen viewer
-(swipe, held Live Photo, info sheet), the search surface (filter chips, the
-empty query's two groups, the wall), and the places surface (heat map + city
-timeline + city wall, with the base layer's honest degradation line).
-Pairing, memory playback and the adaptive layer are later slices.
+me, backup, browse-depth and pairing slice**: the app skeleton, the shell
+(tabs, collapsed top bar, sheet, states), the timeline with long-press
+selection, the people tab with the unnamed groups and the naming dialog, the
+read-only album wall and album detail, the me tab with the backup card, its
+three groups and the backup detail's five-state hero and switch group, the
+full-screen viewer (swipe, held Live Photo, info sheet), the search surface
+(filter chips, the empty query's two groups, the wall), the places surface
+(heat map + city timeline + city wall, with the base layer's honest
+degradation line), and the first-run pairing path (mDNS discovery, the QR
+code, manual entry, a real session store and the login face).
+Memory playback and the adaptive layer are later slices.
 
 ## Running it
 
@@ -24,10 +26,16 @@ flutter test                      # includes the 390×844 goldens
 flutter test --exclude-tags golden  # the CI tier (host rendering is local)
 ```
 
-### A dev session
+### Pairing, and the dev session
 
-Pairing is a later slice. Until then the only way to reach an instance is
-the build-time define pair:
+A fresh install opens the first-run screen (§7.12): it browses for
+`_lumemor._tcp` for two seconds, and below that offers the QR code and the
+manual address. Any path ends on the login face; the credential is kept in
+the OS keystore, so the next launch starts on the timeline.
+
+The build-time define pair still works as a development escape hatch. It
+**seeds** the session on launch (a paired session wins on the next run) and
+is no longer the only way in:
 
 ```sh
 flutter run \
@@ -35,11 +43,15 @@ flutter run \
   --dart-define=LUMEMOR_TOKEN=the-bearer-token
 ```
 
-Every request goes to `<baseUrl>/api/v1` with that bearer token; thumbnails
-are fetched from the same origin with the same header. There is no
-telemetry, no analytics dependency and no other outbound host. Without the
-defines the app shows the timeline's empty state — the real "not paired
-yet" screen belongs to the pairing slice.
+Signing out in define mode is not sticky: the next launch seeds the define
+again. Every request goes to `<baseUrl>/api/v1` with the bearer token;
+thumbnails are fetched from the same origin with the same header. There is
+no telemetry, no analytics dependency and no other outbound host.
+
+Widget and golden tests never touch the network, a camera or a socket: they
+override the session store with memory, discovery with a scripted fake, the
+pairing repository with a fake and the camera with a button that reports a
+code (`test/support/`).
 
 The backup detail has no endpoint yet (the backup engine is a later slice).
 Its snapshot rides the same timeline repository seam: a configured session
@@ -201,6 +213,74 @@ repository with `test/support/fake_timeline_repository.dart`.
   renders the line (the places golden is taken in that state); `available` and
   an unset value are the silent default, and the engine, when it lands,
   reports through the same provider instead of the switch.
+- **The session store is the keystore, not a preferences file**: the token is
+  a bearer credential -- the whole session until the server revokes it
+  (security §1) -- so `flutter_secure_storage` keeps it in the iOS/macOS
+  Keychain and Android's Keystore-backed storage, together with the
+  remembered address/name and the device id the pairing contract asks for.
+  The record is one JSON value; a tokenless record is the "remembered
+  instance" state that sign-out and an expired credential both land on, so
+  neither makes the user retype an address.
+- **A password login has to be composed from the contract's own pieces**: the
+  contract says mobile devices never log in at `POST /auth/login` (that
+  creates a WEB session and hands back a cookie) and pair through
+  `POST /auth/pairing/consume` instead; the design pin still routes the first
+  run through email and password. `ApiPairingRepository.signIn` therefore
+  does login -> `POST /auth/pairing/token` under that cookie ->
+  `POST /auth/pairing/consume` -> `DELETE /auth/sessions/{id}` for the
+  bootstrap web session. No endpoint is invented; the app ends up holding the
+  mobile bearer session the spec describes (permanent until revoked, listed as
+  a phone in the device list), and the cost is three round trips plus one of
+  the instance's ten-a-day pairing tokens per sign-in. The QR path is the last
+  two steps only.
+- **`--dart-define` seeds, it no longer gates**: the pair is the initial
+  session when the store is empty (see Running it). Everything downstream
+  (`sessionProvider`, the repositories, the thumbnail headers) reads the one
+  session, so the define path and the paired path cannot drift.
+- **401 = the credential is dead**: the app's one Dio carries an interceptor
+  that calls the session controller on a 401 on any request that carried an
+  `Authorization` header. The login and pairing calls carry none, so a wrong
+  password stays an inline error. The controller keeps the address, drops the
+  token and the login face says `login_expired_notice`.
+- **HTTPS is TOFU-pinned, and a change is refused**: `CertificateTrust` keeps
+  a SHA-256 fingerprint per `host:port` in preferences. The first contact
+  pins (which is what makes a self-hosted certificate usable at all), a match
+  proceeds, and a different fingerprint refuses the handshake on the spot.
+  The platform verifier runs first, so a certificate the OS trusts never
+  reaches the pin; the same-LAN impostor this rule exists for cannot obtain a
+  trusted certificate for a private address. The *red full-screen alert* the
+  security spec asks for has no copy in the catalog yet, so a refusal shows as
+  the generic failure line (below) -- the refusal itself is not deferred.
+- **Discovery is the platform's, not a hand-rolled socket**: `nsd` (MIT) wraps
+  NsdManager / NSTextServiceBrowser-class APIs, which is the only way the
+  Android multicast path is reliable. The service type is `_lumemor._tcp`;
+  the TXT record's `name` and `version` fill the card, and an optional
+  `scheme=https` opts an instance into TLS. The server does not advertise
+  yet (below), so on a real network this pass currently ends empty.
+- **The camera sits behind a builder seam**: `mobile_scanner` (BSD-3, the
+  platform's own barcode engine) is reached through `qrScannerViewProvider`,
+  so widget and golden tests use a fake button and the goldens never need a
+  camera. When the camera cannot start the widget renders its own honest
+  state with a way back -- the QR button never becomes a dead control. The
+  costs of the three new plugins, named: `mobile_scanner` adds ML Kit's
+  barcode model (~3 MB) to the Android APK and uses Apple's Vision framework
+  on iOS; it and `nsd` both add native code and a user-visible permission
+  (camera, local network); `flutter_secure_storage` has no size cost worth
+  naming but is a native plugin on both platforms. All three are permissively
+  licensed (BSD-3, MIT, BSD-3) and none changes the app's "no telemetry, no
+  third-party host" rule.
+- **The QR payload shape is this app's, and it is provisional**: the contract
+  has no pairing-code shape and the web page that would render one does not
+  exist yet, so the app accepts one documented form only --
+  `lumemor://pair?url=<origin>&token=<token>` (with `address` as an alias) --
+  and rejects everything else. A renderer built to a different shape will
+  need this parser changed, deliberately.
+- **The login face reuses the desktop's words**: `login_title`,
+  `login_description`, `login_email`, `login_password`, `login_submit`,
+  `login_expired_notice`, `login_retry_in`, plus
+  `auth_invalid_credentials` / `auth_rate_limited`. The phone's sign-in says
+  what the web's sign-in says; the only mobile-only sign-in sentence is
+  `mobile_pair_found_hint`, which the pin already carries.
 
 ## What the shell and the timeline cover
 
@@ -303,6 +383,19 @@ photos`; the whole row pushes that city's wall; the top-bar key flips to the
 list reading (no map engine needed); the map itself takes no tap and opens no
 panel; a missing base layer says so under the map and leaves the heat alone.
 
+Pairing (§7.12): the first-run screen with automatic discovery as the main
+path -- a two-second browse, the found state with one card per instance
+(friendly name, version, address), Connect and Scan again, and an empty state
+after the window that keeps the two slower paths on screen; the QR code
+(camera, scan = pair, an unrecognized code says so and keeps scanning); the
+manual sheet (one address field that accepts `host` or `host:port`, probing
+`GET /server/info` before it closes, so a wrong address fails where it was
+typed); the login face the three paths share, with the address already filled
+in, the inline credential/lockout errors and the expired-credential notice.
+Sign-out on the me page now really ends the session (confirm sheet, server
+revocation, token dropped, address kept), and a 401 anywhere lands on the
+login face with the notice.
+
 Pushed pages now carry `action_back` as their back button's name; the
 timeline's backup entry and the person detail keep their more specific
 "back to the timeline" / "back to people" labels.
@@ -388,9 +481,67 @@ Known limits of the browse-depth slice:
   dark density values to dogfood tuning, so the dark golden is the first
   measurement, not the final one.
 
-Deferred by the slice boundary: pairing (§7.12), memory playback (§7.16) and
-the adaptive layer (§7.17) -- the next slice. A favorite / archive / trash
-row and a memory card still open the honest "arrives later" sheet.
+Known limits of the pairing slice:
+
+- **Nothing advertises `_lumemor._tcp` yet.** The server has no zeroconf
+  service (tech-stack §7 says it should), so in the field the browse finds
+  nothing and the manual/QR paths are the ones that work. The client half is
+  complete and pinned to the documented service type and TXT keys (`name`,
+  `version`, optional `scheme`); the server half is a follow-up in the
+  implementation repository, and until it lands the "found" state is reached
+  only by tests.
+- **The catalog has no copy for six of this surface's moments** (plus four
+  words the design draws and the pin never carried), so those surfaces either
+  reuse an honest existing line or say less than the design draws. Reported,
+  not invented -- the pin adds them and the code changes one line each:
+  1. §2's **empty-state sentence** ("没有找到 lumemor…") -- the screen shows
+     the scanning hint and the rescan instead.
+  2. The manual sheet's **"in 设置 → 实例 you'll see the address and port"**
+     line and the screen's footer (**"the address stays on this phone; we
+     warn once about HTTP"**) -- both omitted.
+  3. The **HTTP first-connection risk notice** (security §2) -- not shown:
+     an http instance is accepted without the one-time warning. The risk is
+     real and the sentence is the only missing piece.
+  4. The **HTTPS fingerprint-change alert** (security §2's red full-screen) --
+     the connection is refused, and the refusal reads as the generic failure
+     line; the alert face is one key away.
+  5. The **major-version mismatch "upgrade" hint** -- no verdict is computed
+     or shown; the app never hard-refuses a mismatched server (the half of the
+     pin that does not need words).
+  6. The **camera-unavailable sentence** -- the QR page's failure state uses
+     the generic line.
+  Also missing: the design's tagline line under the logo and the found card's
+  "found" badge (both sample-only words), a "connecting…" busy line (the
+  button shows a spinner instead), and the sign-out sheet's body sentence (the
+  title and the two buttons carry the question).
+- **The manual sheet takes one field, not two**: the sample draws an address
+  field and a port field, but "port" is a word the catalog does not carry, and
+  a second unlabelled field would be worse for a screen reader than one field
+  that accepts `host:port`. The hint shows the default port (`8244`, the
+  server's own default).
+- **A password sign-in spends a pairing token.** The composition described
+  above (login -> mint -> consume) uses one of the instance's ten-a-day
+  pairing tokens per sign-in. A mobile password-login operation in the
+  contract would remove the dance and the cost; until then, a family that
+  signs in more than ten times a day (only a development loop would) sees the
+  server's 429 as an inline error.
+- **The device label is the platform's name** ("ios" / "android"): Flutter
+  reports the OS, not the model, and a device-info plugin was not worth a
+  fourth native dependency for a label. The session list shows that string.
+- **Nothing here is device-verified yet.** No Xcode or Android SDK is on this
+  machine: the camera, the Keychain/Keystore round trip, the mDNS browse, the
+  local-network prompt and the TOFU handshake are covered by unit tests, fakes
+  and the pure-logic seams only. A human with a phone and the dogfood stack
+  must walk: pairing end to end (discovery on a network that advertises, QR
+  from a rendered code, manual address), a relaunch (the session survives), a
+  sign-out, a 401 (revoke the session elsewhere), and an HTTPS instance whose
+  certificate is replaced.
+
+Deferred by the slice boundary: memory playback (§7.16) and the adaptive layer
+(§7.17) -- the next slice. A favorite / archive / trash row and a memory card
+still open the honest "arrives later" sheet; the me page's "Pair a new device"
+row still does, because minting a QR for *another* phone is a rendering
+surface this slice did not build (the phone can consume codes, not show one).
 
 ## The mobile key table
 
@@ -443,11 +594,16 @@ wall's three (`place_loading` / `place_empty_title` / `place_empty_body`).
 | Search filter chips (2026-12-02 pin) | `mobile_search_filter_all` / `mobile_search_filter_photos` (video reuses `asset_video_label`) |
 | Search empty query's two groups | `mobile_search_recent` / `mobile_search_by_meaning` |
 | Map tile degradation line | `mobile_map_tiles_unavailable` |
+| Pairing: scanning, found, actions | `mobile_pair_scanning` / `_scanning_hint` / `mobile_pair_found` / `_found_hint` / `mobile_pair_connect` / `mobile_pair_rescan` / `mobile_pair_qr` / `mobile_pair_manual` |
+| Pairing: the login face | `login_title` / `login_description` / `login_email` / `login_password` / `login_submit` / `login_expired_notice` / `login_retry_in` / `auth_invalid_credentials` / `auth_rate_limited` / `pairing_token_invalid` |
+| Pairing: the manual field and the sign-out sheet | `mobile_me_instance` / `common_cancel` / `action_sign_out` |
 
-The rest are for later slices: the pairing family
-(`mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
-`mobile_pair_found_hint`, `mobile_pair_connect`, `mobile_pair_rescan`,
-`mobile_pair_qr`, `mobile_pair_manual`).
+The pairing slice **added no keys**: its eight `mobile_pair_*` keys were
+already in the catalog (landed 2026-12-01), and everything else it renders is
+an existing key -- the desktop's `login_*` family, the three error codes and
+the generic actions. The six moments it could not say are listed under
+"Known limits" instead, which is how the slice keeps the catalog the design's
+to write.
 
 **One naming note**: the pin three refers to the reused desktop keys as
 `settings_appearance` / `settings_language` / `settings_devices`, but those
@@ -487,6 +643,14 @@ The visual evidence lives at 390×844 (`test/goldens/`):
   pump, the same state the build switch forces)
 - `places_list_light.png`, `places_list_dark.png` (the list reading, no tile
   sentence: it needs no tiles)
+- `pairing_scanning_light.png`, `pairing_scanning_dark.png` (the first-run
+  screen while the browse runs)
+- `pairing_found_light.png`, `pairing_found_dark.png` (one instance card,
+  Connect, Scan again)
+- `pairing_manual_light.png`, `pairing_manual_dark.png` (the manual sheet)
+- `pairing_error_light.png`, `pairing_error_dark.png` (a refused pairing code)
+- `login_light.png`, `login_dark.png` (the login face with a remembered
+  instance)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is

@@ -10,8 +10,10 @@ import 'timeline_repository.dart';
 /// backup engine (a later slice owns it), so a session reports `done` until
 /// that slice lands. The four-tier entry itself is real UI.
 class ApiTimelineRepository implements TimelineRepository {
-  ApiTimelineRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+  ApiTimelineRepository({
+    required Session session,
+    ApiHooks hooks = const ApiHooks(),
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
 

@@ -6,8 +6,10 @@ import 'api_client.dart';
 /// The album surfaces over the generated HTTP client: the wall and one album's
 /// first member page.
 class ApiAlbumsRepository implements AlbumsRepository {
-  ApiAlbumsRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+  ApiAlbumsRepository({
+    required Session session,
+    ApiHooks hooks = const ApiHooks(),
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
 
