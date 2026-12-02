@@ -213,7 +213,9 @@ class LumemorApiClient {
   }
 
   /// `GET /trash`: the bounded list is one response (no pagination), and it
-  /// carries the instance retention the page's subtitle and badges read.
+  /// carries both day counts the page renders -- the instance retention for
+  /// the subtitle and each row's server-computed `remainingDays` for its
+  /// badge. Neither is re-derived here.
   Future<TrashSnapshot> fetchTrash() async {
     final response = await _assets.getTrash();
     final data = response.data;
@@ -233,7 +235,7 @@ class LumemorApiClient {
               liveVideoId: item.livePhotoVideoId,
               thumbnailUrl: _session.thumbnailUrl(item.id),
             ),
-            deletedAt: item.deletedAt,
+            remainingDays: item.remainingDays,
           ),
       ],
     );

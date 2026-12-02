@@ -7,6 +7,7 @@ import 'package:lumemor/core/session.dart';
 import 'package:lumemor/core/theme.dart';
 import 'package:lumemor/repository/browse_models.dart';
 import 'package:lumemor/repository/browse_repository.dart';
+import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -258,47 +259,29 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  test('the trash countdown is whole days, counted up, floored at one', () {
-    final now = DateTime(2026, 12, 2, 12);
+  test('the trash wall reads both day counts from GET /trash', () {
+    PhotoAsset asset(String id) =>
+        PhotoAsset(id: id, takenAt: DateTime(2026, 11, 30, 9));
 
-    // Trashed moments ago: the full window.
-    expect(trashDaysLeft(deletedAt: now, retentionDays: 30, now: now), 30);
-    // Half a day in: still 30 whole days left (rounded up).
-    expect(
-      trashDaysLeft(
-        deletedAt: now.subtract(const Duration(hours: 12)),
-        retentionDays: 30,
-        now: now,
-      ),
-      30,
+    final snapshot = TrashSnapshot(
+      retentionDays: 30,
+      records: [
+        TrashRecord(asset: asset('trash-edge'), remainingDays: 0),
+        TrashRecord(asset: asset('trash-one'), remainingDays: 1),
+        TrashRecord(asset: asset('trash-28'), remainingDays: 28),
+      ],
     );
-    // Exactly one day in: 29.
-    expect(
-      trashDaysLeft(
-        deletedAt: now.subtract(const Duration(days: 1)),
-        retentionDays: 30,
-        now: now,
-      ),
-      29,
-    );
-    // Half a day from expiry: the pin never renders a 0.
-    expect(
-      trashDaysLeft(
-        deletedAt: now.subtract(const Duration(days: 29, hours: 12)),
-        retentionDays: 30,
-        now: now,
-      ),
-      1,
-    );
-    // Past the window: still the floor of one while the row waits for the job.
-    expect(
-      trashDaysLeft(
-        deletedAt: now.subtract(const Duration(days: 40)),
-        retentionDays: 30,
-        now: now,
-      ),
-      1,
-    );
+
+    // The subtitle's count is the instance setting; each badge is the row's
+    // own server answer, with the leaving edge floored at one -- the client
+    // does no arithmetic of its own.
+    expect(trashBadgeDays(0), 1);
+    expect(trashBadgeDays(1), 1);
+    expect(trashBadgeDays(28), 28);
+
+    final data = browseDataForTrash(snapshot);
+    expect(data.retentionDays, 30);
+    expect([for (final item in data.items) item.daysLeft], [1, 1, 28]);
   });
 
   testWidgets('favorites empty state uses the desktop keys', (tester) async {

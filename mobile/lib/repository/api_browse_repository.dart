@@ -11,15 +11,9 @@ class ApiBrowseRepository implements BrowseRepository {
   ApiBrowseRepository({
     required Session session,
     ApiHooks hooks = const ApiHooks(),
-    DateTime Function()? now,
-  }) : _client = LumemorApiClient(session, hooks: hooks),
-       _now = now ?? DateTime.now;
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
-
-  /// The clock the trash countdown reads. Injected only so a test can pin
-  /// the arithmetic; production uses the wall clock.
-  final DateTime Function() _now;
 
   @override
   Future<BrowseData> favorites() => _client.fetchFavorites();
@@ -28,24 +22,8 @@ class ApiBrowseRepository implements BrowseRepository {
   Future<BrowseData> archived() => _client.fetchArchived();
 
   @override
-  Future<BrowseData> trash() async {
-    final snapshot = await _client.fetchTrash();
-    final now = _now();
-    return BrowseData(
-      retentionDays: snapshot.retentionDays,
-      items: [
-        for (final record in snapshot.records)
-          BrowseItem(
-            asset: record.asset,
-            daysLeft: trashDaysLeft(
-              deletedAt: record.deletedAt,
-              retentionDays: snapshot.retentionDays,
-              now: now,
-            ),
-          ),
-      ],
-    );
-  }
+  Future<BrowseData> trash() async =>
+      browseDataForTrash(await _client.fetchTrash());
 
   @override
   Future<void> unfavorite(Iterable<String> ids) =>

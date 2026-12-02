@@ -35,17 +35,21 @@ class BrowseData {
   List<PhotoAsset> get assets => [for (final item in items) item.asset];
 }
 
-/// One row of `GET /trash` before the app turns its dates into a countdown.
+/// One row of `GET /trash` before the app turns it into a wall tile. The
+/// countdown is the SERVER's `remainingDays`, never a client re-derivation
+/// from the deletion time: the web reads the same field, so both surfaces
+/// must say the same number (§7.20's 2026-12-02 correction).
 @immutable
 class TrashRecord {
-  const TrashRecord({required this.asset, required this.deletedAt});
+  const TrashRecord({required this.asset, required this.remainingDays});
 
   final PhotoAsset asset;
-  final DateTime deletedAt;
+  final int remainingDays;
 }
 
 /// The trash endpoint's answer: the rows plus the instance's retention
-/// setting, the one number both the subtitle and every badge derive from.
+/// setting, the one number the subtitle reads; each row carries its own
+/// countdown for the badge.
 @immutable
 class TrashSnapshot {
   const TrashSnapshot({required this.records, required this.retentionDays});
@@ -54,16 +58,20 @@ class TrashSnapshot {
   final int retentionDays;
 }
 
-/// Whole days left before an asset trashed at [deletedAt] expires under a
-/// [retentionDays] window, counted up (a photo trashed moments ago with the
-/// default 30 shows 30) and never below 1 -- the pin's floor (§7.20).
-int trashDaysLeft({
-  required DateTime deletedAt,
-  required int retentionDays,
-  required DateTime now,
-}) {
-  final expiry = deletedAt.add(Duration(days: retentionDays));
-  final seconds = expiry.difference(now).inSeconds;
-  final days = (seconds / Duration.secondsPerDay).ceil();
-  return days < 1 ? 1 : days;
-}
+/// The badge's number: the row's `remainingDays`, floored at 1. Zero is the
+/// expiry job's leaving-the-list edge, not something the wall renders.
+int trashBadgeDays(int remainingDays) => remainingDays < 1 ? 1 : remainingDays;
+
+/// One `GET /trash` answer as the wall reads it: the subtitle's day count is
+/// the instance [TrashSnapshot.retentionDays], each badge is that row's
+/// [TrashRecord.remainingDays] (floored at 1). No clock, no arithmetic.
+BrowseData browseDataForTrash(TrashSnapshot snapshot) => BrowseData(
+  retentionDays: snapshot.retentionDays,
+  items: [
+    for (final record in snapshot.records)
+      BrowseItem(
+        asset: record.asset,
+        daysLeft: trashBadgeDays(record.remainingDays),
+      ),
+  ],
+);
