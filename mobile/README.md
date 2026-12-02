@@ -2,12 +2,14 @@
 
 The Flutter app (iOS + Android, org `app.lumemor`) for one lumemor family
 instance. This tree currently holds the **shell, timeline, people, albums,
-me and backup slice**: the app skeleton, the shell (tabs, collapsed top bar,
-sheet, states), the timeline with long-press selection, the people tab with
-the unnamed groups and the naming dialog, the read-only album wall and album
-detail, the me tab with the backup card, its three groups and the backup
-detail's five-state hero and switch group. Viewer, search, places, pairing
-and memory playback are later slices.
+me, backup and browse-depth slice**: the app skeleton, the shell (tabs,
+collapsed top bar, sheet, states), the timeline with long-press selection, the
+people tab with the unnamed groups and the naming dialog, the read-only album
+wall and album detail, the me tab with the backup card, its three groups and
+the backup detail's five-state hero and switch group, the full-screen viewer
+(swipe, held Live Photo, info sheet), the search surface, and the places
+surface (heat map + city timeline + city wall). Pairing, memory playback and
+the adaptive layer are later slices.
 
 ## Running it
 
@@ -94,9 +96,16 @@ repository with `test/support/fake_timeline_repository.dart`.
   The codegen leg now runs `build_runner`, so the package analyzes and
   compiles, and `api-check` keeps it byte-identical. `lib/repository/api_client.dart`
   is a thin mapping layer over the generated `AssetsApi` / `AlbumsApi` /
-  `PeopleApi` / `UsersApi`: it picks the operations the shipped surfaces read
-  and turns the built_value shapes into the app's small plain models. Do not
-  add another hand-written HTTP client.
+  `PeopleApi` / `UsersApi` / `SearchApi` / `PlacesApi`: it picks the
+  operations the shipped surfaces read and turns the built_value shapes into
+  the app's small plain models. Do not add another hand-written HTTP client.
+- **One new dependency: `video_player`** (Flutter's official plugin, 2.14.0).
+  The viewer's motion -- a Live Photo's component row and a standalone
+  video's transcoded copy -- is an MP4 stream the contract serves at
+  `GET /assets/{id}/play`; decoding it is not something to hand-roll, and a
+  progress line over a still frame would misrepresent the screen. The plugin
+  sits behind `liveVideoBuilderProvider`, so widget and golden tests use a
+  timer-driven fake and never touch platform codecs or the network.
 - **Backup tier**: the top-bar entry, the me card and the backup hero share
   one five-state snapshot (`done` / `running` / `waiting_wifi` / `failed` /
   `paused`). The backup engine is a later slice, so the timeline repository
@@ -119,6 +128,40 @@ repository with `test/support/fake_timeline_repository.dart`.
   stays mounted and dimmed behind it, and the unnamed list hands its tapped
   group back before closing. There is no `/name` route to deep-link to --
   the design's `people.html?dialog=name` is a review-only hook.
+- **The viewer's seam is the stack, not a slider**: the stage keeps the
+  current photo and its two neighbours in one stack and translates them by the
+  drag's live dx, so the finger carries the photo and the next one peeks in
+  from the edge. A release below the 48px threshold springs back; at or above
+  it, a 200ms settle finishes the page change. The held motion and the
+  horizontal drag share one gesture layer: the hold arms a 420ms timer (the
+  same long-press language as the timeline's selection) and a real movement
+  cancels it, so "hold to play" never fights "swipe to the next photo".
+- **The motion is a real stream**: a Live Photo's component row and a
+  standalone video are MP4s at `GET /assets/{id}/play`, so the viewer plays
+  them with Flutter's official `video_player` behind a `liveVideoBuilder`
+  provider. A simulated progress line over the still would have been a lie
+  about what is on screen; the provider seam is what keeps widget tests
+  hermetic (no codecs, no network, a timer-driven fake). The 3px line reports
+  the stream's own position and disappears when playback stops.
+- **The info sheet is icon + value rows, not labelled columns**: the
+  sample's 日期/地点/相机/尺寸/实况 labels have no keys in the shared catalog,
+  and inventing five keys for a shape the web's own panel (§7.42) does not
+  use would have been copy this slice does not own. The facts are all there
+  -- date (with the capture zone), place (or the coordinates when nothing
+  resolved), camera, dimensions × weight, Live Photo -- each with its icon,
+  followed by the people chips. A chip opens that person's page, resolved
+  against the caller's named list so the count it prints is the server's.
+- **The heat map is drawn, not tiled**: §7.11 asks for the caller's own data
+  in one warm ramp, and that is a `CustomPainter` -- an equirectangular fit of
+  the city points over a page/blue water wash, two blurred radial layers per
+  city (sun → gold → ember; never a rainbow), radius from the city's share of
+  the busiest city. No tile engine is in this slice, so the map never pretends
+  to be geography: there are no coastlines, no points, no labels, no legend,
+  and nothing on it takes a tap. The rows below are the surface.
+- **The city wall is the search endpoint's place filter**: the contract has no
+  per-place asset listing, and `GET /search?placeIds=` is its own operation
+  for exactly this question -- no second path is invented, and the search
+  endpoint's archive exclusion applies to the city wall for free.
 
 ## What the shell and the timeline cover
 
@@ -179,11 +222,12 @@ Me (§7.7): the backup card first, in one of the five states; the account row
 (name / email / role) opening a read-only account sheet with no password
 change; then the three groups the design pins -- **Browse** (places /
 favorites / archive / trash, reusing the desktop `nav_*` keys and carrying no
-counts), **Settings** (the three-way appearance on the shared `lumemor:theme`
-key, the resolved language, the signed-in device list with its real revoke,
-and the pair-a-new-device row), and **About** (the instance's address and its
-own build version from `GET /server/info`); the red sign-out row; and the
-footer line that says server management lives in the web app.
+counts; Places now opens the places surface), **Settings** (the three-way
+appearance on the shared `lumemor:theme` key, the resolved language, the
+signed-in device list with its real revoke, and the pair-a-new-device row),
+and **About** (the instance's address and its own build version from
+`GET /server/info`); the red sign-out row; and the footer line that says
+server management lives in the web app.
 
 Backup (§7.8): the five-state hero (completed / running / waiting for Wi-Fi /
 failed / paused) with the count, size, last time, a progress bar derived
@@ -194,6 +238,30 @@ danger role); the scope and cleanup rows; the duplicate-in-trash row with its
 remaining days; and the background-limits note at the foot. The snapshot comes
 from the timeline repository until a backup engine exists -- no endpoint is
 invented.
+
+Viewer (§7.9): full screen over the shell (the tab bar is behind the route),
+the media contained, the face boxes drawn inside the media's own rect from
+`GET /assets/{id}`'s normalized boxes; a floating top bar on a top-down scrim
+(back / play / favorite / info) with no filename anywhere; a horizontal drag
+that follows the finger and flips at 48px; a long press that plays the motion
+and releasing stops it; the 3px progress line at the foot; `2 / 14` and an
+Information handle; and the info sheet (date with zone, place or coordinates,
+camera, dimensions × weight, Live Photo, people chips). The play key runs one
+pass and stops at the end -- no loop. No filmstrip, no editing.
+
+Search (§7.10): a pushed page with no tab bar, focused on entry; one field
+that sends its text to the contract's merged substring + semantic path (no
+mode switch in the UI); the results are the wall itself, three columns, with
+the count line pinned over it; an empty query is the pure filter browse --
+the recent photos plus the line that says so; clear the field and you are
+back there. The archived exclusion is the endpoint's own: there is no
+"include archived" switch to add.
+
+Places (§7.11): the heat map over the city timeline; each city row a 2×2
+mosaic of the place's own cover candidates, the name, `CN · 2019–2026 · 93
+photos`; the whole row pushes that city's wall; the top-bar key flips to the
+list reading (no map engine needed); the map itself takes no tap and opens no
+panel.
 
 Pushed pages now carry `action_back` as their back button's name; the
 timeline's backup entry and the person detail keep their more specific
@@ -219,10 +287,10 @@ Known limits of this slice:
 - The people tab's empty/loading/error faces come from the two people
   providers; there is no pull-to-refresh (§7.3's rule for the timeline).
 - **The browse rows open the honest "arrives later" sheet**, and so do the
-  pair-a-new-device and sign-out rows. Places, favorites, archive and trash
-  have no mobile surface yet; pairing is its own slice (§7.12); and the app
-  has no session store to sign out of -- its token is a build-time define.
-  None of the three pretends to work: each says what is missing.
+  pair-a-new-device and sign-out rows. Favorites, archive and trash have no
+  mobile surface yet; pairing is its own slice (§7.12); and the app has no
+  session store to sign out of -- its token is a build-time define. None of
+  the three pretends to work: each says what is missing.
 - **The scope and cleanup rows open the honest "arrives later" sheet**:
   listing the system album library and deleting phone originals needs the
   asset library plugin and an OS delete seam, neither of which this slice
@@ -244,9 +312,48 @@ Known limits of this slice:
   launch; a runtime switch is a later slice (the language sheet reports the
   resolved catalog and the installed-languages note).
 
-Deferred by the slice boundary: the viewer (a tile tap is a no-op); search,
-places and pairing are later slices; a memory card opens an "arrives later"
-sheet (playback is a later slice).
+Known limits of the browse-depth slice:
+
+- **The search filter row is not drawn, and the empty query carries no
+  suggestion chips**: §7.10 names All / Photos / Videos (and the recent /
+  "search by meaning" groups), but the shared catalog has no key for "All" or
+  "Photos" (only `asset_video_label` exists) and none for the two suggestion
+  group titles. This slice adds no copy of its own, so the row and the
+  suggestion groups wait for the design pin that ratifies
+  `mobile_search_filter_all` / `mobile_search_filter_photos` /
+  `mobile_search_recent` / `mobile_search_by_meaning`. The kind filter is
+  already threaded through the repository (`SearchKind` → the contract's
+  `kinds`) and exercised by the fake, so the pin lands as a UI-only change.
+- **Search reads the first page (100)**: the contract carries `nextCursor` and
+  the page model keeps it, but the wall does not page on scroll yet -- the
+  same known limit the timeline and album walls carry.
+- **Place rows print the ISO country code, not a country name**: the contract
+  leaves the display name to the client's locale table, and the app has none
+  (`intl` carries no region names). The web falls back to the code on a host
+  without region data; the app does the same, so `CN · 2019–2026` is the
+  honest label rather than an invented table.
+- **The map draws no tiles and states no tile degradation**: the design's
+  mobile map is the heat layer (§6/§7.11) and this slice has no tile engine
+  (`flutter-maplibre-gl` is the pinned stack, not added yet). The honest line
+  for a map without a base layer -- "tiles unavailable — check the network or
+  settings; the heat remains" -- has no key whose tail tells the truth on a
+  heat-only surface (`places_map_tiles_unavailable` / `_unconfigured` end on
+  the pins' promise, and there are no pins here). Waiting on the pin that adds
+  the heat-shaped sentence and on the engine; until then the map shows only
+  what it can draw, with no coastlines to mislead.
+- **The viewer's info sheet uses icon + value rows** instead of the sample's
+  labelled rows (see the decision above): the five labels have no keys.
+- **A long press on a photo whose detail has not loaded yet** still plays,
+  because the tile carries the component id (`livePhotoVideoId`); a
+  standalone video's play key depends on the detail only for nothing -- the
+  asset's own id is the stream.
+- **The dark theme's heat contrast is provisional**: mobile-ia §6 leaves the
+  dark density values to dogfood tuning, so the dark golden is the first
+  measurement, not the final one.
+
+Deferred by the slice boundary: pairing (§7.12), memory playback (§7.16) and
+the adaptive layer (§7.17) -- the next slice. A favorite / archive / trash
+row and a memory card still open the honest "arrives later" sheet.
 
 ## The mobile key table
 
@@ -257,6 +364,23 @@ backup surfaces still render the pin's values plus desktop keys
 (`albums_own_section` / `albums_shared_section` / `albums_shared_by` /
 `albums_excluded_badge` / `shared_readonly_badge` / `albums_photo_count` /
 `album_all_photos`, `account_menu`, `settings_*`, `theme_*`, `nav_*`).
+
+**The browse-depth slice added no keys at all** (the catalog stays at 939).
+The viewer, search and places surfaces read 34 existing keys -- the viewer
+family (`viewer_info_title` / `viewer_info_section` / `viewer_info_loading` /
+`viewer_info_failed` / `viewer_live_play` / `viewer_live_stop` /
+`viewer_faces_placeholder` / `viewer_processing`), the action names
+(`asset_favorite_label` / `action_unfavorite` / `memories_play_action` /
+`memories_pause_action` / `asset_video_label`), the search family
+(`search_query_placeholder` / `search_loading` / `search_match_count` /
+`search_match_count_so_far` / `search_browse_count` / `search_browse_hint` /
+`search_empty_title` / `search_empty_body`), the places family
+(`places_loading` / `places_empty_title` / `places_empty_body` /
+`places_map_summary` / `places_bar_count` / `places_card_span` /
+`places_photo_count` / `places_year_range` / `mobile_places_list` /
+`mobile_places_map`) and the city wall's three (`place_loading` /
+`place_empty_title` / `place_empty_body`). The surfaces that must wait on a
+pin are listed under the known limits above.
 
 | Surface | Key |
 |---|---|
@@ -281,8 +405,7 @@ backup surfaces still render the pin's values plus desktop keys
 The rest are for later slices: the pairing family
 (`mobile_pair_scanning`, `mobile_pair_scanning_hint`, `mobile_pair_found`,
 `mobile_pair_found_hint`, `mobile_pair_connect`, `mobile_pair_rescan`,
-`mobile_pair_qr`, `mobile_pair_manual`) and the places family
-(`mobile_places_list`, `mobile_places_map`).
+`mobile_pair_qr`, `mobile_pair_manual`).
 
 **One naming note**: the pin three refers to the reused desktop keys as
 `settings_appearance` / `settings_language` / `settings_devices`, but those
@@ -292,6 +415,11 @@ three labels are `settings_appearance_title` ("Appearance"),
 ("Signed-in devices"). The me rows read those three, i.e. the same values the
 web settings page renders, so no copy was invented and no key was added; only
 the pin's spelling of the key names is looser than the file.
+
+**Second naming note**: §7.13's reuse list names `viewer_info`, which also does
+not exist -- the catalog carries `viewer_info_title` ("Photo information"),
+`viewer_info_open` and `viewer_info_section` ("Information"). The viewer reads
+the two that exist; no key was added.
 
 ## Goldens
 
@@ -306,6 +434,12 @@ The visual evidence lives at 390×844 (`test/goldens/`):
 - `album_detail_light.png`, `album_detail_dark.png` (one album's photos)
 - `me_light.png`, `me_dark.png` (the me tab)
 - `backup_light.png`, `backup_dark.png` (the backup detail)
+- `viewer_light.png`, `viewer_dark.png` (the stage, a Live Photo, a face box)
+- `viewer_info_light.png`, `viewer_info_dark.png` (the info sheet)
+- `search_light.png`, `search_dark.png` (a query's results)
+- `search_empty_light.png`, `search_empty_dark.png` (the empty query: recent)
+- `places_light.png`, `places_dark.png` (the heat map + city timeline)
+- `places_list_light.png`, `places_list_dark.png` (the list reading)
 
 Regenerate with `flutter test test/golden_test.dart --update-goldens`.
 Goldens are tagged `golden`; CI runs the other tests (golden rendering is
