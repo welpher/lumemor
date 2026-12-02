@@ -66,6 +66,10 @@ function modelSettingsBody(autoDownload = true): Record<string, unknown> {
 	};
 }
 
+function lanDiscoveryBody(enabled = true): Record<string, unknown> {
+	return { enabled };
+}
+
 function imageSettingsBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
 		tileSize: 250,
@@ -123,6 +127,7 @@ function defaultReads(overrides: Partial<FetchRoute> = {}): FetchRoute {
 		'/api/v1/admin/settings/update-check': () => jsonResponse(200, updateCheckSettingsBody()),
 		'/api/v1/admin/settings/tiles': () => jsonResponse(200, tilesSettingsBody()),
 		'/api/v1/admin/settings/models': () => jsonResponse(200, modelSettingsBody()),
+		'/api/v1/admin/settings/lan-discovery': () => jsonResponse(200, lanDiscoveryBody()),
 		'/api/v1/admin/settings/image': () => jsonResponse(200, imageSettingsBody()),
 		'/api/v1/admin/derivatives/summary': () => jsonResponse(200, derivativesSummaryBody()),
 		'/api/v1/admin/places': () => jsonResponse(200, placesDatabaseBody()),
@@ -249,9 +254,9 @@ test('the read renders the page-header row, the template, the presets and the sa
 	expect(column?.className).toContain('max-w-[760px]');
 	// The mount-roots section is GONE; the settings sections are the
 	// storage template, the trash retention, transcoding, the image
-	// card, the release check, the map tile source and the model
-	// download policy.
-	expect(document.body.querySelectorAll('.settings__card')).toHaveLength(7);
+	// card, the release check, the map tile source, the model
+	// download policy and the LAN discovery switch.
+	expect(document.body.querySelectorAll('.settings__card')).toHaveLength(8);
 	// The new image card rides between transcoding and the release
 	// check, folded like every other card.
 	expect(document.body.querySelector('[data-testid="admin-settings-image"]')).not.toBeNull();
@@ -259,6 +264,7 @@ test('the read renders the page-header row, the template, the presets and the sa
 	expect(document.body.querySelector('[data-testid="admin-settings-update"]')).not.toBeNull();
 	expect(document.body.querySelector('[data-testid="admin-settings-tiles"]')).not.toBeNull();
 	expect(document.body.querySelector('[data-testid="admin-settings-models"]')).not.toBeNull();
+	expect(document.body.querySelector('[data-testid="admin-settings-lan"]')).not.toBeNull();
 
 	const field = document.body.querySelector<HTMLInputElement>('#admin-storage-template');
 	expect(field?.value).toBe('{{y}}/{{MM}}/{{filename}}');
@@ -838,7 +844,7 @@ test('the first visit is the collapsed index: every card folded, every summary n
 	await settle();
 
 	const cards = Array.from(document.body.querySelectorAll<HTMLDetailsElement>('.settings__card'));
-	expect(cards).toHaveLength(7);
+	expect(cards).toHaveLength(8);
 	// No card opens by default, and the fold is in the MARKUP (no
 	// open attribute): a JS-off browser still sees the index.
 	for (const card of cards) {
@@ -855,6 +861,7 @@ test('the first visit is the collapsed index: every card folded, every summary n
 	expect(meta('admin-settings-image')).toContain('AVIF');
 	expect(meta('admin-settings-tiles')).toContain('not configured');
 	expect(meta('admin-settings-models')).toContain('on');
+	expect(meta('admin-settings-lan')).toContain('on');
 });
 
 test('expanding cards persists the expanded set, and a fresh mount restores it', async () => {
@@ -1083,4 +1090,80 @@ test('a failed place-database read says the count comes once counted, not a fabr
 	await settle();
 	const estimate = document.body.querySelector<HTMLElement>('[data-testid="places-rebuild-estimate"]');
 	expect(estimate?.textContent).toContain('Shown once counted.');
+});
+
+// The LAN discovery switch (E46): the mDNS announcement's one truth.
+// The card reads the instance row, the collapsed summary states it,
+// and a save sends only the switch -- the server applies it to the
+// running announcement in the same request, so a test asserts the PUT
+// body and the fresh answer, nothing about restarts.
+test('the LAN discovery card reads the instance switch and saves only that switch', async () => {
+	window.localStorage.removeItem('lumemor:settings:expanded');
+	const fetchMock = stubFetch(
+		defaultReads({
+			'/api/v1/admin/settings/lan-discovery': (init?: RequestInit) =>
+				init?.method === 'PUT'
+					? jsonResponse(200, lanDiscoveryBody(false))
+					: jsonResponse(200, lanDiscoveryBody(true))
+		})
+	);
+	vi.stubGlobal('fetch', fetchMock);
+	mountPage();
+	await settle();
+
+	// The read lands folded, its summary naming the switch's value.
+	const card = document.body.querySelector<HTMLDetailsElement>('[data-testid="admin-settings-lan"]');
+	expect(card).not.toBeNull();
+	const meta = (): string => card?.querySelector('.settings__section-meta')?.textContent?.trim() ?? '';
+	expect(meta()).toBe('on');
+	expect(card?.querySelector('.settings__section-title')?.textContent).toContain('LAN discovery');
+
+	// The toggle carries the read value, and the reason line says what
+	// turning it off costs (address and QR stay; paired devices are
+	// unaffected).
+	const toggle = card?.querySelector<HTMLInputElement>('[data-testid="lan-discovery-enabled"]');
+	expect(toggle?.checked).toBe(true);
+	expect(card?.textContent).toContain('devices already paired are unaffected');
+	// The contract line says the announcement carries no library data.
+	expect(card?.textContent).toContain('no photos, no accounts, no library information');
+
+	toggle!.checked = false;
+	toggle!.dispatchEvent(new Event('change', { bubbles: true }));
+	submitFormBy('admin-settings-lan');
+	await settle();
+
+	const put = fetchMock.mock.calls.find(
+		(call) =>
+			String(call[0]).endsWith('/admin/settings/lan-discovery') &&
+			(call[1] as RequestInit | undefined)?.method === 'PUT'
+	);
+	expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({ enabled: false });
+	expect(toasts().map((entry) => entry.text)).toContain('Saved.');
+	expect(meta()).toBe('off');
+});
+
+test('a failed LAN discovery save keeps the failure in the card, not in a toast', async () => {
+	window.localStorage.removeItem('lumemor:settings:expanded');
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			defaultReads({
+				'/api/v1/admin/settings/lan-discovery': (init?: RequestInit) =>
+					init?.method === 'PUT'
+						? jsonResponse(400, { code: 'VALIDATION_FAILED', message: 'enabled is required' })
+						: jsonResponse(200, lanDiscoveryBody(true))
+			})
+		)
+	);
+	mountPage();
+	await settle();
+
+	document.body.querySelector<HTMLElement>('[data-testid="admin-settings-lan"] summary')?.click();
+	await settle();
+	submitFormBy('admin-settings-lan');
+	await settle();
+
+	const card = document.body.querySelector<HTMLElement>('[data-testid="admin-settings-lan"]');
+	expect(card?.querySelector('[role="alert"]')).not.toBeNull();
+	expect(toasts().map((entry) => entry.text)).not.toContain('Saved.');
 });

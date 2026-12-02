@@ -13,8 +13,9 @@
 	// the image card (the derivative cost: the sizes and encoding
 	// every NEW derivation runs at, the honest consequence line, and
 	// the explicit rebuild with its two scopes and its estimate), the
-	// map's tile source, the model store's policy, and the release
-	// check. The mount-root allowlist section is GONE: the allowlist
+	// map's tile source, the model store's policy, the release
+	// check and the LAN discovery switch (E46). The mount-root
+	// allowlist section is GONE: the allowlist
 	// retired whole (the boundary is the compose mount, nothing left
 	// to list).
 	//
@@ -40,6 +41,7 @@
 	import {
 		getDerivativesSummary,
 		getImageSettings,
+		getLanDiscoverySettings,
 		getModelSettings,
 		getStorageSettings,
 		getTilesSettings,
@@ -48,6 +50,7 @@
 		getUpdateCheckSettings,
 		rebuildDerivatives,
 		saveImageSettings,
+		saveLanDiscoverySettings,
 		saveModelSettings,
 		saveStorageSettings,
 		saveTilesSettings,
@@ -56,6 +59,7 @@
 		saveUpdateCheckSettings,
 		type DerivativesSummary,
 		type ImageSettings,
+		type LanDiscoverySettings,
 		type ModelSettings,
 		type StorageSettings,
 		type TilesSettings,
@@ -74,6 +78,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Map from '@lucide/svelte/icons/map';
+	import Radio from '@lucide/svelte/icons/radio';
 	import PackageCheck from '@lucide/svelte/icons/package-check';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import Image from '@lucide/svelte/icons/image';
@@ -86,7 +91,7 @@
 	// one) is what keeps a card added later collapsed by default.
 	const EXPANDED_STORAGE_KEY = 'lumemor:settings:expanded';
 
-	type CardId = 'storage' | 'trash' | 'transcoding' | 'image' | 'tiles' | 'models' | 'update';
+	type CardId = 'storage' | 'trash' | 'transcoding' | 'image' | 'tiles' | 'models' | 'update' | 'lan';
 
 	/** The per-card open state; the markup starts every card collapsed. */
 	let expanded = $state<Record<CardId, boolean>>({
@@ -96,7 +101,8 @@
 		image: false,
 		tiles: false,
 		models: false,
-		update: false
+		update: false,
+		lan: false
 	});
 
 	/** The remembered set's parse: only ids of cards the page carries. */
@@ -210,6 +216,14 @@
 	/** True while the manual check runs. */
 	let checking = $state(false);
 
+	// The LAN discovery switch (E46): the mDNS announcement's one
+	// truth. The save is applied by the server immediately -- no
+	// restart, and the toggle's value is the only thing the card
+	// sends.
+	let formLanDiscovery = $state<LanDiscoverySettings>({ enabled: true });
+	let savingLanDiscovery = $state(false);
+	let lanDiscoveryErrorKey = $state('');
+
 	// The map's tile source form: the light style and the optional
 	// dark one, saved as one document. The library is WGS-84 only; a
 	// known non-WGS-84 host raises the offset warning below.
@@ -257,19 +271,31 @@
 		placesDbState = 'loading';
 		let current = true;
 		void (async () => {
-			const [storage, trash, transcoding, updateCheck, tiles, models, checkState, image, summary, places] =
-				await Promise.all([
-					getStorageSettings(),
-					getTrashSettings(),
-					getTranscodingSettings(),
-					getUpdateCheckSettings(),
-					getTilesSettings(),
-					getModelSettings(),
-					getUpdateCheck(),
-					getImageSettings(),
-					getDerivativesSummary(),
-					getPlacesDatabase()
-				]);
+			const [
+				storage,
+				trash,
+				transcoding,
+				updateCheck,
+				tiles,
+				models,
+				checkState,
+				image,
+				summary,
+				places,
+				lanDiscovery
+			] = await Promise.all([
+				getStorageSettings(),
+				getTrashSettings(),
+				getTranscodingSettings(),
+				getUpdateCheckSettings(),
+				getTilesSettings(),
+				getModelSettings(),
+				getUpdateCheck(),
+				getImageSettings(),
+				getDerivativesSummary(),
+				getPlacesDatabase(),
+				getLanDiscoverySettings()
+			]);
 			if (!current) {
 				return;
 			}
@@ -319,9 +345,15 @@
 				errorKey = image.errorKey;
 				return;
 			}
+			if (!lanDiscovery.ok) {
+				status = 'error';
+				errorKey = lanDiscovery.errorKey;
+				return;
+			}
 			adoptSettings(storage.settings, trash.settings.retentionDays, transcoding.settings);
 			adoptImageSettings(image.settings);
 			adoptNetworkingSettings(updateCheck.settings, tiles.settings, models.settings);
+			adoptLanDiscovery(lanDiscovery.settings);
 			updateState = checkState.state;
 			if (summary.ok) {
 				derivativesSummary = summary.settings;
@@ -374,6 +406,12 @@
 		tilesErrorKey = '';
 		formModels = { ...models };
 		modelsErrorKey = '';
+	}
+
+	/** Adopt the LAN discovery read document as the card's fresh state. */
+	function adoptLanDiscovery(next: LanDiscoverySettings): void {
+		formLanDiscovery = { ...next };
+		lanDiscoveryErrorKey = '';
 	}
 
 	/** Adopt the three read documents as the sections' fresh state. */
@@ -555,6 +593,23 @@
 		updateCheckErrorKey = outcome.errorKey;
 	}
 
+	async function handleLanDiscoverySubmit(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (savingLanDiscovery) {
+			return;
+		}
+		savingLanDiscovery = true;
+		lanDiscoveryErrorKey = '';
+		const outcome = await saveLanDiscoverySettings({ ...formLanDiscovery });
+		savingLanDiscovery = false;
+		if (outcome.ok) {
+			formLanDiscovery = { ...outcome.settings };
+			toast($_('admin_settings_lan_saved'));
+			return;
+		}
+		lanDiscoveryErrorKey = outcome.errorKey;
+	}
+
 	/**
 	 * The manual check: one server-side probe, then the fresh state
 	 * replaces the card's. A failed probe is not an error here -- the
@@ -699,6 +754,8 @@
 				return formAutoDownload ? $_('admin_settings_collapse_on') : $_('admin_settings_collapse_off');
 			case 'update':
 				return `${updateState?.currentVersion ?? ''} · ${formUpdateCheck.enabled ? $_('admin_settings_collapse_on') : $_('admin_settings_collapse_off')}`;
+			case 'lan':
+				return formLanDiscovery.enabled ? $_('admin_settings_collapse_on') : $_('admin_settings_collapse_off');
 		}
 	}
 </script>
@@ -1611,6 +1668,76 @@
 					class="settings__contract mt-4 pt-4 border-t border-border font-body font-normal text-[13px] leading-[1.5] text-text-faint"
 				>
 					{$_('admin_settings_models_contract')}
+				</p>
+			</div>
+		</details>
+
+		<!-- The LAN discovery switch: the mDNS announcement's one truth.
+		     The save applies to the running announcement in the same
+		     request -- no restart -- and turning it off withdraws it. -->
+		<details
+			class="settings__card group bg-card border border-border rounded-card shadow-card p-5"
+			data-testid="admin-settings-lan"
+			data-card="lan"
+			bind:open={expanded.lan}
+			ontoggle={rememberExpanded}
+		>
+			<summary
+				class="flex cursor-pointer select-none list-none items-center gap-2 -mx-2 px-2 -my-1 py-1 rounded-control transition-colors duration-(--motion-fast) ease-standard hover:bg-accent-soft/40"
+			>
+				<h2
+					class="settings__section-title flex items-center gap-2 font-display font-bold text-[17px] leading-[1.3] text-text"
+				>
+					<Radio size={18} class="settings__section-icon text-accent" aria-hidden="true" />
+					{$_('admin_settings_lan_title')}
+				</h2>
+				<span
+					class="settings__section-meta ml-1 font-body font-normal text-[13px] leading-[1.4] text-text-faint tabular-nums group-open:hidden"
+				>
+					{metaOf('lan')}
+				</span>
+				<ChevronDown
+					size={18}
+					class="ml-auto shrink-0 text-text-faint transition-transform duration-(--motion-fast) ease-standard group-open:rotate-180"
+					aria-hidden="true"
+				/>
+			</summary>
+			<div class="mt-3">
+				<p
+					class="settings__section-note mb-3.5 font-body font-normal text-[13px] leading-[1.5] text-text-faint"
+				>
+					{$_('admin_settings_lan_note')}
+				</p>
+				<form class="settings__lan flex flex-col gap-3.5" onsubmit={handleLanDiscoverySubmit}>
+					<label
+						class="settings__toggle flex items-start gap-2 font-body font-semibold text-[14px] leading-[1.4] text-text-soft cursor-pointer"
+					>
+						<input
+							class="settings__toggle-input mt-0.5 w-[18px] h-[18px] accent-accent shrink-0"
+							type="checkbox"
+							data-testid="lan-discovery-enabled"
+							bind:checked={formLanDiscovery.enabled}
+						/>
+						{$_('admin_settings_lan_enabled')}
+					</label>
+					{#if lanDiscoveryErrorKey !== ''}
+						<p
+							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
+							role="alert"
+						>
+							{errorText(lanDiscoveryErrorKey)}
+						</p>
+					{/if}
+					<div class="settings__form-actions flex justify-end mt-1">
+						<Button type="submit" disabled={savingLanDiscovery}
+							><Check size={20} aria-hidden="true" />{$_('admin_settings_lan_save')}</Button
+						>
+					</div>
+				</form>
+				<p
+					class="settings__contract mt-4 pt-4 border-t border-border font-body font-normal text-[13px] leading-[1.5] text-text-faint"
+				>
+					{$_('admin_settings_lan_contract')}
 				</p>
 			</div>
 		</details>
