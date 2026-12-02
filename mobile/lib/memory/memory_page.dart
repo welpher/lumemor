@@ -322,6 +322,10 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
           Padding(
             padding: EdgeInsets.fromLTRB(18, 10, 18, bottomInset + 16),
             child: Row(
+              // The sample's own three-up: `N / total`, the button, the hint,
+              // spread across the row. No Spacers: a Spacer is a flex sibling
+              // and would eat the hint's share of the width.
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Semantics(
                   liveRegion: true,
@@ -336,7 +340,6 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
                     ),
                   ),
                 ),
-                const Spacer(),
                 TextButton(
                   key: const ValueKey('memory-toggle'),
                   onPressed: _toggle,
@@ -356,7 +359,6 @@ class _LumemorMemoryPageState extends ConsumerState<LumemorMemoryPage>
                     ),
                   ),
                 ),
-                const Spacer(),
                 Flexible(
                   child: Text(
                     context.t('mobile_memory_hint'),
