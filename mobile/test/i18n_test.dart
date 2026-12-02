@@ -46,6 +46,19 @@ const usedKeys = [
   'mobile_name_done',
   'mobile_name_merged',
   'mobile_name_gone',
+  // The memory player (§7.16): the pin's five keys.
+  'mobile_memory_all',
+  'mobile_memory_play',
+  'mobile_memory_pause',
+  'mobile_memory_empty',
+  'mobile_memory_hint',
+  // The player's states reuse the shared faces: the §7.33 card and the
+  // album-detail loading line (a memory IS an album read).
+  'unreachable_title',
+  'unreachable_body',
+  'unreachable_action',
+  'unreachable_footnote',
+  'albums_detail_loading',
   'people_loading',
   'people_empty_title',
   'people_empty',
@@ -252,6 +265,29 @@ void main() {
       zh.t('mobile_name_meta', {'n': 6, 'years': '2023\u20132025'}),
       '6 张照片 · 最常见于 2023\u20132025',
     );
+  });
+
+  test('the memory player copy is the pin verbatim in zh', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    // §7.16 names these five, in this wording.
+    expect(zh.t('mobile_memory_all'), '全部照片');
+    expect(zh.t('mobile_memory_play'), '播放');
+    expect(zh.t('mobile_memory_pause'), '暂停');
+    expect(zh.t('mobile_memory_empty'), '这本回忆还没有照片');
+    expect(zh.t('mobile_memory_hint'), '轻点暂停 · 左右切换');
+    // The English counterparts, in the catalog's voice.
+    expect(en.t('mobile_memory_all'), 'All photos');
+    expect(en.t('mobile_memory_play'), 'Play');
+    expect(en.t('mobile_memory_pause'), 'Pause');
+    expect(en.t('mobile_memory_empty'), 'This memory has no photos yet');
+    expect(
+      en.t('mobile_memory_hint'),
+      'Tap to pause · tap the sides to switch',
+    );
+    // The cannot-open face is §7.33's card, not a new one.
+    expect(en.t('unreachable_action'), 'Back to the timeline');
+    expect(zh.t('unreachable_action'), '回到时间线');
   });
 
   test('simple placeholders, counts and sentences resolve', () {

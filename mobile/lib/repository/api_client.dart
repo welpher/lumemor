@@ -24,15 +24,24 @@ import 'viewer_models.dart';
 /// Every request goes to `<baseUrl>/api/v1` with the bearer token. No
 /// telemetry, no third-party host.
 class LumemorApiClient {
-  LumemorApiClient(Session session, {ApiHooks hooks = const ApiHooks()})
-    : _session = session,
-      _api = api.LumemorApi(
-        dio: buildLumemorDio(
-          baseUrl: session.apiRoot,
-          trust: hooks.trust,
-          onUnauthorized: hooks.onUnauthorized,
-        ),
-      ) {
+  /// [dio] is the transport seam: production leaves it null and the one
+  /// configured Dio is built here; a test injects its own adapter so the
+  /// status-code mappings (the 404 that becomes `AlbumGoneException`) are
+  /// exercised without a network.
+  LumemorApiClient(
+    Session session, {
+    ApiHooks hooks = const ApiHooks(),
+    Dio? dio,
+  }) : _session = session,
+       _api = api.LumemorApi(
+         dio:
+             dio ??
+             buildLumemorDio(
+               baseUrl: session.apiRoot,
+               trust: hooks.trust,
+               onUnauthorized: hooks.onUnauthorized,
+             ),
+       ) {
     if (session.token.isNotEmpty) {
       _api.setBearerAuth('bearerAuth', session.token);
     }
@@ -429,35 +438,49 @@ class LumemorApiClient {
   }
 
   /// `GET /albums/{id}`: one keyset page of the album's members.
+  ///
+  /// A 404 (unknown id, deleted album, withdrawn share) becomes
+  /// [AlbumGoneException]: the memory player's "cannot open" face needs the
+  /// distinction, and the album surfaces keep their generic failure line.
   Future<AlbumDetailData> fetchAlbum(
     String albumId, {
     String? cursor,
     int limit = 60,
   }) async {
-    final response = await _albums.getAlbum(
-      albumId: albumId,
-      cursor: cursor,
-      limit: limit,
-    );
-    final data = response.data;
-    if (data == null) {
-      throw const FormatException('the album detail answered no body');
+    try {
+      final response = await _albums.getAlbum(
+        albumId: albumId,
+        cursor: cursor,
+        limit: limit,
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('the album detail answered no body');
+      }
+      return _albumDetail(data);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) {
+        throw AlbumGoneException(albumId);
+      }
+      rethrow;
     }
-    return AlbumDetailData(
-      id: data.id,
-      itemCount: data.itemCount,
-      photoCount: data.photoCount,
-      nextCursor: data.nextCursor,
-      items: [
-        for (final item in data.items)
-          PhotoAsset(
-            id: item.assetId,
-            takenAt: item.asset.takenAt,
-            thumbnailUrl: _absolute(item.asset.thumbnail),
-          ),
-      ],
-    );
   }
+
+  AlbumDetailData _albumDetail(api.AlbumDetail data) => AlbumDetailData(
+    id: data.id,
+    itemCount: data.itemCount,
+    photoCount: data.photoCount,
+    nextCursor: data.nextCursor,
+    items: [
+      for (final item in data.items)
+        PhotoAsset(
+          id: item.assetId,
+          takenAt: item.asset.takenAt,
+          isVideo: item.asset.kind == api.AlbumItemAssetKindEnum.video,
+          thumbnailUrl: _absolute(item.asset.thumbnail),
+        ),
+    ],
+  );
 
   /// `GET /users/me`: the caller's own account.
   Future<MeProfile> fetchProfile() async {

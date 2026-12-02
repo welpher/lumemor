@@ -8,10 +8,10 @@ import '../backup/backup_page.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../core/tokens.dart';
+import '../memory/memory_page.dart';
 import '../repository/timeline_models.dart';
 import '../repository/timeline_repository.dart';
 import '../search/search_page.dart';
-import '../shell/bottom_sheet.dart';
 import '../shell/state_view.dart';
 import '../shell/top_bar.dart';
 import '../viewer/viewer_page.dart';
@@ -66,17 +66,10 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
   }
 
   void _openMemory(MemorySummary memory) {
-    showLumemorSheet<void>(
-      context,
-      title: memory.title,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Text(
-          context.t('nav_coming_later'),
-          style: LumemorType.caption.copyWith(color: context.colors.textSoft),
-        ),
-      ),
-    );
+    // A memory IS an album of type `memory`: the card opens the full-screen
+    // player, which reads the album detail operation (§7.16). The old
+    // "arrives later" sheet retired with this slice.
+    LumemorMemoryPage.open(context, memory);
   }
 
   void _onLongPress(PhotoAsset asset) {

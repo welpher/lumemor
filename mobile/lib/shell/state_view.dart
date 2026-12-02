@@ -11,6 +11,7 @@ class LumemorStateView extends StatelessWidget {
     this.title,
     required this.body,
     this.action,
+    this.footnote,
     this.isLoading = false,
   });
 
@@ -18,6 +19,10 @@ class LumemorStateView extends StatelessWidget {
   final String? title;
   final String body;
   final Widget? action;
+
+  /// One muted line under the action (web IA §7.33's card carries one; most
+  /// states do not).
+  final String? footnote;
   final bool isLoading;
 
   static LumemorStateView empty({
@@ -89,6 +94,20 @@ class LumemorStateView extends StatelessWidget {
               ),
             ),
             if (action != null) ...[const SizedBox(height: 16), action!],
+            if (footnote != null) ...[
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: Text(
+                  footnote!,
+                  textAlign: TextAlign.center,
+                  style: LumemorType.caption.copyWith(
+                    fontSize: 12,
+                    color: colors.textFaint,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

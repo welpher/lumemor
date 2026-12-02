@@ -9,10 +9,12 @@ import 'package:lumemor/pairing/pairing_page.dart';
 import 'package:lumemor/pairing/pairing_repository.dart';
 import 'package:lumemor/pairing/qr_scanner_view.dart';
 import 'package:lumemor/places/map_tiles.dart';
+import 'package:lumemor/repository/albums_models.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_albums_repository.dart';
 import 'support/fake_discovery.dart';
 import 'support/fake_pairing_repository.dart';
 import 'support/fake_timeline_repository.dart';
@@ -187,6 +189,73 @@ Future<void> _openSignOutSheet(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Sign out'));
   await tester.pumpAndSettle();
+}
+
+/// The memory player's four faces (§7.16). The reel is a running clock, so
+/// the pumps are explicit and the playing frame is anchored: step to the
+/// second photo, start the reel, let exactly one second of four elapse.
+Future<void> _openMemory(
+  WidgetTester tester, {
+  String theme = 'light',
+  FakeAlbumsRepository? albums,
+}) async {
+  await pumpLumemor(tester, theme: theme, albums: albums);
+  await tester.tap(find.text('2023 · Qingdao'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
+}
+
+Future<void> _openMemoryPlaying(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _openMemory(tester, theme: theme);
+  await tester.tap(find.byKey(const ValueKey('memory-next')));
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('memory-toggle')));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> _openMemoryGrid(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _openMemory(tester, theme: theme);
+  await tester.tap(find.byKey(const ValueKey('memory-grid')));
+  await tester.pump();
+}
+
+Future<void> _pumpMemoryEmpty(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _openMemory(
+    tester,
+    theme: theme,
+    albums: FakeAlbumsRepository(
+      details: {
+        'memory-qingdao': const AlbumDetailData(
+          id: 'memory-qingdao',
+          itemCount: 0,
+          photoCount: 0,
+          items: [],
+        ),
+      },
+    ),
+  );
+}
+
+Future<void> _pumpMemoryGone(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _openMemory(
+    tester,
+    theme: theme,
+    albums: FakeAlbumsRepository(gone: {'memory-qingdao'}),
+  );
 }
 
 void main() {
@@ -632,6 +701,74 @@ void main() {
     await expectLater(
       find.byType(LumemorApp),
       matchesGoldenFile('goldens/sign_out_dark.png'),
+    );
+  });
+
+  // The player and the grid sit on the viewer's media chrome (the palette's
+  // night ground with media ink), which is theme-INDEPENDENT by design: the
+  // dark pair is byte-identical to the light one on purpose. Do not "fix" the
+  // duplication -- a themed media chrome would be a design change, not a bug.
+  testWidgets('memory player, light', (tester) async {
+    await _openMemoryPlaying(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_player_light.png'),
+    );
+  });
+
+  testWidgets('memory player, dark', (tester) async {
+    await _openMemoryPlaying(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_player_dark.png'),
+    );
+  });
+
+  testWidgets('memory all-photos grid, light', (tester) async {
+    await _openMemoryGrid(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_grid_light.png'),
+    );
+  });
+
+  testWidgets('memory all-photos grid, dark', (tester) async {
+    await _openMemoryGrid(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_grid_dark.png'),
+    );
+  });
+
+  testWidgets('memory empty, light', (tester) async {
+    await _pumpMemoryEmpty(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_empty_light.png'),
+    );
+  });
+
+  testWidgets('memory empty, dark', (tester) async {
+    await _pumpMemoryEmpty(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_empty_dark.png'),
+    );
+  });
+
+  testWidgets('memory cannot open, light', (tester) async {
+    await _pumpMemoryGone(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_gone_light.png'),
+    );
+  });
+
+  testWidgets('memory cannot open, dark', (tester) async {
+    await _pumpMemoryGone(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/memory_gone_dark.png'),
     );
   });
 }
