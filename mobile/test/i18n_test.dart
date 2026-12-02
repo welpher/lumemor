@@ -141,6 +141,30 @@ const usedKeys = [
   'mobile_search_recent',
   'mobile_search_by_meaning',
   'mobile_map_tiles_unavailable',
+  // The pairing slice (§7.12): the first-run flow, the login face and the
+  // two sentences the flow reuses from the desktop's sign-in family. Every
+  // one is an existing catalog key -- the slice adds no copy of its own
+  // (README: the key gaps it reported instead).
+  'mobile_pair_scanning',
+  'mobile_pair_scanning_hint',
+  'mobile_pair_found',
+  'mobile_pair_found_hint',
+  'mobile_pair_connect',
+  'mobile_pair_rescan',
+  'mobile_pair_qr',
+  'mobile_pair_manual',
+  'login_title',
+  'login_description',
+  'login_email',
+  'login_password',
+  'login_submit',
+  'login_expired_notice',
+  'login_retry_in',
+  'auth_invalid_credentials',
+  'auth_rate_limited',
+  'pairing_token_invalid',
+  'common_cancel',
+  'action_sign_out',
 ];
 
 void main() {
@@ -258,6 +282,30 @@ void main() {
     expect(en.t('asset_video_label'), 'Video');
     // The mobile line must never promise pins: the map is not clickable.
     expect(en.t('mobile_map_tiles_unavailable'), isNot(contains('pins')));
+  });
+
+  test('the pairing copy matches the pin in both locales', () {
+    final en = LumemorI18n('en');
+    final zh = LumemorI18n('zh-Hans');
+    expect(en.t('mobile_pair_scanning'), 'Looking for your lumemor\u2026');
+    expect(en.t('mobile_pair_connect'), 'Connect');
+    expect(
+      zh.t('mobile_pair_scanning'),
+      '\u6b63\u5728\u627e\u4f60\u7684 lumemor\u2026',
+    );
+    expect(zh.t('mobile_pair_found'), '\u627e\u5230\u4e86');
+    expect(zh.t('mobile_pair_connect'), '\u8fde\u63a5');
+    expect(zh.t('login_submit'), '\u767b\u5f55');
+    // The login face is the desktop's family, not a second set of words.
+    expect(en.t('login_title'), 'Sign in');
+    expect(
+      zh.t('login_expired_notice'),
+      '\u767b\u5f55\u5df2\u8fc7\u671f\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55\u3002',
+    );
+    expect(
+      en.t('login_retry_in', {'seconds': 900}),
+      'You can try again in 900 seconds.',
+    );
   });
 
   test('missing keys are reported by has()', () {

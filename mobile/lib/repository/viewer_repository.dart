@@ -33,9 +33,12 @@ class EmptyViewerRepository implements ViewerRepository {
 }
 
 final viewerRepositoryProvider = Provider<ViewerRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptyViewerRepository();
-  return ApiViewerRepository(session: session);
+  return ApiViewerRepository(
+    session: session,
+    hooks: ref.watch(apiHooksProvider),
+  );
 });
 
 /// One asset's detail, cached while the viewer stays on that photo.

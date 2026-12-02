@@ -8,8 +8,10 @@ import 'timeline_models.dart';
 /// region's pages, one cluster's detail and the two writes the naming dialog
 /// owns (the label upsert and the merge), plus the person detail's wall.
 class ApiPeopleRepository implements PeopleRepository {
-  ApiPeopleRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+  ApiPeopleRepository({
+    required Session session,
+    ApiHooks hooks = const ApiHooks(),
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
 

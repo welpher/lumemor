@@ -39,9 +39,12 @@ class EmptyTimelineRepository implements TimelineRepository {
 }
 
 final timelineRepositoryProvider = Provider<TimelineRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptyTimelineRepository();
-  return ApiTimelineRepository(session: session);
+  return ApiTimelineRepository(
+    session: session,
+    hooks: ref.watch(apiHooksProvider),
+  );
 });
 
 final timelineProvider = FutureProvider<TimelineData>(

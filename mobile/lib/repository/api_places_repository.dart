@@ -7,8 +7,10 @@ import 'timeline_models.dart';
 /// The places surface over the HTTP client: the city listing and each city's
 /// wall (the search endpoint's place filter).
 class ApiPlacesRepository implements PlacesRepository {
-  ApiPlacesRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+  ApiPlacesRepository({
+    required Session session,
+    ApiHooks hooks = const ApiHooks(),
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
 

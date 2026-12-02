@@ -3,7 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lumemor/app.dart';
+import 'package:lumemor/core/session.dart';
+import 'package:lumemor/core/session_controller.dart';
+import 'package:lumemor/core/session_store.dart';
 import 'package:lumemor/core/theme_preference.dart';
+import 'package:lumemor/core/trust.dart';
+import 'package:lumemor/pairing/discovery.dart';
+import 'package:lumemor/pairing/pairing_repository.dart';
+import 'package:lumemor/pairing/qr_scanner_view.dart';
 import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/repository/albums_repository.dart';
 import 'package:lumemor/repository/me_repository.dart';
@@ -18,8 +25,10 @@ import 'package:lumemor/viewer/live_video.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_albums_repository.dart';
+import 'fake_discovery.dart';
 import 'fake_live_video.dart';
 import 'fake_me_repository.dart';
+import 'fake_pairing_repository.dart';
 import 'fake_people_repository.dart';
 import 'fake_places_repository.dart';
 import 'fake_search_repository.dart';
@@ -28,6 +37,14 @@ import 'fake_viewer_repository.dart';
 
 /// The golden surface: the reference phone, 1.0 device pixel ratio.
 const Size referenceSize = Size(390, 844);
+
+/// The session every widget test runs under unless it says otherwise: a
+/// paired phone, so the shell is the root (the first-run flow is reached by
+/// passing [Session.none] or a tokenless session).
+const Session testSession = Session(
+  baseUrl: 'http://192.168.1.20:8244',
+  token: 'test-token',
+);
 
 bool _fontsLoaded = false;
 bool _dateFormatsReady = false;
@@ -75,6 +92,14 @@ Future<TimelineRepository> pumpLumemor(
   MapTilesState mapTiles = MapTilesState.silent,
   String theme = 'light',
   String locale = 'en',
+  // First-run pairing (§7.12): the default is a paired phone, so every
+  // pre-existing surface keeps the shell as its root.
+  Session? session,
+  PairingRepository? pairing,
+  InstanceDiscovery? discovery,
+  QrScannerViewBuilder? qrScanner,
+  MemorySessionStore? sessionStore,
+  TrustStore? trustStore,
 }) async {
   await prepareTestEnvironment();
   // Loading a font makes the engine announce a system-fonts change; let the
@@ -92,6 +117,7 @@ Future<TimelineRepository> pumpLumemor(
   final peopleRepository = people ?? samplePeopleRepository();
   final albumsRepository = albums ?? sampleAlbumsRepository();
   final meRepository = me ?? FakeMeRepository();
+  final paired = session ?? testSession;
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -114,6 +140,22 @@ Future<TimelineRepository> pumpLumemor(
         recentSearchesProvider.overrideWith(() => RecentSearches(recents)),
         mapTilesProvider.overrideWithValue(mapTiles),
         themeStoreProvider.overrideWithValue(MemoryThemeStore(theme)),
+        // The session layer: memory stores, a fixed device id, and the
+        // scripted pairing seams.
+        sessionStoreProvider.overrideWithValue(
+          sessionStore ?? MemorySessionStore(),
+        ),
+        deviceIdProvider.overrideWithValue('test-device'),
+        trustStoreProvider.overrideWithValue(trustStore ?? MemoryTrustStore()),
+        initialSessionProvider.overrideWithValue(paired),
+        sessionRevokerProvider.overrideWithValue((session) async {}),
+        pairingRepositoryProvider.overrideWithValue(
+          pairing ?? FakePairingRepository(),
+        ),
+        discoveryProvider.overrideWithValue(
+          discovery ?? FakeDiscovery(never: true),
+        ),
+        qrScannerViewProvider.overrideWithValue(qrScanner ?? fakeQrScannerView),
       ],
       child: LumemorApp(locale: locale),
     ),

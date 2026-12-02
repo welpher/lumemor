@@ -35,9 +35,12 @@ class EmptySearchRepository implements SearchRepository {
 }
 
 final searchRepositoryProvider = Provider<SearchRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptySearchRepository();
-  return ApiSearchRepository(session: session);
+  return ApiSearchRepository(
+    session: session,
+    hooks: ref.watch(apiHooksProvider),
+  );
 });
 
 /// One page of results per request value. The search page reads the page for

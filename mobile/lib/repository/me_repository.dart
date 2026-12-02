@@ -39,9 +39,9 @@ class EmptyMeRepository implements MeRepository {
 }
 
 final meRepositoryProvider = Provider<MeRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptyMeRepository();
-  return ApiMeRepository(session: session);
+  return ApiMeRepository(session: session, hooks: ref.watch(apiHooksProvider));
 });
 
 final meProfileProvider = FutureProvider<MeProfile>(

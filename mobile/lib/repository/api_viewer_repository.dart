@@ -6,8 +6,10 @@ import 'viewer_repository.dart';
 /// The viewer over the HTTP client: the asset detail and the one-id favorite
 /// toggle (the batch endpoint's own actions).
 class ApiViewerRepository implements ViewerRepository {
-  ApiViewerRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+  ApiViewerRepository({
+    required Session session,
+    ApiHooks hooks = const ApiHooks(),
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
 

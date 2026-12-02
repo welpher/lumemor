@@ -32,9 +32,12 @@ class EmptyPlacesRepository implements PlacesRepository {
 }
 
 final placesRepositoryProvider = Provider<PlacesRepository>((ref) {
-  final session = ref.watch(devSessionProvider);
+  final session = ref.watch(sessionProvider);
   if (!session.isConfigured) return const EmptyPlacesRepository();
-  return ApiPlacesRepository(session: session);
+  return ApiPlacesRepository(
+    session: session,
+    hooks: ref.watch(apiHooksProvider),
+  );
 });
 
 /// The caller's cities, keyed by display locale (the contract joins the name

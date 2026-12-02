@@ -3,11 +3,16 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumemor/app.dart';
+import 'package:lumemor/core/session.dart';
+import 'package:lumemor/pairing/pairing_models.dart';
+import 'package:lumemor/pairing/pairing_repository.dart';
 import 'package:lumemor/places/map_tiles.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/shell/capsule_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_discovery.dart';
+import 'support/fake_pairing_repository.dart';
 import 'support/fake_timeline_repository.dart';
 import 'support/harness.dart';
 
@@ -75,6 +80,51 @@ TimelineData _finishedBackup() => sampleTimeline(
     conflictTrashDays: 28,
   ),
 );
+
+/// The first-run flow (§7.12): the phone holds no credential.
+Future<void> _pumpPairing(
+  WidgetTester tester, {
+  String theme = 'light',
+  List<DiscoveredInstance> found = const [],
+  PairingRepository? pairing,
+}) {
+  return pumpLumemor(
+    tester,
+    session: const Session.none(),
+    theme: theme,
+    discovery: FakeDiscovery(found: found),
+    pairing: pairing,
+  );
+}
+
+/// The found state, with the design's single instance card.
+Future<void> _pumpPairingFound(WidgetTester tester, {String theme = 'light'}) =>
+    _pumpPairing(tester, theme: theme, found: [sampleInstance()]);
+
+/// The error state: a scanned code the server refused.
+Future<void> _pumpPairingError(
+  WidgetTester tester, {
+  String theme = 'light',
+}) async {
+  await _pumpPairing(
+    tester,
+    theme: theme,
+    pairing: FakePairingRepository(failure: const PairingCodeRejected()),
+  );
+  await tester.tap(find.text('Scan a family member\'s code'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('fake-scan')));
+  await tester.pumpAndSettle();
+}
+
+/// The login face of the first run: a remembered instance, no credential.
+Future<void> _pumpLogin(WidgetTester tester, {String theme = 'light'}) {
+  return pumpLumemor(
+    tester,
+    theme: theme,
+    session: const Session(baseUrl: 'http://192.168.1.8:8244', token: ''),
+  );
+}
 
 void main() {
   testWidgets('timeline, light', (tester) async {
@@ -367,6 +417,92 @@ void main() {
     await expectLater(
       find.byType(LumemorApp),
       matchesGoldenFile('goldens/places_list_dark.png'),
+    );
+  });
+
+  // The first-run flow (§7.12): scanning, found, the manual sheet, the
+  // refused-code error, and the login face -- light and dark.
+  testWidgets('pairing, scanning, light', (tester) async {
+    await _pumpPairing(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_scanning_light.png'),
+    );
+  });
+
+  testWidgets('pairing, scanning, dark', (tester) async {
+    await _pumpPairing(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_scanning_dark.png'),
+    );
+  });
+
+  testWidgets('pairing, found, light', (tester) async {
+    await _pumpPairingFound(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_found_light.png'),
+    );
+  });
+
+  testWidgets('pairing, found, dark', (tester) async {
+    await _pumpPairingFound(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_found_dark.png'),
+    );
+  });
+
+  testWidgets('pairing, manual sheet, light', (tester) async {
+    await _pumpPairing(tester);
+    await tester.tap(find.text('Enter the address manually'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_manual_light.png'),
+    );
+  });
+
+  testWidgets('pairing, manual sheet, dark', (tester) async {
+    await _pumpPairing(tester, theme: 'dark');
+    await tester.tap(find.text('Enter the address manually'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_manual_dark.png'),
+    );
+  });
+
+  testWidgets('pairing, refused code, light', (tester) async {
+    await _pumpPairingError(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_error_light.png'),
+    );
+  });
+
+  testWidgets('pairing, refused code, dark', (tester) async {
+    await _pumpPairingError(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pairing_error_dark.png'),
+    );
+  });
+
+  testWidgets('login, light', (tester) async {
+    await _pumpLogin(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/login_light.png'),
+    );
+  });
+
+  testWidgets('login, dark', (tester) async {
+    await _pumpLogin(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/login_dark.png'),
     );
   });
 }

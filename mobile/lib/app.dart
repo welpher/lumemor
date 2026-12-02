@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/i18n.dart';
 import 'core/i18n_catalog.g.dart';
+import 'core/session.dart';
 import 'core/theme.dart';
 import 'core/theme_preference.dart';
 import 'core/tokens.dart';
+import 'pairing/pairing_page.dart';
 import 'shell/app_shell.dart';
 
 /// The app: tokens for both themes, the resolved locale, and the three-way
@@ -54,8 +56,25 @@ class LumemorApp extends ConsumerWidget {
             child: child ?? const SizedBox.shrink(),
           );
         },
-        home: const LumemorShell(),
+        home: const LumemorRoot(),
       ),
     );
+  }
+}
+
+/// The app's two worlds: the first-run path while the phone holds no
+/// credential (§7.12), the four-tab shell once it does.
+///
+/// Signing in, signing out and a 401 all move this boundary; no route pushes
+/// across it.
+class LumemorRoot extends ConsumerWidget {
+  const LumemorRoot({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    return session.isConfigured
+        ? const LumemorShell()
+        : const LumemorPairingFlow();
   }
 }

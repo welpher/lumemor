@@ -6,8 +6,10 @@ import 'search_repository.dart';
 /// The search surface over the HTTP client: one call per request, mapped onto
 /// the app's small page model.
 class ApiSearchRepository implements SearchRepository {
-  ApiSearchRepository({required DevSession session})
-    : _client = LumemorApiClient(session);
+  ApiSearchRepository({
+    required Session session,
+    ApiHooks hooks = const ApiHooks(),
+  }) : _client = LumemorApiClient(session, hooks: hooks);
 
   final LumemorApiClient _client;
 
