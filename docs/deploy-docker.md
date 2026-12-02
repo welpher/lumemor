@@ -106,13 +106,19 @@ bridged: the published port lets the LAN reach the server, but
 multicast does not cross the bridge, so the announcement never reaches
 the Wi-Fi. That is the network model, not a bug. Two ways out:
 
-- run the server with host networking (`network_mode: host`, dropping
-  the `ports:` mapping — it binds `:8244` on the host directly), which
-  is what a bare-metal install does anyway; or
-- keep the bridged compose and pair phones by address or by QR code.
+- keep the bridged compose and pair phones by address or by QR code — the
+  instance is fully usable this way; or
+- run the server on the host network (`network_mode: host`, dropping the
+  `ports:` mapping — it binds `:8244` on the host directly). Mind the
+  companion step: the server's `LUMEMOR_DATABASE_URL` points at the compose
+  service name `db`, and host networking takes the server off that network.
+  Publish the database on the host loopback (`ports: "127.0.0.1:5432:5432"`
+  on the `db` service) and point the URL at `127.0.0.1:5432`. Docker
+  Desktop's host networking is opt-in, so in practice this route is a Linux
+  host or a bare-metal install — where it needs no compose file at all.
 
-Either way the instance is fully usable: discovery is a convenience on
-top of the two explicit paths, never the only one.
+Discovery is a convenience on top of the two explicit paths, never the
+only one.
 
 ## Following your folders (directory albums)
 
