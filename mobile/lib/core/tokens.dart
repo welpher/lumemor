@@ -166,7 +166,11 @@ class LumemorColors {
 }
 
 /// `color-mix(in srgb, a weight, b)` over opaque colours.
-Color _mix(Color a, Color b, double weight) {
+Color _mix(Color a, Color b, double weight) => lumemorMix(a, b, weight);
+
+/// The same mix, public for the surfaces that build a wash (the heat map's
+/// water ground is `page` washed with the palette's blue-300).
+Color lumemorMix(Color a, Color b, double weight) {
   final t = weight.clamp(0.0, 1.0);
   return Color.from(
     alpha: 1,
@@ -270,6 +274,25 @@ abstract final class LumemorMetrics {
 
   /// The centred card's width on the wide side (§7.17's panel rule).
   static const double panelWidth = 480;
+
+  /// The viewer's gesture and chrome (§7.9): a horizontal drag has to cross
+  /// 48px to change photo, the Live Photo progress line is 3px, and the two
+  /// floating buttons sit on a 14% ink wash over an 8px blur (the sample's
+  /// `.m-glass`), because they are the one place a control reads over a photo.
+  static const double viewerSwipeThreshold = 48;
+  static const double liveProgressHeight = 3;
+  static const double viewerGlassBlur = 8;
+
+  /// The viewer's chrome gradients: the top scrim fades down from 72% ink, the
+  /// bottom one up from 78% (the sample's `.m-stageview__top`/`__bottom`).
+  static const double viewerTopScrim = .72;
+  static const double viewerBottomScrim = .78;
+
+  /// A place row's four-up mosaic and the heat map's share of the viewport
+  /// (§7.11): 48px of 2×2 covers, and the map band the sample gives 47%.
+  static const double placeMosaicSize = 48;
+  static const double placeMosaicGap = 2;
+  static const double placesHeatHeight = .42;
 }
 
 /// Type: the web's display face plus the mobile body face (see the header).

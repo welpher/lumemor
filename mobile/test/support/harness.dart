@@ -7,14 +7,22 @@ import 'package:lumemor/core/theme_preference.dart';
 import 'package:lumemor/repository/albums_repository.dart';
 import 'package:lumemor/repository/me_repository.dart';
 import 'package:lumemor/repository/people_repository.dart';
+import 'package:lumemor/repository/places_repository.dart';
+import 'package:lumemor/repository/search_repository.dart';
 import 'package:lumemor/repository/timeline_models.dart';
 import 'package:lumemor/repository/timeline_repository.dart';
+import 'package:lumemor/repository/viewer_repository.dart';
+import 'package:lumemor/viewer/live_video.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_albums_repository.dart';
+import 'fake_live_video.dart';
 import 'fake_me_repository.dart';
 import 'fake_people_repository.dart';
+import 'fake_places_repository.dart';
+import 'fake_search_repository.dart';
 import 'fake_timeline_repository.dart';
+import 'fake_viewer_repository.dart';
 
 /// The golden surface: the reference phone, 1.0 device pixel ratio.
 const Size referenceSize = Size(390, 844);
@@ -57,6 +65,10 @@ Future<TimelineRepository> pumpLumemor(
   PeopleRepository? people,
   AlbumsRepository? albums,
   MeRepository? me,
+  SearchRepository? search,
+  PlacesRepository? places,
+  ViewerRepository? viewer,
+  LiveVideoBuilder? liveVideo,
   String theme = 'light',
   String locale = 'en',
 }) async {
@@ -83,6 +95,18 @@ Future<TimelineRepository> pumpLumemor(
         peopleRepositoryProvider.overrideWithValue(peopleRepository),
         albumsRepositoryProvider.overrideWithValue(albumsRepository),
         meRepositoryProvider.overrideWithValue(meRepository),
+        searchRepositoryProvider.overrideWithValue(
+          search ?? sampleSearchRepository(),
+        ),
+        placesRepositoryProvider.overrideWithValue(
+          places ?? samplePlacesRepository(),
+        ),
+        viewerRepositoryProvider.overrideWithValue(
+          viewer ?? FakeViewerRepository(),
+        ),
+        liveVideoBuilderProvider.overrideWithValue(
+          liveVideo ?? fakeLiveVideoBuilder,
+        ),
         themeStoreProvider.overrideWithValue(MemoryThemeStore(theme)),
       ],
       child: LumemorApp(locale: locale),

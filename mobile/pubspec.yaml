@@ -17,6 +17,11 @@ dependencies:
   built_collection: ^5.1.1
   intl: ^0.20.3
   material_ui: ^1.1.0
+  # The viewport's motion: a Live Photo's paired video and a standalone
+  # video's transcoded stream are MP4s (`GET /assets/{id}/play`). Flutter's
+  # official plugin is the only non-hand-rolled way to decode one; a
+  # simulated progress line over the still would be a lie about what plays.
+  video_player: 2.14.0
   shared_preferences: 2.3.2
   # The contract's generated Dart client (openapi/generated/mobile). It is a
   # path dependency because the app and the contract live in one repository;

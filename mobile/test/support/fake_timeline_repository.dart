@@ -46,7 +46,12 @@ class FakeTimelineRepository implements TimelineRepository {
 /// memories. The dates are local and never "now", so the goldens stay put.
 TimelineData sampleTimeline({BackupSnapshot? backup}) {
   PhotoAsset asset(String id, DateTime takenAt, {bool live = false}) =>
-      PhotoAsset(id: id, takenAt: takenAt, isLivePhoto: live);
+      PhotoAsset(
+        id: id,
+        takenAt: takenAt,
+        isLivePhoto: live,
+        liveVideoId: live ? '$id-live' : null,
+      );
 
   return TimelineData(
     assets: [
