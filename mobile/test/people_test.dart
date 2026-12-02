@@ -13,15 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fake_people_repository.dart';
 import 'support/harness.dart';
 
-Future<void> _openPeopleTab(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(
-      of: find.byType(LumemorCapsule),
-      matching: find.text('People'),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+Future<void> _openPeopleTab(WidgetTester tester) => openTab(tester, 'People');
 
 Future<void> _openUnnamedSheet(WidgetTester tester) async {
   await _openPeopleTab(tester);
