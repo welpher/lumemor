@@ -10,10 +10,11 @@ import '../core/session.dart';
 import '../core/tokens.dart';
 import '../repository/timeline_models.dart';
 import '../repository/timeline_repository.dart';
+import '../search/search_page.dart';
 import '../shell/bottom_sheet.dart';
-import '../shell/pushed_page.dart';
 import '../shell/state_view.dart';
 import '../shell/top_bar.dart';
+import '../viewer/viewer_page.dart';
 import 'date_scrubber.dart';
 import 'memories_carousel.dart';
 import 'month_section.dart';
@@ -51,14 +52,7 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
   void _openSearch() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => LumemorPushedPage(
-          title: context.t('nav_search'),
-          backLabel: context.t('search_back'),
-          child: LumemorStateView(
-            icon: Icons.search_rounded,
-            body: context.t('nav_coming_later'),
-          ),
-        ),
+        builder: (_) => LumemorSearchPage(backLabel: context.t('search_back')),
       ),
     );
   }
@@ -94,8 +88,22 @@ class _LumemorTimelinePageState extends ConsumerState<LumemorTimelinePage> {
   void _onTap(PhotoAsset asset, {required bool selecting}) {
     if (selecting) {
       ref.read(selectionProvider.notifier).toggle(asset.id);
+      return;
     }
-    // The viewer is a later slice; a tap does nothing else in this one.
+    // The wall's own order (month → day → tile), so the viewer's counter and
+    // its swipes walk what the eye walks.
+    final months = ref.read(timelineProvider).value?.months ?? const [];
+    final ordered = [
+      for (final month in months)
+        for (final day in month.days) ...day.assets,
+    ];
+    final index = ordered.indexWhere((item) => item.id == asset.id);
+    LumemorViewerPage.open(
+      context,
+      assets: ordered.isEmpty ? [asset] : ordered,
+      index: index < 0 ? 0 : index,
+      backLabel: context.t('search_back'),
+    );
   }
 
   @override

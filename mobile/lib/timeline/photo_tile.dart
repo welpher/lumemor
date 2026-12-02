@@ -7,6 +7,7 @@ import '../core/i18n.dart';
 import '../core/tokens.dart';
 import '../repository/timeline_models.dart';
 import 'gradients.dart';
+import 'live_badge.dart';
 
 /// One square wall tile: long-press (420ms) is the selection entry, a tap
 /// toggles while selecting. The selected tile retreats to 0.9 behind a 12
@@ -168,7 +169,7 @@ class _LumemorPhotoTileState extends State<LumemorPhotoTile> {
                     right: 6,
                     child: Semantics(
                       label: context.t('asset_live_photo_label'),
-                      child: _LivePhotoBadge(color: colors.mediaInk),
+                      child: LumemorLiveBadge(color: colors.mediaInk),
                     ),
                   ),
                 Positioned(
@@ -255,53 +256,4 @@ class _CheckCircle extends StatelessWidget {
           : const SizedBox.shrink(),
     );
   }
-}
-
-/// The Live Photo mark: a dashed ring with a solid centre, top-right.
-class _LivePhotoBadge extends StatelessWidget {
-  const _LivePhotoBadge({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size(15, 15),
-      painter: _LivePhotoPainter(color),
-    );
-  }
-}
-
-class _LivePhotoPainter extends CustomPainter {
-  _LivePhotoPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final ring = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    const segments = 8;
-    const gap = 0.16;
-    final radius = size.width / 2 - 0.8;
-    for (var index = 0; index < segments; index++) {
-      final start = index * (2 * 3.141592653589793 / segments) + gap;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        start,
-        2 * 3.141592653589793 / segments - gap * 2,
-        false,
-        ring,
-      );
-    }
-    canvas.drawCircle(center, size.width * 0.16, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_LivePhotoPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
