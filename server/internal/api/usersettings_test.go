@@ -45,8 +45,8 @@ func newUserSettingsEnv(t *testing.T) *userSettingsEnv {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion})
 
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, info := loginCookie(t, router, "ada@example.com", testPassword, "user-settings-tests")
 	return &userSettingsEnv{router: router, pool: pool, cookie: cookie, sessionID: uuid.UUID(info.Id)}

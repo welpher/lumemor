@@ -458,7 +458,7 @@ func TestReresolvePlaces(t *testing.T) {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion, PlacesReruns: stub})
 
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("create admin: status = %d (body %q)", rec.Code, rec.Body.String())
 	}
 	adminCookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "places-rerun-tests")

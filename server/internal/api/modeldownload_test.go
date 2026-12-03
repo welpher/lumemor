@@ -57,8 +57,8 @@ func newModelDownloadEnv(t *testing.T) *modelDownloadEnv {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion, ModelDownloads: stub})
 
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "model-download-tests")
 	_, plainCookie := seedPlainUser(t, pool, "grace@example.com")

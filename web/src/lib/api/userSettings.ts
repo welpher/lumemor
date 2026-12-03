@@ -10,7 +10,7 @@
 // rejected field), 'internal' for a network failure or an
 // unparseable body, and 'session_expired' for a 401.
 //
-// The 200/201 bodies are structurally validated: a drifted or
+// The success bodies are structurally validated: a drifted or
 // proxied answer must never render as a broken surface -- it maps
 // to the generic failure like any other unparseable body.
 

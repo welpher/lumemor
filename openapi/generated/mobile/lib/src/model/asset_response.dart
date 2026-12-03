@@ -10,7 +10,7 @@ import 'package:built_value/serializer.dart';
 
 part 'asset_response.g.dart';
 
-/// One stored asset as the upload and idempotency endpoints return it. `state` discriminates the upload outcome: `created` (201, a new asset), `duplicate` (200, an identical live asset already existed), `trashed` (200, an identical asset sits in the trash; the body carries that asset so the client can offer restore or save-as-new). The idempotency lookup mirrors the same states: it reports what a re-upload of the content would yield, so `created` never appears there.  `notices` is absent or empty unless something needs telling: a Live Photo whose motion bytes were reused as an existing standalone video's row, or a standalone video whose bytes already play as some Live Photo's motion (the returned row is then that hidden component, still a `duplicate`). A client that ignores it leaves the user with a video that silently stopped listing on its own, so the obligation to surface each notice is part of the contract, not a presentation choice. 
+/// One stored asset as the upload and idempotency endpoints return it. Every success answers 200; `state` discriminates the upload outcome: `created` (a new asset), `duplicate` (an identical live asset already existed), `trashed` (an identical asset sits in the trash; the body carries that asset so the client can offer restore or save-as-new). The idempotency lookup mirrors the same states: it reports what a re-upload of the content would yield, so `created` never appears there.  `notices` is absent or empty unless something needs telling: a Live Photo whose motion bytes were reused as an existing standalone video's row, or a standalone video whose bytes already play as some Live Photo's motion (the returned row is then that hidden component, still a `duplicate`). A client that ignores it leaves the user with a video that silently stopped listing on its own, so the obligation to surface each notice is part of the contract, not a presentation choice. 
 ///
 /// Properties:
 /// * [id] - UUIDv7 identifier of the asset.
@@ -20,11 +20,11 @@ part 'asset_response.g.dart';
 /// * [fileSize] - Size of the stored file in bytes.
 /// * [mimeType] - Canonical content type of the stored format, for example `image/jpeg` or `video/quicktime`. 
 /// * [checksum] - SHA-256 digest of the file bytes, lowercase hex. The owner-scoped idempotency key of the upload. 
-/// * [state] - The upload outcome: `created` (201), `duplicate` (200, an identical live asset) or `trashed` (200, an identical asset in the trash). 
+/// * [state] - The upload outcome: `created` (a new asset), `duplicate` (an identical live asset) or `trashed` (an identical asset in the trash). 
 /// * [createdAt] - When the asset record was created (RFC 3339 UTC).
 /// * [takenAt] - Capture time (RFC 3339). Seeded from `deviceCreatedAt` (or the upload time when absent) and refined from EXIF by the metadata pipeline; responses render the best value the server has at answer time. 
 /// * [isTrashed] - True when the asset sits in the trash; `state: trashed` responses carry it as true so clients can offer the restore or save-as-new decision. 
-/// * [notices] - What the client must tell the user about this upload. Absent or empty when there is nothing to say; the array is informational, never a failure list. Present on a 201 `created` answer today (a Live Photo motion absorbed into an existing video); the client surfaces each entry to the user without blocking the upload. 
+/// * [notices] - What the client must tell the user about this upload. Absent or empty when there is nothing to say; the array is informational, never a failure list. Present on a `created` answer today (a Live Photo motion absorbed into an existing video); the client surfaces each entry to the user without blocking the upload. 
 @BuiltValue()
 abstract class AssetResponse implements Built<AssetResponse, AssetResponseBuilder> {
   /// UUIDv7 identifier of the asset.
@@ -56,7 +56,7 @@ abstract class AssetResponse implements Built<AssetResponse, AssetResponseBuilde
   @BuiltValueField(wireName: r'checksum')
   String get checksum;
 
-  /// The upload outcome: `created` (201), `duplicate` (200, an identical live asset) or `trashed` (200, an identical asset in the trash). 
+  /// The upload outcome: `created` (a new asset), `duplicate` (an identical live asset) or `trashed` (an identical asset in the trash). 
   @BuiltValueField(wireName: r'state')
   AssetResponseStateEnum get state;
   // enum stateEnum {  created,  duplicate,  trashed,  };
@@ -73,7 +73,7 @@ abstract class AssetResponse implements Built<AssetResponse, AssetResponseBuilde
   @BuiltValueField(wireName: r'isTrashed')
   bool get isTrashed;
 
-  /// What the client must tell the user about this upload. Absent or empty when there is nothing to say; the array is informational, never a failure list. Present on a 201 `created` answer today (a Live Photo motion absorbed into an existing video); the client surfaces each entry to the user without blocking the upload. 
+  /// What the client must tell the user about this upload. Absent or empty when there is nothing to say; the array is informational, never a failure list. Present on a `created` answer today (a Live Photo motion absorbed into an existing video); the client surfaces each entry to the user without blocking the upload. 
   @BuiltValueField(wireName: r'notices')
   BuiltList<AssetNotice>? get notices;
 
@@ -316,7 +316,7 @@ class AssetResponseKindEnum extends EnumClass {
   static AssetResponseKindEnum valueOf(String name) => _$assetResponseKindEnumValueOf(name);
 }
 
-/// The upload outcome: `created` (201), `duplicate` (200, an identical live asset) or `trashed` (200, an identical asset in the trash). 
+/// The upload outcome: `created` (a new asset), `duplicate` (an identical live asset) or `trashed` (an identical asset in the trash). 
 class AssetResponseStateEnum extends EnumClass {
 
   @BuiltValueEnumConst(wireName: r'created')

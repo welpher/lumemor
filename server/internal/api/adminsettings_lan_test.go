@@ -60,8 +60,8 @@ func newLanEnv(t *testing.T) *lanEnv {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion, LanAnnounce: announce})
 
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "lan-tests")
 	_, plainCookie := seedPlainUser(t, pool, "grace@example.com")
@@ -204,8 +204,8 @@ func TestLanDiscoverySettingsWithoutAnnouncer(t *testing.T) {
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "lan-nil-tests")
 

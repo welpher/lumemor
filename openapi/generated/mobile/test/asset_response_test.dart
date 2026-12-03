@@ -49,7 +49,7 @@ void main() {
       // TODO
     });
 
-    // The upload outcome: `created` (201), `duplicate` (200, an identical live asset) or `trashed` (200, an identical asset in the trash). 
+    // The upload outcome: `created` (a new asset), `duplicate` (an identical live asset) or `trashed` (an identical asset in the trash). 
     // String state
     test('to test the property `state`', () async {
       // TODO
@@ -73,7 +73,7 @@ void main() {
       // TODO
     });
 
-    // What the client must tell the user about this upload. Absent or empty when there is nothing to say; the array is informational, never a failure list. Present on a 201 `created` answer today (a Live Photo motion absorbed into an existing video); the client surfaces each entry to the user without blocking the upload. 
+    // What the client must tell the user about this upload. Absent or empty when there is nothing to say; the array is informational, never a failure list. Present on a `created` answer today (a Live Photo motion absorbed into an existing video); the client surfaces each entry to the user without blocking the upload. 
     // BuiltList<AssetNotice> notices
     test('to test the property `notices`', () async {
       // TODO

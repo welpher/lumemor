@@ -138,7 +138,7 @@ function wallRoutes(overrides: FetchRoute = {}): FetchRoute {
 				const body = JSON.parse(String(init.body)) as { title: string };
 				const created = summary('mem-new', { title: body.title, itemCount: 0 });
 				gainOwnCard(created);
-				return jsonResponse(201, { ...created, skipped: [] });
+				return jsonResponse(200, { ...created, skipped: [] });
 			}
 			return jsonResponse(200, { albums: wallState });
 		},
@@ -528,7 +528,7 @@ test('the create dialog POSTs the title and audience; the refetched wall gains t
 			expect(body).toEqual({ title: 'Camping 2026', audience: ['u2'] });
 			const created = summary('mem-new', { title: body.title, itemCount: 0, isShared: true });
 			gainOwnCard(created);
-			return jsonResponse(201, { ...created, skipped: [] });
+			return jsonResponse(200, { ...created, skipped: [] });
 		}
 		if (url === '/api/v1/albums') {
 			return jsonResponse(200, { albums: wallState });

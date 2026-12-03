@@ -61,8 +61,8 @@ func newAuthEnv(t *testing.T, bus *events.Bus) *authEnv {
 func (e *authEnv) createAdmin(t *testing.T, email, password string) {
 	t.Helper()
 	rec := postAdmin(t, e.router, createAdminBody(t, email, password, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin %s: status = %d, want %d (body %q)", email, rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin %s: status = %d, want %d (body %q)", email, rec.Code, http.StatusOK, rec.Body.String())
 	}
 }
 

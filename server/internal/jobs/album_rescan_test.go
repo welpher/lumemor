@@ -79,8 +79,8 @@ func (e *env) createDirectoryAlbum(t *testing.T, title, source string) uuid.UUID
 	req.AddCookie(e.cookie)
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST /albums status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /albums status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var response apigen.AlbumCreateResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
@@ -551,8 +551,8 @@ func TestAlbumRescanDuplicates(t *testing.T) {
 	}, []uploadFileFixture{
 		{field: "photo", name: "golden.jpg", content: golden},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("the seeding upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the seeding upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var uploaded apigen.AssetResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &uploaded); err != nil {
@@ -567,8 +567,8 @@ func TestAlbumRescanDuplicates(t *testing.T) {
 	}, []uploadFileFixture{
 		{field: "photo", name: "plain.jpg", content: plain},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("the trashed seeding upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the trashed seeding upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var trashedUpload apigen.AssetResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &trashedUpload); err != nil {
@@ -679,8 +679,8 @@ func TestAlbumRescanConvergesBorrowedMemberships(t *testing.T) {
 	}, []uploadFileFixture{
 		{field: "photo", name: "golden.jpg", content: golden},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("the seeding upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the seeding upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var uploaded apigen.AssetResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &uploaded); err != nil {

@@ -117,7 +117,7 @@ type sealedUpload struct {
 // collision-suffixed), and the database insert -- one row for the
 // photo, plus a linked component row for the Live Photo video --
 // decides the outcome through the unique indexes: a clean insert
-// answers 201 created; a violation routes into the lookup that
+// answers 200 created; a violation routes into the lookup that
 // answers 200 duplicate (the identical asset is live) or 200 trashed
 // (it sits in the trash), discarding the placed files the loser
 // never got to reference. The handler validates the fields before
@@ -304,11 +304,11 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 			s.logger.Info("upload absorbed an existing video as the live photo motion",
 				"owner_id", requester.userID, "asset_id", uuid.UUID(asset.ID.Bytes),
 				"motion_id", uuid.UUID(absorbedMotion.ID.Bytes))
-			s.writeJSON(w, http.StatusCreated, assetResponseWithNotices(asset, state,
+			s.writeJSON(w, http.StatusOK, assetResponseWithNotices(asset, state,
 				[]apigen.AssetNotice{motionAbsorbedNotice(*absorbedMotion)}))
 			return
 		}
-		s.writeJSON(w, http.StatusCreated, assetResponseFrom(asset, state))
+		s.writeJSON(w, http.StatusOK, assetResponseFrom(asset, state))
 		return
 	}
 	s.logger.Info("upload matched an existing asset",

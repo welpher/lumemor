@@ -438,15 +438,15 @@ export interface paths {
          *
          *     Uploads are idempotent through the owner-scoped checksum:
          *     re-uploading identical bytes never creates a second asset.
-         *     The outcome is one of three states, discriminated by the
-         *     `state` field of the response body:
+         *     Every success answers 200; the outcome is one of three states,
+         *     discriminated by the `state` field of the response body:
          *
-         *     - 201 `created`: no asset with this checksum existed; a new
+         *     - `created`: no asset with this checksum existed; a new
          *       asset was created (a Live Photo created two rows, the
          *       response describes the photo).
-         *     - 200 `duplicate`: an identical asset of the same owner is
+         *     - `duplicate`: an identical asset of the same owner is
          *       live; that asset is returned.
-         *     - 200 `trashed`: an identical asset of the same owner sits in
+         *     - `trashed`: an identical asset of the same owner sits in
          *       the trash; that asset is returned (with `isTrashed: true`)
          *       so the client can offer the user restore or save-as-new.
          *
@@ -454,7 +454,7 @@ export interface paths {
          *     when the `liveVideo` part's checksum already names a LIVE video
          *     of the same owner, the server reuses that row as the pair's
          *     motion instead of storing the bytes again. The upload still
-         *     answers 201 `created` for the photo, and the answer's
+         *     answers 200 `created` for the photo, and the answer's
          *     `notices` says what happened so the client can tell the user
          *     (the client MUST surface them). Motion bytes that exist only
          *     in the trash are never reused and never duplicated: the upload
@@ -3120,11 +3120,13 @@ export interface paths {
          *
          *     Creation is IDEMPOTENT, the assignment face's set semantics
          *     applied to the vocabulary: a name the caller already owns
-         *     converges on the tag that already exists. A fresh name
-         *     answers 201 with the new row; a name that already exists
-         *     answers 200 with the EXISTING tag -- the same id, nothing
+         *     converges on the tag that already exists. Both arms answer
+         *     200: a fresh name answers the new row, and a name that already
+         *     exists answers the EXISTING tag -- the same id, nothing
          *     written, `updatedAt` untouched -- never a 409, because the
          *     vocabulary is a set and the duplicate ask is the same ask.
+         *     The body's `assetCount` and `createdAt` are what tell the two
+         *     arms apart.
          *     Two concurrent creators converge on one row the same way
          *     (the unique constraint is the race guard). Names are
          *     distinct when their characters differ; the duplicate check
@@ -6514,8 +6516,8 @@ export interface components {
              *     `LIVE_PHOTO_MOTION_ABSORBED`: the Live Photo's motion bytes
              *     already existed as a live standalone video of this owner;
              *     that row became the pair's motion (`assetId` names it) and
-             *     no longer lists as its own asset. Carried on a 201
-             *     `created` answer.
+             *     no longer lists as its own asset. Carried on a `created`
+             *     answer.
              *
              *     `LIVE_PHOTO_MOTION_ALREADY_STORED`: the uploaded bytes
              *     already play as a Live Photo's motion, so the returned
@@ -6540,13 +6542,13 @@ export interface components {
         };
         /**
          * @description One stored asset as the upload and idempotency endpoints return
-         *     it. `state` discriminates the upload outcome: `created` (201, a
-         *     new asset), `duplicate` (200, an identical live asset already
-         *     existed), `trashed` (200, an identical asset sits in the trash;
-         *     the body carries that asset so the client can offer restore or
-         *     save-as-new). The idempotency lookup mirrors the same states:
-         *     it reports what a re-upload of the content would yield, so
-         *     `created` never appears there.
+         *     it. Every success answers 200; `state` discriminates the upload
+         *     outcome: `created` (a new asset), `duplicate` (an identical live
+         *     asset already existed), `trashed` (an identical asset sits in
+         *     the trash; the body carries that asset so the client can offer
+         *     restore or save-as-new). The idempotency lookup mirrors the same
+         *     states: it reports what a re-upload of the content would yield,
+         *     so `created` never appears there.
          *
          *     `notices` is absent or empty unless something needs telling:
          *     a Live Photo whose motion bytes were reused as an existing
@@ -6597,8 +6599,8 @@ export interface components {
              */
             checksum: string;
             /**
-             * @description The upload outcome: `created` (201), `duplicate` (200, an
-             *     identical live asset) or `trashed` (200, an identical asset
+             * @description The upload outcome: `created` (a new asset), `duplicate`
+             *     (an identical live asset) or `trashed` (an identical asset
              *     in the trash).
              * @enum {string}
              */
@@ -6625,8 +6627,8 @@ export interface components {
             /**
              * @description What the client must tell the user about this upload.
              *     Absent or empty when there is nothing to say; the array is
-             *     informational, never a failure list. Present on a 201
-             *     `created` answer today (a Live Photo motion absorbed into
+             *     informational, never a failure list. Present on a `created`
+             *     answer today (a Live Photo motion absorbed into
              *     an existing video); the client surfaces each entry to the
              *     user without blocking the upload.
              */
@@ -9997,7 +9999,7 @@ export interface operations {
         };
         responses: {
             /** @description The administrator account was created. */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10199,29 +10201,24 @@ export interface operations {
         };
         responses: {
             /**
-             * @description The upload hit the owner-scoped checksum idempotency:
-             *     `state` is `duplicate` (an identical live asset) or
-             *     `trashed` (an identical asset in the trash, returned with
-             *     `isTrashed: true` so the client can offer restore or
-             *     save-as-new). The response body is the existing asset. A
-             *     live asset that is a Live Photo's motion component also
+             * @description One success status, three outcomes, discriminated by the
+             *     `state` field of the response body:
+             *
+             *     - `created`: no asset with this checksum existed; a new
+             *       asset was created, and the response describes it. A Live
+             *       Photo also created its linked video component row, as a
+             *       separate row the response does not describe.
+             *     - `duplicate`: an identical asset of the same owner is
+             *       live; that asset is returned.
+             *     - `trashed`: an identical asset of the same owner sits in
+             *       the trash; that asset is returned with `isTrashed` true
+             *       so the client can offer restore or save-as-new.
+             *
+             *     A live asset that is a Live Photo's motion component also
              *     carries a `notices` entry saying the bytes already play
              *     there; the state stays `duplicate`.
              */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetResponse"];
-                };
-            };
-            /**
-             * @description The photo asset was created; `state` is `created`. A Live
-             *     Photo also created its linked video component row; the
-             *     response describes the photo asset.
-             */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11631,7 +11628,7 @@ export interface operations {
              *     application. The grants that landed are the request's
              *     usable ids; the `skipped` entries are the rest.
              */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12589,7 +12586,7 @@ export interface operations {
              *     honest audience report. The grants that landed are the
              *     request's usable ids; the `skipped` entries are the rest.
              */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13990,23 +13987,15 @@ export interface operations {
         };
         responses: {
             /**
-             * @description The name already belongs to the caller: the answer is
-             *     the EXISTING tag's summary, the idempotent convergence
-             *     (nothing was written, `updatedAt` untouched).
+             * @description The tag the caller may now assign. Either the name already
+             *     belonged to the caller -- the answer is the EXISTING tag's
+             *     summary, the idempotent convergence (nothing was written,
+             *     `updatedAt` untouched) -- or the name was fresh and the
+             *     answer is the new row's summary with the creation-time
+             *     zero count. The response shape is the same either way; the
+             *     body's `assetCount` and `createdAt` say which happened.
              */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TagSummary"];
-                };
-            };
-            /**
-             * @description The tag exists now; the response is its summary with the
-             *     creation-time zero count.
-             */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14747,7 +14736,7 @@ export interface operations {
              *     describes the created account; `isDisabled` is false by
              *     construction.
              */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

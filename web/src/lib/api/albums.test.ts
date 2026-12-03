@@ -253,7 +253,7 @@ test('createAlbum POSTs the title, source path and audience, and answers the rep
 				rootPath: '/Volumes/Photos/family',
 				audience: ['0192f4a1-5b6c-7d8e-9f0a-2b3c4d5e6f70']
 			});
-			return jsonResponse(201, {
+			return jsonResponse(200, {
 				...directoryCard,
 				isShared: true,
 				sourceWritable: false,
@@ -305,7 +305,7 @@ test('createAlbum POSTs the autonomy switches with the drafts it carries', async
 					audience: []
 				});
 			}
-			return jsonResponse(201, {
+			return jsonResponse(200, {
 				...directoryCard,
 				isShared: true,
 				sourceWritable: true,
@@ -348,7 +348,7 @@ test('createAlbum maps the member 403 and refuses a body without the probe fact'
 	vi.stubGlobal(
 		'fetch',
 		stubFetch({
-			'/api/v1/albums': () => jsonResponse(201, { ...directoryCard, skipped: [] })
+			'/api/v1/albums': () => jsonResponse(200, { ...directoryCard, skipped: [] })
 		})
 	);
 	expect(await createAlbum({ title: 'X', rootPath: '/Volumes/Photos', audience: [] })).toEqual({
@@ -730,7 +730,7 @@ test('createMemory posts title and audience, answering the card with the skipped
 			expect(init?.method).toBe('POST');
 			const body = JSON.parse(String(init?.body));
 			expect(body).toEqual({ title: 'Spring Festival 2026', audience: ['u2'] });
-			return jsonResponse(201, {
+			return jsonResponse(200, {
 				...createdCard,
 				skipped: [{ userId: 'u9', reason: 'invalid_account' }]
 			});
@@ -762,7 +762,7 @@ test('createMemory carries no audience field when none is picked', async () => {
 		'/api/v1/memories': (init?: RequestInit) => {
 			const body = JSON.parse(String(init?.body));
 			expect(body).toEqual({ title: 'Quiet one' });
-			return jsonResponse(201, { ...createdCard, skipped: [] });
+			return jsonResponse(200, { ...createdCard, skipped: [] });
 		}
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -794,7 +794,7 @@ test('createMemory maps the failure codes and refuses drifted bodies', async () 
 	vi.stubGlobal(
 		'fetch',
 		stubFetch({
-			'/api/v1/memories': () => jsonResponse(201, { ...ownCard, type: 'memory' })
+			'/api/v1/memories': () => jsonResponse(200, { ...ownCard, type: 'memory' })
 		})
 	);
 	expect(await createMemory({ title: 'X' })).toEqual({ ok: false, errorKey: 'internal' });

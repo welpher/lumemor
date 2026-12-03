@@ -111,10 +111,10 @@ export async function listTags(fetcher: typeof fetch = globalThis.fetch): Promis
 }
 
 /**
- * POST /api/v1/tags: create one tag, idempotently. A fresh name
- * answers 201 with the new row; a name the caller already owns
- * answers 200 with the EXISTING tag (nothing written) -- both are
- * the same outcome here: the tag the caller may now assign. The
+ * POST /api/v1/tags: create one tag, idempotently. Both arms answer
+ * 200: a fresh name answers the new row, a name the caller already
+ * owns answers the EXISTING tag (nothing written) -- the same
+ * outcome here: the tag the caller may now assign. The
  * name is trimmed server-side; the client passes it through as
  * typed (the dialog pre-trims).
  */

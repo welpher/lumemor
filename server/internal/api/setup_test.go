@@ -200,8 +200,8 @@ func TestCreateAdmin(t *testing.T) {
 		name := "  Ada Lovelace  "
 		rec := postAdmin(t, router, createAdminBody(t, "A@X.com", "correct horse battery staple", &name))
 
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 		}
 		var user apigen.User
 		if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {
@@ -369,12 +369,12 @@ func TestCreateAdminConcurrent(t *testing.T) {
 	created, conflicts := 0, 0
 	for _, code := range codes {
 		switch code {
-		case http.StatusCreated:
+		case http.StatusOK:
 			created++
 		case http.StatusConflict:
 			conflicts++
 		default:
-			t.Errorf("concurrent wizard status = %d, want %d or %d", code, http.StatusCreated, http.StatusConflict)
+			t.Errorf("concurrent wizard status = %d, want %d or %d", code, http.StatusOK, http.StatusConflict)
 		}
 	}
 	if created != 1 || conflicts != 1 {
@@ -397,8 +397,8 @@ func TestCreateAdminNameDefaultsToEmail(t *testing.T) {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion})
 
 	rec := postAdmin(t, router, `{"email":"ada@example.com","password":"correct horse battery staple"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var user apigen.User
 	if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {

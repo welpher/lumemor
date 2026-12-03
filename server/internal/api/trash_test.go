@@ -51,8 +51,8 @@ func (e *assetEnv) uploadPhotoAs(t *testing.T, cookie *http.Cookie, deviceAssetI
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload %s status = %d, want %d (body %q)", deviceAssetID, rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload %s status = %d, want %d (body %q)", deviceAssetID, rec.Code, http.StatusOK, rec.Body.String())
 	}
 	return decodeAsset(t, rec)
 }
@@ -726,8 +726,8 @@ func TestDeleteAssetSemantics(t *testing.T) {
 	req.AddCookie(env.cookie)
 	rec := httptest.NewRecorder()
 	env.router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	pair := decodeAsset(t, rec)
 
@@ -853,8 +853,8 @@ func TestTrashListSemantics(t *testing.T) {
 	req.AddCookie(env.cookie)
 	rec := httptest.NewRecorder()
 	env.router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	pair := decodeAsset(t, rec)
 	if rows := env.softDeleteAsset(t, uuid.UUID(pair.Id), adminID); rows != 2 {
@@ -1113,8 +1113,8 @@ func TestTrashEmpty(t *testing.T) {
 	pairReq.AddCookie(env.cookie)
 	pairRec := httptest.NewRecorder()
 	env.router.ServeHTTP(pairRec, pairReq)
-	if pairRec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d", pairRec.Code, http.StatusCreated)
+	if pairRec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d", pairRec.Code, http.StatusOK)
 	}
 	pair := decodeAsset(t, pairRec)
 	env.softDeleteAsset(t, uuid.UUID(pair.Id), adminID)

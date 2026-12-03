@@ -235,7 +235,7 @@ func TestDeleteUserRefusals(t *testing.T) {
 		req.AddCookie(env.cookie)
 		created := httptest.NewRecorder()
 		env.router.ServeHTTP(created, req)
-		if created.Code != http.StatusCreated {
+		if created.Code != http.StatusOK {
 			t.Fatalf("create second admin: status = %d (body %q)", created.Code, created.Body.String())
 		}
 		rec := env.deleteUser(t, env.cookie, adminID, trashBody())

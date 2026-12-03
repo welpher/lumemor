@@ -170,7 +170,7 @@ func (s *server) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeJSON(w, http.StatusCreated,
+	s.writeJSON(w, http.StatusOK,
 		adminUserFrom(user.ID, user.Name, user.Email, user.Role, user.IsDisabled, user.CreatedAt))
 }
 

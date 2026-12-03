@@ -40,7 +40,7 @@ func (e *assetEnv) provisionMountRoot(t *testing.T) string {
 // sourceDir creates one subdirectory of an external root as a
 // creation source. Tests that create several albums derive one
 // sibling each: siblings never share a path, so every creation
-// answers 201.
+// succeeds.
 func sourceDir(t *testing.T, root, name string) string {
 	t.Helper()
 	dir := filepath.Join(root, name)

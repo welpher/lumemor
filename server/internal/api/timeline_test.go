@@ -265,9 +265,9 @@ func (e *assetEnv) timelineUploadAs(t *testing.T, cookie *http.Cookie, deviceAss
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("upload as fixture user status = %d, want %d (body %q)",
-			rec.Code, http.StatusCreated, rec.Body.String())
+			rec.Code, http.StatusOK, rec.Body.String())
 	}
 	return decodeAsset(t, rec)
 }

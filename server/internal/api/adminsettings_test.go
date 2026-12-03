@@ -44,8 +44,8 @@ func newStorageSettingsEnv(t *testing.T) *storageSettingsEnv {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion})
 
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "storage-settings-tests")
 	return &storageSettingsEnv{router: router, pool: pool, cookie: cookie}
@@ -431,8 +431,8 @@ func TestTrashSettingsZeroIsImmediateDelete(t *testing.T) {
 	pool := newSetupEnv(t)
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion})
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	cookie, info := loginCookie(t, router, "ada@example.com", testPassword, "trash-settings-tests")
 
@@ -929,8 +929,8 @@ func newDerivativesEnv(t *testing.T) (*storageSettingsEnv, *fakeRebuildEnqueuer)
 	seam := &fakeRebuildEnqueuer{}
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion, DerivativesRebuilds: seam})
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "derivatives-tests")
 	return &storageSettingsEnv{router: router, pool: pool, cookie: cookie}, seam

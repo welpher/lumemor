@@ -102,13 +102,13 @@ func (e *assetEnv) createAlbumRaw(t *testing.T, cookie *http.Cookie, body string
 }
 
 // createAlbum fires POST /albums over one source path and decodes
-// the 201 body; a nil audience omits the field.
+// the response body; a nil audience omits the field.
 func (e *assetEnv) createAlbum(t *testing.T, cookie *http.Cookie, title, rootPath string, audience []uuid.UUID) apigen.AlbumCreateResponse {
 	t.Helper()
 	rec := e.createAlbumRaw(t, cookie, createAlbumBody(t, title, rootPath, audience))
-	if rec.Code != http.StatusCreated {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("POST /albums status = %d, want %d (body %q)",
-			rec.Code, http.StatusCreated, rec.Body.String())
+			rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var response apigen.AlbumCreateResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
@@ -350,7 +350,7 @@ func TestCreateAlbum(t *testing.T) {
 
 		// The request names the owner, a grantee, an unknown id and
 		// a disabled account: one lands, three skip with reasons,
-		// and the creation still answers 201.
+		// and the creation still succeeds.
 		summary := env.createAlbum(t, env.cookie, "Audience matrix", source,
 			[]uuid.UUID{adminID, graceID, unknown, disabledID, graceID})
 		albumID := uuid.UUID(summary.Id)
@@ -456,9 +456,9 @@ func TestCreateAlbumDialogSwitches(t *testing.T) {
 			t.Fatalf("marshal the create body: %v", err)
 		}
 		rec := env.createAlbumRaw(t, env.cookie, string(raw))
-		if rec.Code != http.StatusCreated {
+		if rec.Code != http.StatusOK {
 			t.Fatalf("POST /albums status = %d, want %d (body %q)",
-				rec.Code, http.StatusCreated, rec.Body.String())
+				rec.Code, http.StatusOK, rec.Body.String())
 		}
 		var response apigen.AlbumCreateResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
