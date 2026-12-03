@@ -115,8 +115,8 @@ async function saveImageSettings(api: APIRequestContext, overrides: Record<strin
 /**
  * The seed bytes carry a one-line marker: the same fixture reused
  * across scenes must be DISTINCT bytes, or the content-addressed
- * dedupe answers 200 with the existing asset instead of 201 with a
- * new one.
+ * dedupe answers `duplicate` with the existing asset instead of
+ * `created` with a new one.
  */
 function seedBytes(source: Buffer, index: number): Buffer {
 	return Buffer.concat([source, Buffer.from(`\nE33-E2E-SEED-${index}\n`)]);
@@ -143,7 +143,7 @@ async function uploadPhoto(
 			}
 		}
 	});
-	expect(response.status(), `the upload of ${name}`).toBe(201);
+	expect(response.status(), `the upload of ${name}`).toBe(200);
 	const created = (await response.json()) as { id: string };
 	return created.id;
 }
@@ -253,7 +253,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'E33 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
@@ -443,7 +443,7 @@ test.describe('the administrator scenes', () => {
 	test('scene 5: the pause holds a fresh upload without touching the request', async ({ page }) => {
 		const api = page.request;
 
-		// The thumbnail kind held. The upload REQUEST answers 201
+		// The thumbnail kind held. The upload REQUEST answers success
 		// immediately (the pause never touches the foreground): the
 		// job is what sits held.
 		await saveBudget(api, {
@@ -509,7 +509,7 @@ test.describe('the administrator scenes', () => {
 				}
 			}
 		});
-		expect(seed.status()).toBe(201);
+		expect(seed.status()).toBe(200);
 		const seeded = (await seed.json()) as { id: string };
 		const detail = await api.get(`/api/v1/assets/${seeded.id}`);
 		const asset = (await detail.json()) as { livePhotoVideoId?: string };

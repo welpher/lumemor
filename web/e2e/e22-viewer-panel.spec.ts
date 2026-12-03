@@ -124,7 +124,7 @@ async function uploadPhoto(
 			photo: { name, mimeType: 'image/jpeg', buffer: bytes }
 		}
 	});
-	expect(response.status(), `the upload of ${name}`).toBe(201);
+	expect(response.status(), `the upload of ${name}`).toBe(200);
 	const created = (await response.json()) as { id: string };
 	return created.id;
 }
@@ -174,7 +174,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'E22 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});

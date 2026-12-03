@@ -22,7 +22,7 @@
 // living in the document outside the dialogs' DOM, so the dialogs
 // never change height for them. The stack's lifecycle is owned by the
 // caller (the acceptance scripts' chaining pattern, or one fresh
-// stack per spec -- the first-run bootstrap below expects its 201);
+// stack per spec -- the first-run bootstrap below expects its success);
 // the spec itself only talks to http://localhost:8244.
 //
 // THE STACK ARRANGEMENT (the honest source fixtures, documented):
@@ -410,7 +410,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: ADMIN_NAME, email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
@@ -420,7 +420,7 @@ test.beforeAll(async ({ playwright }) => {
 	const member = await api.post('/api/v1/admin/users', {
 		data: { name: MEMBER_NAME, email: MEMBER_EMAIL, password: MEMBER_PASSWORD }
 	});
-	expect(member.status()).toBe(201);
+	expect(member.status()).toBe(200);
 	const memberBody = (await member.json()) as { id?: string };
 	memberUserId = memberBody.id ?? '';
 	expect(memberUserId).not.toBe('');
@@ -602,10 +602,10 @@ test.describe('the administrator scenes', () => {
 
 		// The write probe's honest face: the read-only bind
 		// answers sourceWritable FALSE -- a fact about the album's
-		// source, never a creation failure. The 201 landed the album;
-		// the response carries the fact.
+		// source, never a creation failure. The creation landed the
+		// album; the response carries the fact.
 		const response = await post.response();
-		expect(response?.status()).toBe(201);
+		expect(response?.status()).toBe(200);
 		const createBody = (await response?.json()) as { sourceWritable?: boolean };
 		expect(createBody.sourceWritable).toBe(false);
 
@@ -849,7 +849,7 @@ test.describe('the administrator scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: COVER_ALBUM_TITLE, rootPath: COVER_SOURCE_DIR, audience: [] }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		coverAlbumId = ((await created.json()) as { id?: string }).id ?? '';
 		expect(coverAlbumId).not.toBe('');
 		const rescan = await page.request.post(`/api/v1/albums/${coverAlbumId}/rescan`);
@@ -1285,7 +1285,7 @@ test.describe('the writable source scenes', () => {
 		// The response card also carries the landed exclusion: the
 		// album was born out of its creator's timeline.
 		const response = await post.response();
-		expect(response?.status()).toBe(201);
+		expect(response?.status()).toBe(200);
 		const createBody = (await response?.json()) as {
 			sourceWritable?: boolean;
 			inTimeline?: boolean;
@@ -1968,7 +1968,7 @@ test.describe('the removal scenes', () => {
 				}
 			}
 		});
-		expect(photoUpload.status()).toBe(201);
+		expect(photoUpload.status()).toBe(200);
 		const videoUpload = await page.request.post('/api/v1/assets', {
 			multipart: {
 				deviceAssetId: 'm3c-count-video',
@@ -1982,7 +1982,7 @@ test.describe('the removal scenes', () => {
 				}
 			}
 		});
-		expect(videoUpload.status()).toBe(201);
+		expect(videoUpload.status()).toBe(200);
 
 		// The contract's two numbers, honestly apart: `itemCount` is the
 		// collection's own size (the cover pool's cardinality),

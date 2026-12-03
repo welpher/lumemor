@@ -121,7 +121,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: ADMIN_NAME, email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
@@ -130,12 +130,12 @@ test.beforeAll(async ({ playwright }) => {
 	const grace = await api.post('/api/v1/admin/users', {
 		data: { name: GRACE_NAME, email: GRACE_EMAIL, password: MEMBER_PASSWORD }
 	});
-	expect(grace.status()).toBe(201);
+	expect(grace.status()).toBe(200);
 	graceId = ((await grace.json()) as { id: string }).id;
 	const yun = await api.post('/api/v1/admin/users', {
 		data: { name: YUN_NAME, email: YUN_EMAIL, password: MEMBER_PASSWORD }
 	});
-	expect(yun.status()).toBe(201);
+	expect(yun.status()).toBe(200);
 
 	// The member's photo, uploaded through her own session: the row is
 	// hers, which is the whole point of the transfer arm. The asset's
@@ -159,7 +159,7 @@ test.beforeAll(async ({ playwright }) => {
 			}
 		}
 	});
-	expect([200, 201]).toContain(upload.status());
+	expect(upload.status()).toBe(200);
 	photoId = ((await upload.json()) as { id: string }).id;
 
 	// The administrator's memory, shared with the member: the share is
@@ -167,7 +167,7 @@ test.beforeAll(async ({ playwright }) => {
 	const memory = await api.post('/api/v1/memories', {
 		data: { title: 'W3 shared memory', audience: [graceId] }
 	});
-	expect(memory.status()).toBe(201);
+	expect(memory.status()).toBe(200);
 	const created = (await memory.json()) as { id: string; skipped: unknown[] };
 	sharedAlbumId = created.id;
 	expect(created.skipped).toHaveLength(0);

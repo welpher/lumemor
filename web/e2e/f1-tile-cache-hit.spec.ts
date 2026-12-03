@@ -138,7 +138,7 @@ async function uploadSeed(api: APIRequestContext, index: number, wide: Buffer, t
 			}
 		}
 	});
-	expect(response.status(), `the upload of ${name}`).toBe(201);
+	expect(response.status(), `the upload of ${name}`).toBe(200);
 	const created = (await response.json()) as { id: string };
 	return created.id;
 }
@@ -239,7 +239,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'F1 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 

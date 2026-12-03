@@ -29,7 +29,7 @@
 //     file turning invisible under content dedup) cannot happen.
 //
 // The stack's lifecycle is owned by the caller (one fresh stack per
-// spec -- the first-run bootstrap below expects its 201); the spec
+// spec -- the first-run bootstrap below expects its success); the spec
 // itself only talks to http://localhost:8244.
 //
 // THE STACK ARRANGEMENT: the repository's compose file binds two
@@ -183,7 +183,7 @@ async function createAlbum(request: APIRequestContext, title: string, rootPath: 
 	const response = await request.post('/api/v1/albums', {
 		data: { title, rootPath, inTimeline: true }
 	});
-	expect(response.status()).toBe(201);
+	expect(response.status()).toBe(200);
 	const body = (await response.json()) as { id?: string };
 	expect(body.id).toBeTruthy();
 	return body.id ?? '';
@@ -228,7 +228,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: ADMIN_NAME, email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
@@ -275,7 +275,7 @@ test.describe('the admin scenes', () => {
 
 	test('scene 2: the uploaded copy is the timeline tile and the only copy', async ({ page }) => {
 		const upload = await uploadFile(page.request, DUAL_HOME_SOURCE, DUAL_HOME_NAME, 'e42-dual-home');
-		expect(upload.status).toBe(201);
+		expect(upload.status).toBe(200);
 		expect(upload.body.state).toBe('created');
 		uploadId = upload.body.id ?? '';
 		expect(uploadId).not.toBe('');
@@ -400,7 +400,7 @@ test.describe('the admin scenes', () => {
 		// The re-upload lands: the dead row is replaced by the fresh
 		// uploaded copy, in My photos this time.
 		const landed = await uploadFile(page.request, REVERSE_SOURCE, REVERSE_NAME, 'e42-reverse');
-		expect(landed.status).toBe(201);
+		expect(landed.status).toBe(200);
 		expect(landed.body.state).toBe('created');
 		reverseUploadId = landed.body.id ?? '';
 		expect(reverseUploadId).not.toBe(reversePositionId);

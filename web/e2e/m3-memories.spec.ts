@@ -261,7 +261,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: ADMIN_NAME, email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
@@ -271,14 +271,14 @@ test.beforeAll(async ({ playwright }) => {
 	const creator = await api.post('/api/v1/admin/users', {
 		data: { name: CREATOR_NAME, email: CREATOR_EMAIL, password: CREATOR_PASSWORD }
 	});
-	expect(creator.status()).toBe(201);
+	expect(creator.status()).toBe(200);
 	creatorUserId = ((await creator.json()) as { id?: string }).id ?? '';
 	expect(creatorUserId).not.toBe('');
 
 	const sharee = await api.post('/api/v1/admin/users', {
 		data: { name: SHAREE_NAME, email: SHAREE_EMAIL, password: SHAREE_PASSWORD }
 	});
-	expect(sharee.status()).toBe(201);
+	expect(sharee.status()).toBe(200);
 	shareeUserId = ((await sharee.json()) as { id?: string }).id ?? '';
 	expect(shareeUserId).not.toBe('');
 	await api.dispose();
@@ -336,7 +336,7 @@ test.describe('the administrator scenes', () => {
 		const create = await page.request.post('/api/v1/albums', {
 			data: { title: SOURCE_ALBUM_TITLE, rootPath: SOURCE_DIR, audience: [creatorUserId] }
 		});
-		expect(create.status()).toBe(201);
+		expect(create.status()).toBe(200);
 		const createBody = (await create.json()) as {
 			id?: string;
 			sourceWritable?: boolean;
@@ -480,7 +480,7 @@ test.describe('the creator scenes', () => {
 					}
 				}
 			});
-			expect(upload.status()).toBe(201);
+			expect(upload.status()).toBe(200);
 			const body = (await upload.json()) as { id?: string };
 			if (seed.name === OWN_A_NAME) {
 				ownAId = body.id ?? '';
@@ -558,7 +558,7 @@ test.describe('the creator scenes', () => {
 		// directly (the acknowledgment face belongs to the honest
 		// problems alone).
 		const response = await post.response();
-		expect(response?.status()).toBe(201);
+		expect(response?.status()).toBe(200);
 		const createBody = (await response?.json()) as { id?: string; skipped?: string[] };
 		expect(createBody.skipped).toEqual([]);
 		await expect(dialog).toHaveCount(0);
@@ -1220,7 +1220,7 @@ test.describe('the closing scenes', () => {
 					}
 				}
 			});
-			expect(upload.status()).toBe(201);
+			expect(upload.status()).toBe(200);
 			coverIds.push(((await upload.json()) as { id?: string }).id ?? '');
 		}
 		expect(coverIds.filter((id) => id !== '')).toHaveLength(6);
@@ -1228,7 +1228,7 @@ test.describe('the closing scenes', () => {
 		const created = await page.request.post('/api/v1/memories', {
 			data: { title: COVER_MEMORY_TITLE, audience: [] }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		const coverMemoryId = ((await created.json()) as { id?: string }).id ?? '';
 		expect(coverMemoryId).not.toBe('');
 		const added = await page.request.post(`/api/v1/albums/${coverMemoryId}/items`, {

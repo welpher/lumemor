@@ -131,7 +131,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'E43 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 
@@ -230,7 +230,7 @@ test.describe('the administrator scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: ALBUM_TITLE, rootPath: SOURCE_DIR, audience: [] }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		await waitRun(page, 'album_rescan', 'succeeded', new Set(), SCAN_TIMEOUT_MS);
 
 		await page.goto('/admin/jobs');
@@ -265,7 +265,7 @@ test.describe('the administrator scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: STAGED_ALBUM, rootPath: STAGED_DIR, audience: [] }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		await waitRun(page, 'album_rescan', 'succeeded', new Set(), SCAN_TIMEOUT_MS);
 
 		// The bytes: one real fixture repeated under distinct names.

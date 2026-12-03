@@ -89,7 +89,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'E41 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 
@@ -216,7 +216,7 @@ test.describe('the administrator scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: ALBUM_TITLE, rootPath: SOURCE_DIR, audience: [] }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 
 		// The first scan converges succeeded (four photos).
 		await expect
