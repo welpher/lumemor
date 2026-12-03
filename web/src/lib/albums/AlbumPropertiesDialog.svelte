@@ -140,16 +140,19 @@
 
 	// The source tag's two faces: the folder's own writability, the
 	// same fact the deletability row reads. The writable face keeps
-	// the established accent pill; the read-only face is the
-	// warning-tint pill (a fact, not an error -- tokens only, so the
-	// dark theme's own warning pair carries it). Absence reads as
-	// read-only; the writable face is never inferred.
+	// the established accent pill; the read-only face carries the
+	// warning tint on its GROUND and EDGE alone and keeps its ink on
+	// the text tier -- the house's warning shape (yellow ground, dark
+	// text), because amber text on the cream ground reads at ~2.7:1
+	// and fails AA at this size. Tokens only, so both themes carry
+	// their own pair. Absence reads as read-only; the writable face
+	// is never inferred.
 	const sourceWritableTag = $derived(sourceWritable === true);
 	const sourceTagKey = $derived(sourceWritableTag ? 'albums_source_tag_rw' : 'albums_source_tag_ro');
 	const sourceTagTone = $derived(
 		sourceWritableTag
 			? 'text-accent-soft-text bg-accent-soft'
-			: 'text-warning-text bg-[color-mix(in_srgb,var(--color-warning)_22%,transparent)] border border-[color-mix(in_srgb,var(--color-warning)_55%,transparent)]'
+			: 'text-text bg-[color-mix(in_srgb,var(--color-warning)_22%,transparent)] border border-[color-mix(in_srgb,var(--color-warning)_55%,transparent)]'
 	);
 
 	function submit(): void {
@@ -184,8 +187,10 @@
 			     no field for it) and the tag states the folder's own
 			     writability -- the same fact the deletability row
 			     reads, made visible. Absent reads as read-only; the
-			     folder glyph keeps its accent color, the tag carries
-			     the state. -->
+			     folder glyph keeps its accent color, and only the
+			     read-only tag's ground and edge carry the warning
+			     tint -- its ink stays on the text tier, so the label
+			     stays readable in both themes. -->
 			<div
 				class="album-form__source flex items-center gap-2 px-3 py-2.5 bg-page border border-border rounded-control"
 			>

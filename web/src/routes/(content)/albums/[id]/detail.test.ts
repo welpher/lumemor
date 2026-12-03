@@ -997,10 +997,15 @@ test('the directory properties dialog tags a read-only source', async () => {
 	const source = dialog?.querySelector<HTMLElement>('.album-form__source');
 	expect(source?.querySelector('.album-form__source-path')?.textContent).toBe('/Volumes/Photos/family');
 	// The honest tag: the folder's write capability, not the path's
-	// editability.
+	// editability. The warning tint lives on the GROUND and EDGE; the
+	// ink stays on the text tier -- amber text on this cream ground
+	// reads ~2.7:1 and would fail AA at 11px.
 	const tag = source?.querySelector<HTMLElement>('.album-form__source-tag');
 	expect(tag?.textContent).toBe('Source · read-only');
-	expect(tag?.className).toContain('text-warning-text');
+	expect(tag?.className).toContain('text-text');
+	expect(tag?.className).not.toContain('text-warning-text');
+	expect(tag?.className).toContain('var(--color-warning)_22%');
+	expect(tag?.className).toContain('var(--color-warning)_55%');
 	expect(tag?.className).not.toContain('bg-accent-soft');
 	expect(dialog?.querySelector('[data-testid="album-deletable-toggle"]')).toBeNull();
 	unmount(page);
