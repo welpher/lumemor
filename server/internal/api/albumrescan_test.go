@@ -72,8 +72,8 @@ func newRescanEnv(t *testing.T) *rescanEnv {
 		AlbumRescans: stub,
 	})
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "rescan-tests")
 	var adminID uuid.UUID

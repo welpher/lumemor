@@ -99,7 +99,7 @@ async function uploadPortrait(page: Page, file: string, name: string, takenAt: s
 			}
 		}
 	});
-	expect(upload.status()).toBe(201);
+	expect(upload.status()).toBe(200);
 }
 
 /** The caller's unnamed region as one sorted list of face counts. */
@@ -133,7 +133,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'E39 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 
@@ -175,7 +175,7 @@ test.describe('the admin scenes', () => {
 		const member = await page.request.post('/api/v1/admin/users', {
 			data: { email: MEMBER_EMAIL, password: MEMBER_PASSWORD }
 		});
-		expect(member.status()).toBe(201);
+		expect(member.status()).toBe(200);
 
 		// The A pair uploads (the admin's own copies).
 		await uploadPortrait(page, PORTRAIT_A1, PHOTO_A1_NAME, '2026-01-01T12:00:00Z');

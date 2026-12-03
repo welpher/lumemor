@@ -221,13 +221,13 @@ func createMemoryBody(t *testing.T, title string, audience []uuid.UUID, extra st
 	return body + "}"
 }
 
-// createMemory fires POST /memories and decodes the 201 body.
+// createMemory fires POST /memories and decodes the response body.
 func (e *assetEnv) createMemory(t *testing.T, cookie *http.Cookie, title string, audience []uuid.UUID) apigen.MemoryCreateResponse {
 	t.Helper()
 	rec := e.createMemoryRaw(t, cookie, createMemoryBody(t, title, audience, ""))
-	if rec.Code != http.StatusCreated {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("POST /memories status = %d, want %d (body %q)",
-			rec.Code, http.StatusCreated, rec.Body.String())
+			rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var response apigen.MemoryCreateResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
@@ -330,9 +330,9 @@ func TestMemoryCreation(t *testing.T) {
 		// shape's own -- no error, no home.
 		created := env.createMemoryRaw(t, env.cookie,
 			createMemoryBody(t, "Shape probe", nil, `"rootPath":"/Volumes/Photos","allowAppWrites":false,"inTimeline":true`))
-		if created.Code != http.StatusCreated {
+		if created.Code != http.StatusOK {
 			t.Fatalf("POST /memories status = %d, want %d (body %q)",
-				created.Code, http.StatusCreated, created.Body.String())
+				created.Code, http.StatusOK, created.Body.String())
 		}
 		var response apigen.MemoryCreateResponse
 		if err := json.Unmarshal(created.Body.Bytes(), &response); err != nil {
@@ -367,9 +367,9 @@ func TestMemoryCreation(t *testing.T) {
 		// The bound itself is inclusive: 64 runes land, counted
 		// over runes so multi-byte titles stay within it.
 		rec = env.createMemoryRaw(t, env.cookie, createMemoryBody(t, strings.Repeat("梦", 64), nil, ""))
-		if rec.Code != http.StatusCreated {
+		if rec.Code != http.StatusOK {
 			t.Errorf("POST /memories of a 64-rune title status = %d, want %d (body %q)",
-				rec.Code, http.StatusCreated, rec.Body.String())
+				rec.Code, http.StatusOK, rec.Body.String())
 		}
 	})
 

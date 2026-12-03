@@ -122,7 +122,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'E20 E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
@@ -130,7 +130,7 @@ test.beforeAll(async ({ playwright }) => {
 	const other = await api.post('/api/v1/admin/users', {
 		data: { name: 'Grace Hopper', email: OTHER_EMAIL, password: OTHER_PASSWORD }
 	});
-	expect(other.status()).toBe(201);
+	expect(other.status()).toBe(200);
 	await api.dispose();
 });
 
@@ -308,7 +308,7 @@ test.describe('the administrator scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: 'E20 vanishing source', rootPath: VANISH_MOUNT_DIR }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		const album = (await created.json()) as { id?: string };
 		const albumId = album.id ?? '';
 		expect(albumId).not.toBe('');

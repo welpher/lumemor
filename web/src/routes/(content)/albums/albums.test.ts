@@ -123,7 +123,7 @@ function wallRoutes(overrides: FetchRoute = {}): FetchRoute {
 				// The creation answer always carries the honest skipped
 				// report and the write probe's fact (writable here; the
 				// read-only arm is its own test below).
-				return jsonResponse(201, { ...created, skipped: [], sourceWritable: true });
+				return jsonResponse(200, { ...created, skipped: [], sourceWritable: true });
 			}
 			return jsonResponse(200, { albums: wallState });
 		},
@@ -812,7 +812,7 @@ test('the create dialog surfaces the honest skipped report before closing', asyn
 			'/api/v1/albums': (init?: RequestInit) => {
 				if (init?.method === 'POST') {
 					gainOwnCard(created);
-					return jsonResponse(201, created);
+					return jsonResponse(200, created);
 				}
 				return jsonResponse(200, { albums: wallState });
 			},
@@ -871,7 +871,7 @@ test('a read-only source lands as a created album with the honest feedback, neve
 			'/api/v1/albums': (init?: RequestInit) => {
 				if (init?.method === 'POST') {
 					gainOwnCard(created);
-					return jsonResponse(201, created);
+					return jsonResponse(200, created);
 				}
 				return jsonResponse(200, { albums: wallState });
 			}

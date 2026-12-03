@@ -292,7 +292,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'M2d E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 
@@ -430,7 +430,7 @@ test.describe('the signed-in scenes', () => {
 				}
 			}
 		});
-		expect(seed.status()).toBe(201);
+		expect(seed.status()).toBe(200);
 		const seeded = (await seed.json()) as { id: string };
 		livePhotoId = seeded.id;
 		// The upload response carries the row's identity but not the
@@ -888,7 +888,7 @@ test.describe('the signed-in scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: 'Read-only source', rootPath: '/mnt/e2e-source/coastal-week', audience: [] }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		const album = (await created.json()) as { id: string; sourceWritable?: boolean };
 		expect(album.sourceWritable).toBe(false);
 
@@ -945,7 +945,7 @@ test.describe('the signed-in scenes', () => {
 				}
 			}
 		});
-		expect(upload.status()).toBe(201);
+		expect(upload.status()).toBe(200);
 		const png = (await upload.json()) as { id: string };
 		const pngDetail = (await (await page.request.get(`/api/v1/assets/${png.id}?locale=en`)).json()) as {
 			metadataSupported?: boolean;

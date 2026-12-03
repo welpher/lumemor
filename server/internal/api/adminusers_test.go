@@ -52,8 +52,8 @@ func newAdminUserEnv(t *testing.T) *adminUserEnv {
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion})
 
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "admin-users-tests")
 
@@ -354,8 +354,8 @@ func TestCreateUser(t *testing.T) {
 	t.Run("CreatesUserWithSyncAlbum", func(t *testing.T) {
 		name := "  Kid Hopper  "
 		rec := env.postUser(t, env.cookie, adminCreateUserBody(t, "Kid@Example.com", testPassword, &name, nil))
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 		}
 		var user apigen.AdminUserResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {
@@ -410,8 +410,8 @@ func TestCreateUser(t *testing.T) {
 	t.Run("CreatesSecondAdminWithRole", func(t *testing.T) {
 		adminRole := apigen.UserRoleAdmin
 		rec := env.postUser(t, env.cookie, adminCreateUserBody(t, "root@example.com", testPassword, nil, &adminRole))
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 		}
 		var user apigen.AdminUserResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {
@@ -424,8 +424,8 @@ func TestCreateUser(t *testing.T) {
 
 	t.Run("NameDefaultsToEmail", func(t *testing.T) {
 		rec := env.postUser(t, env.cookie, adminCreateUserBody(t, "noname@example.com", testPassword, nil, nil))
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 		}
 		var user apigen.AdminUserResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {
@@ -450,8 +450,8 @@ func TestCreateUser(t *testing.T) {
 
 		// A second POST of an address this endpoint itself created.
 		created := env.postUser(t, env.cookie, adminCreateUserBody(t, "twin@example.com", testPassword, nil, nil))
-		if created.Code != http.StatusCreated {
-			t.Fatalf("first create: status = %d, want %d", created.Code, http.StatusCreated)
+		if created.Code != http.StatusOK {
+			t.Fatalf("first create: status = %d, want %d", created.Code, http.StatusOK)
 		}
 		duplicate := env.postUser(t, env.cookie, adminCreateUserBody(t, "twin@example.com", testPassword, nil, nil))
 		if duplicate.Code != http.StatusConflict {

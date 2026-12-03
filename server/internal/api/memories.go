@@ -107,7 +107,7 @@ func (s *server) CreateMemory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeJSON(w, http.StatusCreated, memoryCreateResponse(summary, skipped))
+	s.writeJSON(w, http.StatusOK, memoryCreateResponse(summary, skipped))
 }
 
 // memoryCreateResponse widens one wall card with the creation's

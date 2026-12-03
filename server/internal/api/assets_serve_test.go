@@ -677,7 +677,7 @@ func TestAssetDetailInfoPanelFaces(t *testing.T) {
 }
 
 // TestGetAssetThumbnailNotReady pins the derived-file-miss state: the
-// asset exists (the upload answered 201) but the thumbnail job has not
+// asset exists (the upload answered 200 created) but the thumbnail job has not
 // produced its file -- the environment wires no queue, so nothing ever
 // runs. The answer is 404 ASSET_NOT_READY, not ASSET_NOT_FOUND: the
 // client keeps the asset and waits for asset.ready. The original, by

@@ -99,8 +99,8 @@ func newAssetEnvWithClock(t *testing.T, uploadLimit int64, now func() time.Time)
 	// The owner of every upload: the first administrator, signed in
 	// through the wizard and the login it fronts.
 	rec := postAdmin(t, router, createAdminBody(t, "ada@example.com", testPassword, nil))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	cookie, _ := loginCookie(t, router, "ada@example.com", testPassword, "asset-tests")
 	env.cookie = cookie
@@ -370,7 +370,7 @@ func countAssetUploadedEvents(t *testing.T, bus *events.Bus) int {
 }
 
 // TestUploadAssetCreateState walks the created state of the upload
-// idempotency end to end: the 201 response, the asset row with its
+// idempotency end to end: the `created` response, the asset row with its
 // content-addressed file on disk, the EXIF placeholder sidecar, and
 // the asset.uploaded event on the activity bus.
 func TestUploadAssetCreateState(t *testing.T) {
@@ -395,8 +395,8 @@ func TestUploadAssetCreateState(t *testing.T) {
 		"deviceTimeZone":  "Asia/Shanghai",
 	}, []assetUploadFile{{field: "photo", name: "IMG_1234.jpg", content: payload}})
 
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	asset := decodeAsset(t, rec)
 
@@ -516,8 +516,8 @@ func TestUploadAssetDuplicateState(t *testing.T) {
 	files := []assetUploadFile{{field: "photo", name: "IMG_1234.jpg", content: payload}}
 
 	first := env.postUpload(t, fields, files)
-	if first.Code != http.StatusCreated {
-		t.Fatalf("first upload status = %d, want %d (body %q)", first.Code, http.StatusCreated, first.Body.String())
+	if first.Code != http.StatusOK {
+		t.Fatalf("first upload status = %d, want %d (body %q)", first.Code, http.StatusOK, first.Body.String())
 	}
 	created := decodeAsset(t, first)
 
@@ -644,8 +644,8 @@ func TestUploadAssetPositionRows(t *testing.T) {
 	// The upload now REPLACES the dead row: the fresh blob row lands
 	// (created), and the orphan mark is gone.
 	rec = env.postUpload(t, fields, files)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload over the orphan mark status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload over the orphan mark status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	created := decodeAsset(t, rec)
 	if created.State != apigen.Created {
@@ -693,6 +693,7 @@ func TestUploadAssetConcurrent(t *testing.T) {
 	// the two requests are genuinely in flight at the same time.
 	start := make(chan struct{})
 	codes := make([]int, len(bodies))
+	states := make([]string, len(bodies))
 	var wg sync.WaitGroup
 	for i := range bodies {
 		wg.Add(1)
@@ -705,24 +706,35 @@ func TestUploadAssetConcurrent(t *testing.T) {
 			rec := httptest.NewRecorder()
 			env.router.ServeHTTP(rec, req)
 			codes[i] = rec.Code
+			var body apigen.AssetResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err == nil {
+				states[i] = string(body.State)
+			}
 		}(i)
 	}
 	close(start)
 	wg.Wait()
 
+	// One success status covers both outcomes, so the outcome is read
+	// from the body's `state`: exactly one `created` and one
+	// `duplicate`.
 	created, duplicate := 0, 0
-	for _, code := range codes {
-		switch code {
-		case http.StatusCreated:
+	for i, code := range codes {
+		if code != http.StatusOK {
+			t.Errorf("concurrent upload status = %d, want %d (codes %v)", code, http.StatusOK, codes)
+			continue
+		}
+		switch states[i] {
+		case "created":
 			created++
-		case http.StatusOK:
+		case "duplicate":
 			duplicate++
 		default:
-			t.Errorf("concurrent upload status = %d, want %d or %d", code, http.StatusCreated, http.StatusOK)
+			t.Errorf("concurrent upload state = %q, want created or duplicate (states %v)", states[i], states)
 		}
 	}
 	if created != 1 || duplicate != 1 {
-		t.Errorf("concurrent upload outcomes = %d created / %d duplicate, want exactly 1/1 (codes %v)", created, duplicate, codes)
+		t.Errorf("concurrent upload outcomes = %d created / %d duplicate, want exactly 1/1 (states %v)", created, duplicate, states)
 	}
 	if got := env.queryInt(t, "SELECT count(*) FROM assets"); got != 1 {
 		t.Errorf("assets rows = %d after concurrent uploads, want 1", got)
@@ -750,8 +762,8 @@ func TestUploadAssetLivePhoto(t *testing.T) {
 		{field: "liveVideo", name: "IMG_2000.mov", content: video},
 	})
 
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	asset := decodeAsset(t, rec)
 	if asset.Kind != apigen.AssetResponseKindImage {
@@ -937,8 +949,8 @@ func TestUploadAssetEnqueueFailureStillCreated(t *testing.T) {
 		"deviceAssetId": "device-noqueue",
 		"fileName":      "IMG_noqueue.jpg",
 	}, []assetUploadFile{{field: "photo", name: "IMG_noqueue.jpg", content: content}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload with failing queue status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload with failing queue status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
 	asset := env.assetByChecksum(t, sha256Hex(content))
@@ -1441,8 +1453,8 @@ func TestUploadRouteOutsideTimeoutAndBodyLimit(t *testing.T) {
 	rec := httptest.NewRecorder()
 	short.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("slow large upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("slow large upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	asset := decodeAsset(t, rec)
 	if asset.State != apigen.Created {
@@ -1627,8 +1639,8 @@ func TestUploadAmbiguousCommitKeepsOriginals(t *testing.T) {
 		"deviceAssetId": "device-ambiguous-2",
 		"fileName":      "IMG_KEPT.jpg",
 	}, []assetUploadFile{{field: "photo", name: "IMG_KEPT.jpg", content: jpegFixture(t)}})
-	if created.Code != http.StatusCreated {
-		t.Fatalf("follow-up upload status = %d, want %d (body %q)", created.Code, http.StatusCreated, created.Body.String())
+	if created.Code != http.StatusOK {
+		t.Fatalf("follow-up upload status = %d, want %d (body %q)", created.Code, http.StatusOK, created.Body.String())
 	}
 	row := env.assetByChecksum(t, sha256Hex(jpegFixture(t)))
 	result, err = maintenance.SweepOrphanOriginals(context.Background(), env.queries, env.dataDir, 0, time.Now())
@@ -1686,7 +1698,7 @@ func TestSettleAmbiguousCommit(t *testing.T) {
 // the same owner does not store a second copy. The part is not placed,
 // no second row appears, the existing row becomes the pair's component
 // (the same hide write the extraction reuse and the identifier pairing
-// apply), the still commits with 201 created, and the response carries
+// apply), the still commits with `created`, and the response carries
 // exactly one notice naming the reused row -- the standalone video
 // stopped listing, and the user has to be told.
 func TestUploadLivePhotoAbsorbsStandaloneVideo(t *testing.T) {
@@ -1699,9 +1711,9 @@ func TestUploadLivePhotoAbsorbsStandaloneVideo(t *testing.T) {
 		"deviceAssetId": "device-absorb-standalone",
 		"fileName":      "clip.mov",
 	}, []assetUploadFile{{field: "photo", name: "clip.mov", content: video}})
-	if standalone.Code != http.StatusCreated {
+	if standalone.Code != http.StatusOK {
 		t.Fatalf("standalone video upload status = %d, want %d (body %q)",
-			standalone.Code, http.StatusCreated, standalone.Body.String())
+			standalone.Code, http.StatusOK, standalone.Body.String())
 	}
 	standaloneRow := env.assetByChecksum(t, videoChecksum)
 	if standaloneRow.MediaKind != dbgen.MediaKindVideo || standaloneRow.IsComponent {
@@ -1716,8 +1728,8 @@ func TestUploadLivePhotoAbsorbsStandaloneVideo(t *testing.T) {
 		{field: "photo", name: "IMG_ABSORB.jpg", content: still},
 		{field: "liveVideo", name: "IMG_ABSORB.mov", content: video},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	created := decodeAsset(t, rec)
 	if created.State != apigen.Created {
@@ -1792,9 +1804,9 @@ func TestUploadLivePhotoTrashedMotionConflicts(t *testing.T) {
 		"deviceAssetId": "device-conflict-standalone",
 		"fileName":      "clip.mov",
 	}, []assetUploadFile{{field: "photo", name: "clip.mov", content: video}})
-	if standalone.Code != http.StatusCreated {
+	if standalone.Code != http.StatusOK {
 		t.Fatalf("standalone video upload status = %d, want %d (body %q)",
-			standalone.Code, http.StatusCreated, standalone.Body.String())
+			standalone.Code, http.StatusOK, standalone.Body.String())
 	}
 	standaloneRow := env.assetByChecksum(t, videoChecksum)
 	if rows := env.softDeleteAsset(t, uuid.UUID(standaloneRow.ID.Bytes), adminID); rows != 1 {
@@ -1872,8 +1884,8 @@ func TestUploadLivePhotoIgnoresExternalMotionBytes(t *testing.T) {
 		{field: "photo", name: "IMG_EXTERNAL.jpg", content: still},
 		{field: "liveVideo", name: "IMG_EXTERNAL.mov", content: video},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	created := decodeAsset(t, rec)
 	if created.Notices != nil && len(*created.Notices) != 0 {
@@ -1922,9 +1934,9 @@ func (e *assetEnv) absorbedMotionPair(t *testing.T, video, still []byte, standal
 		"deviceAssetId": standaloneDevice,
 		"fileName":      "clip.mov",
 	}, []assetUploadFile{{field: "photo", name: "clip.mov", content: video}})
-	if standalone.Code != http.StatusCreated {
+	if standalone.Code != http.StatusOK {
 		t.Fatalf("standalone video upload status = %d, want %d (body %q)",
-			standalone.Code, http.StatusCreated, standalone.Body.String())
+			standalone.Code, http.StatusOK, standalone.Body.String())
 	}
 	pair := e.postUpload(t, map[string]string{
 		"deviceAssetId": standaloneDevice + "-pair",
@@ -1933,9 +1945,9 @@ func (e *assetEnv) absorbedMotionPair(t *testing.T, video, still []byte, standal
 		{field: "photo", name: "IMG_PAIR.jpg", content: still},
 		{field: "liveVideo", name: "IMG_PAIR.mov", content: video},
 	})
-	if pair.Code != http.StatusCreated {
+	if pair.Code != http.StatusOK {
 		t.Fatalf("live photo upload status = %d, want %d (body %q)",
-			pair.Code, http.StatusCreated, pair.Body.String())
+			pair.Code, http.StatusOK, pair.Body.String())
 	}
 	component := e.assetByChecksum(t, sha256Hex(video))
 	if !component.IsComponent {

@@ -43,8 +43,10 @@ ORDER BY lower(t.name), t.id;
 -- the winner's index entry and returns the winner's row through the
 -- value-identical no-op UPDATE, the EnsureSyncAlbum discipline.
 -- RETURNING always answers the id of the tag that exists
--- afterwards; the handler compares it with the id it generated to
--- tell the fresh row (201) from the convergence (200).
+-- afterwards; the handler re-reads it for the response summary.
+-- Both arms answer 200 (one success status), so the RETURNING id is
+-- no longer a status discriminator: the body's own facts separate a
+-- fresh row from the convergence.
 INSERT INTO tags (id, owner_id, name)
 VALUES (sqlc.arg('id'), sqlc.arg('owner_id'), sqlc.arg('name'))
 ON CONFLICT (owner_id, name)

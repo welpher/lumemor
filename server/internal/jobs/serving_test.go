@@ -117,8 +117,8 @@ func TestServeReadyAssetDetailAndThumbnail(t *testing.T) {
 		"deviceCreatedAt": "2020-03-01T12:00:00Z",
 		"deviceTimeZone":  "Asia/Shanghai",
 	}, []uploadFileFixture{{field: "photo", name: "IMG_1234.jpg", content: golden}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("golden upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("golden upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	asset := decodeServedAsset(t, rec)
 	checksum := sha256Hex(golden)
@@ -248,8 +248,8 @@ func TestServeVideoPosterThumbnail(t *testing.T) {
 		"fileName":        "VID_0001.mp4",
 		"deviceCreatedAt": "2020-03-01T12:00:00Z",
 	}, []uploadFileFixture{{field: "photo", name: "VID_0001.mp4", content: video}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("video upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("video upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	asset := decodeServedAsset(t, rec)
 	if asset.Kind != apigen.AssetResponseKindVideo {

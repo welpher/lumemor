@@ -73,7 +73,7 @@ function pickerRoutes(overrides: FetchRoute = {}): FetchRoute {
 			const body = JSON.parse(String(init?.body)) as { title: string };
 			const created = memory('mem-new', { title: body.title, itemCount: 0 });
 			wallState = [created, ...wallState];
-			return jsonResponse(201, { ...created, skipped: [] });
+			return jsonResponse(200, { ...created, skipped: [] });
 		},
 		'/api/v1/albums/mem1/items': () => jsonResponse(200, { added: 2, skipped: 1 }),
 		'/api/v1/albums/mem2/items': () => jsonResponse(200, { added: 3, skipped: 0 }),

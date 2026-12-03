@@ -175,7 +175,7 @@ func (s *server) CreateAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeJSON(w, http.StatusCreated, apigen.User{
+	s.writeJSON(w, http.StatusOK, apigen.User{
 		Id:        uuid.UUID(user.ID.Bytes),
 		Email:     oapitypes.Email(user.Email),
 		Name:      user.Name,

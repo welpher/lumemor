@@ -7,7 +7,7 @@
 // they were, visible without any hover.
 //
 // The stack's lifecycle is owned by the caller (one fresh stack per
-// spec -- the first-run bootstrap below expects its 201); the spec
+// spec -- the first-run bootstrap below expects its success); the spec
 // itself only talks to http://localhost:8244.
 //
 // THE SCENES, in order:
@@ -106,7 +106,7 @@ async function uploadPhoto(
 			photo: { name, mimeType: 'image/jpeg', buffer: await readFile(file) }
 		}
 	});
-	expect(response.status()).toBe(201);
+	expect(response.status()).toBe(200);
 	const body = (await response.json()) as { id?: string };
 	expect(body.id).toBeTruthy();
 	return body.id ?? '';
@@ -143,7 +143,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: ADMIN_NAME, email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 

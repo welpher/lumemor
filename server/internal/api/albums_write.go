@@ -440,7 +440,7 @@ func (s *server) CreateAlbum(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeJSON(w, http.StatusCreated, albumCreateResponse(summary, writable, skipped))
+	s.writeJSON(w, http.StatusOK, albumCreateResponse(summary, writable, skipped))
 }
 
 // albumCreateResponse widens one wall card with the creation's two

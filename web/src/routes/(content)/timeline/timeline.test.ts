@@ -851,7 +851,7 @@ test('add tag: the create-new path creates the tag idempotently, then tags the s
 		timelineRoutes({
 			'/api/v1/tags': (init?: RequestInit) => {
 				if (init?.method === 'POST') {
-					return jsonResponse(201, {
+					return jsonResponse(200, {
 						id: 't-new',
 						name: 'Roadtrip',
 						assetCount: 0,

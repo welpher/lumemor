@@ -3,8 +3,9 @@ import { addTagAssets, createTag, listTags, removeTagAssets, type TagSummary } f
 import { sessionStatus } from '$lib/auth/session.svelte';
 
 // The tags surface's data client: the vocabulary listing, the
-// idempotent create (200 existing / 201 fresh, both the same summary
-// shape), and the batch assignment add with its honest
+// idempotent create (both arms answer 200, the body separating the
+// fresh row from the converged one), and the batch assignment add
+// with its honest
 // {added, skipped} report -- each behind the repo-wide error-code
 // convention. Every case drives one call through an injected fetch
 // mock.
@@ -63,12 +64,12 @@ test('listTags accepts the empty vocabulary', async () => {
 	expect(await listTags()).toEqual({ ok: true, tags: [] });
 });
 
-test('createTag POSTs the name and answers the fresh 201 summary', async () => {
+test('createTag POSTs the name and answers the fresh row summary', async () => {
 	const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 		expect(String(input)).toBe('/api/v1/tags');
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(String(init?.body))).toEqual({ name: 'Roadtrip' });
-		return jsonResponse(201, { ...beach, name: 'Roadtrip', assetCount: 0 });
+		return jsonResponse(200, { ...beach, name: 'Roadtrip', assetCount: 0 });
 	});
 	vi.stubGlobal('fetch', fetchMock);
 
@@ -77,7 +78,7 @@ test('createTag POSTs the name and answers the fresh 201 summary', async () => {
 	expect(outcome).toEqual({ ok: true, tag: { ...beach, name: 'Roadtrip', assetCount: 0 } });
 });
 
-test('createTag answers the idempotent 200 with the existing tag', async () => {
+test('createTag answers the idempotent arm with the existing tag', async () => {
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async () => jsonResponse(200, beach))
@@ -138,7 +139,7 @@ test('the tags surface maps the failure arms: dead session, codes, broken bodies
 				updatedAt: '2026-11-06T09:00:00Z'
 			}
 		]),
-		jsonResponse(201, { id: 't1' }),
+		jsonResponse(200, { id: 't1' }),
 		jsonResponse(200, { added: '2', skipped: 1 }),
 		jsonResponse(200, { added: 2 }),
 		new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })

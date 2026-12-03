@@ -2209,7 +2209,7 @@ test('the tag assign flow: the create-new path creates the tag idempotently, the
 	const { app, fetchMock } = mountViewer('a2', [
 		...viewerRoutes('a2'),
 		get('/api/v1/tags', () => jsonResponse(200, [tagSummary('t1', 'Beach')])),
-		post('/api/v1/tags', () => jsonResponse(201, tagSummary('t-new', 'Roadtrip'))),
+		post('/api/v1/tags', () => jsonResponse(200, tagSummary('t-new', 'Roadtrip'))),
 		post('/api/v1/tags/t-new/assets', () => jsonResponse(200, { added: 1, skipped: 0 }))
 	]);
 	await settle();

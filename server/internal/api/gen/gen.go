@@ -2642,8 +2642,8 @@ type AssetNotice struct {
 	// `LIVE_PHOTO_MOTION_ABSORBED`: the Live Photo's motion bytes
 	// already existed as a live standalone video of this owner;
 	// that row became the pair's motion (`assetId` names it) and
-	// no longer lists as its own asset. Carried on a 201
-	// `created` answer.
+	// no longer lists as its own asset. Carried on a `created`
+	// answer.
 	//
 	// `LIVE_PHOTO_MOTION_ALREADY_STORED`: the uploaded bytes
 	// already play as a Live Photo's motion, so the returned
@@ -2663,8 +2663,8 @@ type AssetNotice struct {
 // `LIVE_PHOTO_MOTION_ABSORBED`: the Live Photo's motion bytes
 // already existed as a live standalone video of this owner;
 // that row became the pair's motion (`assetId` names it) and
-// no longer lists as its own asset. Carried on a 201
-// `created` answer.
+// no longer lists as its own asset. Carried on a `created`
+// answer.
 //
 // `LIVE_PHOTO_MOTION_ALREADY_STORED`: the uploaded bytes
 // already play as a Live Photo's motion, so the returned
@@ -2757,13 +2757,13 @@ type AssetPlaceRef struct {
 }
 
 // AssetResponse One stored asset as the upload and idempotency endpoints return
-// it. `state` discriminates the upload outcome: `created` (201, a
-// new asset), `duplicate` (200, an identical live asset already
-// existed), `trashed` (200, an identical asset sits in the trash;
-// the body carries that asset so the client can offer restore or
-// save-as-new). The idempotency lookup mirrors the same states:
-// it reports what a re-upload of the content would yield, so
-// `created` never appears there.
+// it. Every success answers 200; `state` discriminates the upload
+// outcome: `created` (a new asset), `duplicate` (an identical live
+// asset already existed), `trashed` (an identical asset sits in
+// the trash; the body carries that asset so the client can offer
+// restore or save-as-new). The idempotency lookup mirrors the same
+// states: it reports what a re-upload of the content would yield,
+// so `created` never appears there.
 //
 // `notices` is absent or empty unless something needs telling:
 // a Live Photo whose motion bytes were reused as an existing
@@ -2803,8 +2803,8 @@ type AssetResponse struct {
 
 	// Notices What the client must tell the user about this upload.
 	// Absent or empty when there is nothing to say; the array is
-	// informational, never a failure list. Present on a 201
-	// `created` answer today (a Live Photo motion absorbed into
+	// informational, never a failure list. Present on a `created`
+	// answer today (a Live Photo motion absorbed into
 	// an existing video); the client surfaces each entry to the
 	// user without blocking the upload.
 	Notices *[]AssetNotice `json:"notices,omitempty"`
@@ -2817,8 +2817,8 @@ type AssetResponse struct {
 	// OwnerId UUIDv7 identifier of the owning account.
 	OwnerId openapi_types.UUID `json:"ownerId"`
 
-	// State The upload outcome: `created` (201), `duplicate` (200, an
-	// identical live asset) or `trashed` (200, an identical asset
+	// State The upload outcome: `created` (a new asset), `duplicate`
+	// (an identical live asset) or `trashed` (an identical asset
 	// in the trash).
 	State AssetResponseState `json:"state"`
 
@@ -2834,8 +2834,8 @@ type AssetResponse struct {
 // never appears in the timeline.
 type AssetResponseKind string
 
-// AssetResponseState The upload outcome: `created` (201), `duplicate` (200, an
-// identical live asset) or `trashed` (200, an identical asset
+// AssetResponseState The upload outcome: `created` (a new asset), `duplicate`
+// (an identical live asset) or `trashed` (an identical asset
 // in the trash).
 type AssetResponseState string
 

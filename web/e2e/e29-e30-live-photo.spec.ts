@@ -157,7 +157,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'Live E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 
 	const login = await api.post('/api/v1/auth/login', {
 		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
@@ -175,7 +175,7 @@ test.beforeAll(async ({ playwright }) => {
 			photo: { name: PLAIN_NAME, mimeType: 'image/jpeg', buffer: await readFile(plain) }
 		}
 	});
-	expect(plainUpload.status()).toBe(201);
+	expect(plainUpload.status()).toBe(200);
 	plainId = ((await plainUpload.json()) as { id: string }).id;
 
 	// The pair: the still plus its own motion file (the iPhone shape).
@@ -193,7 +193,7 @@ test.beforeAll(async ({ playwright }) => {
 			}
 		}
 	});
-	expect(pairUpload.status()).toBe(201);
+	expect(pairUpload.status()).toBe(200);
 	livePhotoId = ((await pairUpload.json()) as { id: string }).id;
 
 	// The single-file motion photo: one upload, no second part.
@@ -207,7 +207,7 @@ test.beforeAll(async ({ playwright }) => {
 			photo: { name: MOTION_PHOTO_NAME, mimeType: 'image/jpeg', buffer: motionBytes }
 		}
 	});
-	expect(motionUpload.status()).toBe(201);
+	expect(motionUpload.status()).toBe(200);
 	motionPhotoId = ((await motionUpload.json()) as { id: string }).id;
 
 	liveVideoId = await waitForPair(api, livePhotoId);

@@ -72,8 +72,8 @@ func tagAssetsBody(ids ...uuid.UUID) string {
 func (e *assetEnv) createTag(t *testing.T, cookie *http.Cookie, name string) (int, apigen.TagSummary) {
 	t.Helper()
 	rec := e.writeTagRaw(t, cookie, http.MethodPost, "/api/v1/tags", tagNameBody(t, name))
-	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
-		t.Fatalf("POST /tags status = %d, want 201 or 200 (body %q)", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /tags status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var summary apigen.TagSummary
 	if err := json.Unmarshal(rec.Body.Bytes(), &summary); err != nil {
@@ -148,10 +148,11 @@ func requireTagReport(t *testing.T, rec *httptest.ResponseRecorder, applied, ski
 }
 
 // TestTagsVocabulary pins the tags CRUD face: the idempotent create
-// (a duplicate name converges on the existing tag, 200 vs 201), the
-// name validation, the rename with its no-op and collision arms, the
-// delete with the cascading assignment rows, and the listing's name
-// ordering with the honest counts.
+// (a duplicate name converges on the existing tag -- one success
+// status, the body separating the arms), the name validation, the
+// rename with its no-op and collision arms, the delete with the
+// cascading assignment rows, and the listing's name ordering with
+// the honest counts.
 func TestTagsVocabulary(t *testing.T) {
 	env := newAssetEnv(t, testUploadLimit)
 	adminID := env.sessionUserID(t)
@@ -171,8 +172,8 @@ func TestTagsVocabulary(t *testing.T) {
 
 	t.Run("CreateIsIdempotent", func(t *testing.T) {
 		status, fresh := env.createTag(t, env.cookie, "Trip")
-		if status != http.StatusCreated {
-			t.Fatalf("fresh create status = %d, want %d", status, http.StatusCreated)
+		if status != http.StatusOK {
+			t.Fatalf("fresh create status = %d, want %d", status, http.StatusOK)
 		}
 		requireTagSummary(t, fresh, "Trip", 0)
 
@@ -200,10 +201,11 @@ func TestTagsVocabulary(t *testing.T) {
 		}
 
 		// Case-sensitive names are distinct vocabulary entries (the
-		// constraint's own equality): a fresh 201.
+		// constraint's own equality): a fresh row under the one
+		// success status.
 		status, cased := env.createTag(t, env.cookie, "trip")
-		if status != http.StatusCreated {
-			t.Fatalf("case-distinct create status = %d, want %d", status, http.StatusCreated)
+		if status != http.StatusOK {
+			t.Fatalf("case-distinct create status = %d, want %d", status, http.StatusOK)
 		}
 		if cased.Id == fresh.Id {
 			t.Errorf("case-distinct create collapsed onto %s", fresh.Id)
@@ -237,8 +239,8 @@ func TestTagsVocabulary(t *testing.T) {
 		// 64 runes pass (the boundary).
 		boundary := strings.Repeat("字", 64)
 		status, _ := env.createTag(t, env.cookie, boundary)
-		if status != http.StatusCreated {
-			t.Fatalf("64-rune create status = %d, want %d", status, http.StatusCreated)
+		if status != http.StatusOK {
+			t.Fatalf("64-rune create status = %d, want %d", status, http.StatusOK)
 		}
 
 		// The body must be valid JSON.

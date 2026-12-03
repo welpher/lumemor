@@ -15,8 +15,9 @@ import {
 //   - the multipart part order and content the upload contract pins
 //     (text fields first, one `photo` part, no `liveVideo`, no
 //     client-side checksum);
-//   - the three-state settle: 201 created -> processing until the
-//     SSE ready event; 200 duplicate -> done; 200 trashed ->
+//   - the three-state settle: one success status (200) whose body's
+//     `state` discriminates -- created -> processing until the
+//     SSE ready event; duplicate -> done; trashed ->
 //     conflict plus the dialog and its two resolution paths
 //     (batch restore / permanent DELETE + re-upload);
 //   - the envelope codes mapped by the lowercase convention, the
@@ -225,7 +226,7 @@ test('a created answer waits for the SSE ready event; duplicate completes immedi
 	expect(dup.progress).toBe(1);
 	expect(dup.asset?.id).toBe('asset-dup');
 
-	(first as StubXHR).answer(201, assetBody('asset-new', 'created'));
+	(first as StubXHR).answer(200, assetBody('asset-new', 'created'));
 	const created = rig.queue.items()[0] as UploadItem;
 	expect(created.state).toBe('processing');
 
@@ -242,7 +243,62 @@ test('a created answer waits for the SSE ready event; duplicate completes immedi
 	expect(eventBox.listeners).toHaveLength(0);
 });
 
-test('a 201 notice reaches the injected handler without blocking the row', () => {
+// The created/duplicate split reads the response body's `state`, not
+// the status code: every success answers 200, so the number no longer
+// discriminates a fresh asset (still processing) from a live one
+// (already playable). These three tests pin that split and the
+// trashed arm it must not disturb.
+
+test('the created state leaves the row processing under the one success status', () => {
+	const rig = buildQueue();
+	rig.queue.enqueueFiles([photoFile('fresh.jpg')]);
+	const xhr = xhrsOf(rig)[0] as StubXHR;
+	xhr.answer(200, assetBody('asset-fresh', 'created'));
+
+	const item = rig.queue.items()[0] as UploadItem;
+	// A fresh asset's derivatives are still being built: the row must
+	// wait for the SSE ready event, never render as done.
+	expect(item.state).toBe('processing');
+	expect(item.asset?.id).toBe('asset-fresh');
+	expect(rig.queue.conflictItemId()).toBeNull();
+
+	eventBox.emit('asset.ready', 'asset-fresh');
+	expect(rig.queue.items()[0]?.state).toBe('done');
+});
+
+test('the duplicate state completes the row under the one success status', () => {
+	const rig = buildQueue();
+	rig.queue.enqueueFiles([photoFile('retry.jpg')]);
+	const xhr = xhrsOf(rig)[0] as StubXHR;
+	xhr.answer(200, assetBody('asset-dup', 'duplicate'));
+
+	const item = rig.queue.items()[0] as UploadItem;
+	// A live duplicate already plays: done immediately, no SSE wait.
+	expect(item.state).toBe('done');
+	expect(item.progress).toBe(1);
+	expect(item.asset?.id).toBe('asset-dup');
+	expect(rig.queue.conflictItemId()).toBeNull();
+});
+
+test('the trashed state parks the row, and its restore lands done', async () => {
+	const rig = buildQueue();
+	rig.queue.enqueueFiles([photoFile('trashed.jpg')]);
+	const xhr = xhrsOf(rig)[0] as StubXHR;
+	xhr.answer(200, assetBody('asset-trashed', 'trashed'));
+
+	// trashed is not a settle: it keeps its own arm and the decision
+	// dialog (the arm the created/duplicate split must not swallow).
+	const item = rig.queue.items()[0] as UploadItem;
+	expect(item.state).toBe('conflict');
+	expect(rig.queue.conflictItemId()).toBe(item.id);
+
+	rig.fetch.mockImplementation(jsonFetch(200, { affected: 1, missing: [] }));
+	await rig.queue.resolveByRestore(item.id);
+	expect(rig.queue.items()[0]?.state).toBe('done');
+	expect(rig.queue.conflictItemId()).toBeNull();
+});
+
+test('a created notice reaches the injected handler without blocking the row', () => {
 	const rig = buildQueue();
 	rig.queue.enqueueFiles([photoFile('IMG_LIVE.jpg')]);
 	const xhr = xhrsOf(rig)[0] as StubXHR;
@@ -251,7 +307,7 @@ test('a 201 notice reaches the injected handler without blocking the row', () =>
 		assetId: '0192f4b2-6c7d-7e8f-9a0b-1c2d3e4f5a60',
 		name: 'IMG_LIVE.mov'
 	};
-	xhr.answer(201, { ...assetBody('asset-live', 'created'), notices: [notice] });
+	xhr.answer(200, { ...assetBody('asset-live', 'created'), notices: [notice] });
 
 	// The notice arrives intact, one call per entry.
 	expect(rig.notice).toHaveBeenCalledTimes(1);
@@ -267,10 +323,10 @@ test('a 201 notice reaches the injected handler without blocking the row', () =>
 	eventBox.emit('asset.ready', 'asset-live');
 	expect(rig.queue.items()[0]?.state).toBe('done');
 
-	// A 201 without notices hands nothing over (the ordinary upload).
+	// A created answer without notices hands nothing over (the ordinary upload).
 	rig.queue.enqueueFiles([photoFile('plain.jpg')]);
 	const plain = xhrsOf(rig)[1] as StubXHR;
-	plain.answer(201, assetBody('asset-plain', 'created'));
+	plain.answer(200, assetBody('asset-plain', 'created'));
 	expect(rig.notice).toHaveBeenCalledTimes(1);
 });
 
@@ -512,7 +568,7 @@ test('the concurrency cap holds at three and the pacer replays strictly FIFO', (
 
 	const [first, , third] = xhrsOf(rig) as StubXHR[];
 	// The fourth file's slot opens as soon as the first settles.
-	first.answer(201, assetBody('asset-4', 'created'));
+	first.answer(200, assetBody('asset-4', 'created'));
 	const fourth = xhrsOf(rig)[3] as StubXHR;
 	// The sequence counts the item ids 1..5 before any wire call;
 	// this upload opens the fourth slot.
@@ -568,7 +624,7 @@ test('an SSE trash/delete event removes the uploaded row and releases the subscr
 	const rig = buildQueue();
 	rig.queue.enqueueFiles([photoFile()]);
 	const xhr = xhrsOf(rig)[0] as StubXHR;
-	xhr.answer(201, assetBody('asset-gone', 'created'));
+	xhr.answer(200, assetBody('asset-gone', 'created'));
 	expect(eventBox.listeners).toHaveLength(1);
 
 	eventBox.emit('asset.trashed', 'asset-gone');
@@ -581,7 +637,7 @@ test('SSE events that are neither ready nor removal never touch a queue row', ()
 	rig.queue.enqueueFiles([photoFile('one.jpg'), photoFile('two.jpg')]);
 	const [first, second] = xhrsOf(rig) as StubXHR[];
 	(first as StubXHR).answer(200, assetBody('asset-restored', 'duplicate'));
-	(second as StubXHR).answer(201, assetBody('asset-uploaded', 'created'));
+	(second as StubXHR).answer(200, assetBody('asset-uploaded', 'created'));
 	const [doneRow, processingRow] = rig.queue.items();
 	expect(doneRow?.state).toBe('done');
 	expect(processingRow?.state).toBe('processing');
@@ -608,7 +664,7 @@ test('a settled response losing the race to a dismiss never resurrects the row',
 	const rig = buildQueue();
 	rig.queue.enqueueFiles([photoFile('one.jpg'), photoFile('two.jpg')]);
 	const [first, second] = xhrsOf(rig) as StubXHR[];
-	(first as StubXHR).answer(201, assetBody('asset-4', 'created'));
+	(first as StubXHR).answer(200, assetBody('asset-4', 'created'));
 	// The second slot opened; dismiss it, then let its response
 	// settle anyway (the wire had already answered).
 	const racingId = rig.queue.items()[1]?.id as string;

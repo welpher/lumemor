@@ -2,7 +2,7 @@
 // module-level singleton over the three-state upload contract,
 //
 //   POST /api/v1/assets            (one photo per request, multipart)
-//   state: created (201) | duplicate (200) | trashed (200)
+//   state: created | duplicate | trashed   (every success answers 200)
 //
 // with the pinned conflict semantics: a `trashed` answer parks the
 // item and opens the dialog, whose restore choice RESTORES the
@@ -14,8 +14,8 @@
 // marks it optional).
 //
 // An answer can also carry `notices`: decisions the asset fields
-// cannot show. There are two: a 201 whose Live Photo absorbed an
-// existing video's bytes as its motion, and a 200 duplicate whose
+// cannot show. There are two: a `created` whose Live Photo absorbed an
+// existing video's bytes as its motion, and a `duplicate` whose
 // bytes already play as a Live Photo's motion (the returned row is
 // that hidden component). Each notice goes to the injected `onNotice`
 // handler -- the singleton wires it to an info toast -- after the row
@@ -36,10 +36,12 @@
 //   enqueue order; the pacer starts the next queued item the moment
 //   a slot frees.
 // - The uploading app is content-addressed by the SERVER (it
-//   checksums the stream): the client sends no checksum part. A
-//   `created` answer leaves the item `processing` until the SSE
-//   `asset.ready` for that asset id arrives; `duplicate` is done
-//   immediately (a live asset is ready by definition).
+//   checksums the stream): the client sends no checksum part. The
+//   response body's `state` -- never the status code, which is 200
+//   for all three outcomes -- decides the row: a `created` answer
+//   leaves the item `processing` until the SSE `asset.ready` for that
+//   asset id arrives; `duplicate` is done immediately (a live asset is
+//   ready by definition); `trashed` parks the item as a conflict.
 // - Each File object is enqueued verbatim; the pinned
 //   save-as semantics re-upload the very same bytes.
 //
@@ -389,12 +391,35 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 			});
 			return;
 		}
-		if (status === 201 || (status === 200 && asset.state === 'duplicate')) {
-			// created: the pipeline is still working (isReady lives on
-			// the detail, not here) -- wait for the SSE ready event.
-			// duplicate: an identical LIVE asset exists; done.
+		if (status === 200 && asset.state === 'trashed') {
 			patch(itemId, {
-				state: status === 201 ? 'processing' : 'done',
+				state: 'conflict',
+				errorKey: '',
+				progress: 1,
+				asset: body as UploadAsset
+			});
+			// Open the decision dialog for the first parked row; later
+			// ones stay parked with their own resolve affordance.
+			if (conflictItem === null) {
+				conflictItem = itemId;
+			}
+			return;
+		}
+		if (status === 200) {
+			if (asset.state !== 'created' && asset.state !== 'duplicate') {
+				// A success body whose state this client does not know
+				// is not a settled upload: the generic message.
+				patch(itemId, { state: 'failed', errorKey: 'internal' });
+				return;
+			}
+			// The outcome is the body's `state`, never the status: one
+			// success status covers all three. `created` means a fresh
+			// asset exists and the pipeline is still working (isReady
+			// lives on the detail, not here) -- wait for the SSE ready
+			// event. `duplicate` means an identical LIVE asset exists,
+			// ready by definition -- done.
+			patch(itemId, {
+				state: asset.state === 'created' ? 'processing' : 'done',
 				errorKey: '',
 				progress: 1,
 				asset: body as UploadAsset
@@ -409,20 +434,6 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 				for (const notice of asset.notices) {
 					deps.onNotice(notice);
 				}
-			}
-			return;
-		}
-		if (status === 200 && asset.state === 'trashed') {
-			patch(itemId, {
-				state: 'conflict',
-				errorKey: '',
-				progress: 1,
-				asset: body as UploadAsset
-			});
-			// Open the decision dialog for the first parked row; later
-			// ones stay parked with their own resolve affordance.
-			if (conflictItem === null) {
-				conflictItem = itemId;
 			}
 			return;
 		}

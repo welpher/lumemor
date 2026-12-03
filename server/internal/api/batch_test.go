@@ -332,8 +332,8 @@ func TestBatchLivePhotoPair(t *testing.T) {
 	req.AddCookie(env.cookie)
 	rec := httptest.NewRecorder()
 	env.router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	pair := decodeAsset(t, rec)
 

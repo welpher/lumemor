@@ -233,8 +233,8 @@ func newEnvLogger(t *testing.T, manifest *ml.Manifest, logger *slog.Logger, reru
 	}
 	rec, req := jsonRequest(http.MethodPost, "/api/v1/server/setup/admin", adminBody)
 	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create admin: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
 	loginBody, err := json.Marshal(apigen.LoginRequest{
@@ -1020,8 +1020,8 @@ func TestUploadToReadyFullFlow(t *testing.T) {
 	}, []uploadFileFixture{
 		{field: "photo", name: "golden.jpg", content: golden},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var response apigen.AssetResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
@@ -1114,8 +1114,8 @@ func TestUploadLivePhotoPipeline(t *testing.T) {
 		{field: "photo", name: "golden.jpg", content: golden},
 		{field: "liveVideo", name: "live.mp4", content: video},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload: status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload: status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	var response apigen.AssetResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {

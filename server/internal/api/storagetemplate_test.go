@@ -163,8 +163,8 @@ func TestUploadPathRendersInstanceTemplate(t *testing.T) {
 		"fileName":        "IMG_777.jpeg",
 		"deviceCreatedAt": "2026-03-05T09:15:00+08:00",
 	}, []assetUploadFile{{field: "photo", name: "IMG_777.jpeg", content: payload}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	asset := decodeAsset(t, rec)
 
@@ -205,8 +205,8 @@ func TestUploadPathUsesExifHeaderTime(t *testing.T) {
 		"fileName":        "IMG_0001.jpg",
 		"deviceCreatedAt": "2020-01-01T00:00:00Z",
 	}, []assetUploadFile{{field: "photo", name: "IMG_0001.jpg", content: payload}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
 	row := env.assetByChecksum(t, sha256Hex(payload))
@@ -239,8 +239,8 @@ func TestUploadPathExifZoneChain(t *testing.T) {
 		"deviceAssetId": "tpl-exif-2",
 		"fileName":      "pertag.jpg",
 	}, []assetUploadFile{{field: "photo", name: "pertag.jpg", content: perTag}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("per-tag offset upload status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("per-tag offset upload status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	row := env.assetByChecksum(t, sha256Hex(perTag))
 	if want := "originals/" + owner + "/2023/07/pertag.jpg"; row.FilePath != want {
@@ -257,8 +257,8 @@ func TestUploadPathExifZoneChain(t *testing.T) {
 		"deviceCreatedAt": "2020-01-01T00:00:00Z",
 		"deviceTimeZone":  "Asia/Shanghai",
 	}, []assetUploadFile{{field: "photo", name: "zone.jpg", content: deviceZone}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("device zone upload status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("device zone upload status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	row = env.assetByChecksum(t, sha256Hex(deviceZone))
 	if want := "originals/" + owner + "/2024/12/zone.jpg"; row.FilePath != want {
@@ -274,8 +274,8 @@ func TestUploadPathExifZoneChain(t *testing.T) {
 		"fileName":        "nozone.jpg",
 		"deviceCreatedAt": "2025-06-15T12:00:00Z",
 	}, []assetUploadFile{{field: "photo", name: "nozone.jpg", content: noZone}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("zoneless upload status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("zoneless upload status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	row = env.assetByChecksum(t, sha256Hex(noZone))
 	if want := "originals/" + owner + "/2025/06/nozone.jpg"; row.FilePath != want {
@@ -312,8 +312,8 @@ func TestUploadPathCollisionSuffixesSequential(t *testing.T) {
 			"fileName":        "IMG_5100.jpg",
 			"deviceCreatedAt": "2026-07-20T10:00:00Z",
 		}, []assetUploadFile{{field: "photo", name: "IMG_5100.jpg", content: payload}})
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("collision upload %d status = %d, want %d (body %q)", i, rec.Code, http.StatusCreated, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("collision upload %d status = %d, want %d (body %q)", i, rec.Code, http.StatusOK, rec.Body.String())
 		}
 		row := env.assetByChecksum(t, sha256Hex(payload))
 		if row.FilePath != want[i] {
@@ -328,7 +328,7 @@ func TestUploadPathCollisionSuffixesSequential(t *testing.T) {
 
 // TestUploadPathCollisionConcurrent pins the collision handling under
 // concurrency: eight uploads of one rendered target race (distinct
-// bytes, distinct device ids), every one answers 201 with its own
+// bytes, distinct device ids), every one answers `created` with its own
 // file, and the paths are all distinct -- the link's atomicity hands
 // each racer the base name or its own suffix, never an overwrite.
 func TestUploadPathCollisionConcurrent(t *testing.T) {
@@ -377,8 +377,8 @@ func TestUploadPathCollisionConcurrent(t *testing.T) {
 
 	paths := make(map[string]bool)
 	for i, code := range codes {
-		if code != http.StatusCreated {
-			t.Fatalf("concurrent collision upload %d status = %d, want %d", i, code, http.StatusCreated)
+		if code != http.StatusOK {
+			t.Fatalf("concurrent collision upload %d status = %d, want %d", i, code, http.StatusOK)
 		}
 		row := env.assetRowOf(t, uuid.MustParse(ids[i]))
 		if paths[row.FilePath] {
@@ -406,8 +406,8 @@ func TestUploadPathDedupShortCircuitsBeforePlacement(t *testing.T) {
 		"fileName":        "IMG_8000.jpg",
 		"deviceCreatedAt": "2026-08-01T10:00:00Z",
 	}, []assetUploadFile{{field: "photo", name: "IMG_8000.jpg", content: payload}})
-	if first.Code != http.StatusCreated {
-		t.Fatalf("first upload status = %d, want %d", first.Code, http.StatusCreated)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first upload status = %d, want %d", first.Code, http.StatusOK)
 	}
 
 	// The re-upload: same bytes, a DIFFERENT file name -- the
@@ -455,8 +455,8 @@ func TestUploadLivePhotoSharesFolder(t *testing.T) {
 		{field: "photo", name: "IMG_9000.jpg", content: photo},
 		{field: "liveVideo", name: "IMG_9000.mov", content: video},
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusCreated, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}
 
 	photoRow := env.assetByChecksum(t, sha256Hex(photo))
@@ -493,8 +493,8 @@ func TestUploadTemplateChangeMovesOnlyNewUploads(t *testing.T) {
 		"fileName":        "IMG_9500.jpg",
 		"deviceCreatedAt": "2026-02-02T10:00:00Z",
 	}, []assetUploadFile{{field: "photo", name: "IMG_9500.jpg", content: before}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("first upload status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("first upload status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	firstRow := env.assetByChecksum(t, sha256Hex(before))
 	firstPath := "originals/" + owner + "/2026/02/IMG_9500.jpg"
@@ -510,8 +510,8 @@ func TestUploadTemplateChangeMovesOnlyNewUploads(t *testing.T) {
 		"fileName":        "IMG_9501.jpg",
 		"deviceCreatedAt": "2026-02-02T10:00:00Z",
 	}, []assetUploadFile{{field: "photo", name: "IMG_9501.jpg", content: after}})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("second upload status = %d, want %d", rec.Code, http.StatusCreated)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second upload status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	second := decodeAsset(t, rec)
 	secondPath := "originals/" + owner + "/IMG/" + second.Id.String() + ".jpg"

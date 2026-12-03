@@ -169,7 +169,7 @@ test.beforeAll(async ({ playwright }) => {
 	const setup = await api.post('/api/v1/server/setup/admin', {
 		data: { name: 'M3b E2E', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
 	});
-	expect(setup.status()).toBe(201);
+	expect(setup.status()).toBe(200);
 	await api.dispose();
 });
 
@@ -251,7 +251,7 @@ test.describe('the signed-in scenes', () => {
 					}
 				}
 			});
-			expect(upload.status()).toBe(201);
+			expect(upload.status()).toBe(200);
 		}
 
 		// The convergence: the recognition runs land the faces and the
@@ -701,7 +701,7 @@ test.describe('the signed-in scenes', () => {
 		const created = await page.request.post('/api/v1/albums', {
 			data: { title: 'Twin source', rootPath: TWIN_SOURCE_DIR, inTimeline: true }
 		});
-		expect(created.status()).toBe(201);
+		expect(created.status()).toBe(200);
 		const albumId = ((await created.json()) as { id?: string }).id ?? '';
 		expect(albumId).not.toBe('');
 

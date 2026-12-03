@@ -173,13 +173,14 @@ func (s *server) ListTags(w http.ResponseWriter, r *http.Request) {
 }
 
 // CreateTag implements POST /api/v1/tags: the idempotent creator.
-// A fresh name answers 201 with the new row; a name the caller
-// already owns answers 200 with the EXISTING tag (nothing written,
-// updatedAt untouched) -- the assignment face's set semantics
-// applied to the vocabulary, never a 409. The unique constraint is
-// the race guard: concurrent creators converge on one row, and the
-// RETURNING id tells the arms apart (the generated id landed = fresh;
-// any other id = the existing row the conflict arm returned).
+// Both arms answer 200: a fresh name answers with the new row, and a
+// name the caller already owns answers with the EXISTING tag (nothing
+// written, updatedAt untouched) -- the assignment face's set semantics
+// applied to the vocabulary, never a 409. The two ask forms converge
+// on the same status because they are the same ask answered twice; the
+// body's own createdAt / assetCount distinguish a fresh row from a
+// converged one, so no status code has to. The unique constraint is
+// the race guard: concurrent creators converge on one row.
 func (s *server) CreateTag(w http.ResponseWriter, r *http.Request) {
 	requester, ok := authFrom(r.Context())
 	if !ok {
@@ -232,13 +233,10 @@ func (s *server) CreateTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	status := http.StatusOK
-	if uuid.UUID(landed.Bytes) == id {
-		// The generated id landed: this was the fresh row. Any other
-		// id is the row the conflict arm returned -- the convergence.
-		status = http.StatusCreated
-	}
-	s.writeJSON(w, status, tagSummary(row.Tag, row.AssetCount))
+	// The convergence is invisible in the status: both the fresh row
+	// and the existing one are the tag the caller may now assign, so
+	// both answer 200; the body alone separates them.
+	s.writeJSON(w, http.StatusOK, tagSummary(row.Tag, row.AssetCount))
 }
 
 // RenameTag implements PATCH /api/v1/tags/{tagId}: the rename.

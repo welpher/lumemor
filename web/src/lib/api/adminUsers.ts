@@ -12,7 +12,7 @@
 // network failure or an unparseable body, and 'session_expired' for a
 // 401.
 //
-// The 200/201 bodies are structurally validated: the account listing
+// The success bodies are structurally validated: the account listing
 // is a small bounded document, but a drifted or proxied answer must
 // never render as a broken surface -- it maps to the generic
 // failure like any other unparseable body.
@@ -110,7 +110,7 @@ export async function listAdminUsers(fetcher: typeof fetch = globalThis.fetch): 
 
 /**
  * POST /admin/users: create one account (the wizard's rules, plus
- * the role). The 201 body is the created account, isDisabled false
+ * the role). The answer is the created account, isDisabled false
  * by construction; a duplicate email maps to user_email_taken.
  */
 export async function createAdminUser(

@@ -233,7 +233,7 @@ test('the create modal posts the payload, closes on success and appends the crea
 		const url = String(input);
 		if (url === '/api/v1/admin/users' && init?.method === 'POST') {
 			bodies.push(JSON.parse(String(init.body)));
-			return jsonResponse(201, {
+			return jsonResponse(200, {
 				id: '0192f5b2-6c7d-8e9f-a0b1-2c3d4e5f6070',
 				name: 'Kid Hopper',
 				email: 'kid@example.com',

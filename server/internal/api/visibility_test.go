@@ -318,8 +318,8 @@ func TestSharedVisibilityAssets(t *testing.T) {
 		"fileName":        "IMG_shared.jpg",
 		"deviceCreatedAt": "2026-10-01T12:00:00Z",
 	}, []assetUploadFile{{field: uploadPartPhoto, name: "IMG_shared.jpg", content: jpegFixture(t)}})
-	if uploadRec.Code != http.StatusCreated {
-		t.Fatalf("upload status = %d, want %d (body %q)", uploadRec.Code, http.StatusCreated, uploadRec.Body.String())
+	if uploadRec.Code != http.StatusOK {
+		t.Fatalf("upload status = %d, want %d (body %q)", uploadRec.Code, http.StatusOK, uploadRec.Body.String())
 	}
 	created := decodeAsset(t, uploadRec)
 	shared := uuid.UUID(created.Id)
