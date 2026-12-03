@@ -444,22 +444,20 @@
 	 * model): one photo can be the caller's upload and a directory
 	 * album's mirrored file at once, and the delete removes the row it
 	 * sits on, never the content's other copies. So the gate reads the
-	 * row's own homes:
+	 * row's own homes -- and each membership's answer is the SERVER's:
 	 *
-	 *   - the sync membership is the app's own blob -- the uploaded
-	 *     copy is deletable (its photos ARE deletable; the sync card
-	 *     itself stays read-only);
-	 *   - a directory album backs the row's trash exactly when its
-	 *     source accepts the application's writes (the creation-time
-	 *     probe's stored fact) -- a read-only source's copy is the
-	 *     scan's verdict alone, no delete affordance, never a grayed
-	 *     one.
+	 *   - `deletable` on an album ref is the same derivation the album
+	 *     detail serves (the sync membership's built-in true, the
+	 *     directory membership's source-and-switch conjunction on the
+	 *     owner's view, nothing on a memory or a viewer's entry);
+	 *   - so a position row reached only through a read-only source
+	 *     offers nothing, while the same photo's uploaded copy keeps
+	 *     the arm in "My photos": two details, two answers, each true
+	 *     to the copy it shows.
 	 *
-	 * A position row reached only through a read-only source therefore
-	 * offers nothing, while the same photo's uploaded copy keeps the
-	 * arm in "My photos": two details, two answers, each true to the
-	 * copy it shows. The toast that follows says how many copies the
-	 * delete leaves behind (contentCopies).
+	 * The client re-derives nothing: one rule, one face (the album
+	 * detail), one more reader here. The toast that follows says how
+	 * many copies the delete leaves behind (contentCopies).
 	 *
 	 * The RESTORE arm never hides: a trashed photo's reachability is
 	 * the trash itself (the record keeps its live album rows), and
@@ -468,10 +466,7 @@
 	 * on the collection.
 	 */
 	const canTrash = $derived(
-		isOwner &&
-			detail !== null &&
-			(detail.isTrashed ||
-				detail.albums.some((album) => album.type === 'sync' || (album.sourceWritable && album.allowAppWrites)))
+		isOwner && detail !== null && (detail.isTrashed || detail.albums.some((album) => album.deletable === true))
 	);
 
 	// The per-asset interaction reset: navigating replaces the asset,

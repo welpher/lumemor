@@ -687,6 +687,12 @@ func (s *server) assetAlbumsForCaller(ctx context.Context, assetID, callerID pgt
 			// The write switch, on the owner's rows only: a viewer
 			// holds no write to read it for.
 			AllowAppWrites: row.IsOwner && row.AllowAppDeletion,
+			// The delete answer, the same derivation the album detail
+			// serves (one rule, two faces): the sync membership is
+			// deletable by construction, the directory membership folds
+			// its two stored facts, and everything else -- a memory
+			// membership, a viewer's entry -- carries no answer.
+			Deletable: assetAlbumsDeletable(row),
 		})
 		if row.IsOwner && row.Type == dbgen.AlbumTypeDirectory && row.SourceWritable && row.AllowAppDeletion {
 			albumsWritable = true
@@ -861,4 +867,27 @@ func uuidValue(v pgtype.UUID) *openapi_types.UUID {
 	}
 	value := openapi_types.UUID(v.Bytes)
 	return &value
+}
+
+// assetAlbumsDeletable derives one membership's delete answer -- the
+// album detail's own `deletable` rule, applied to the row instead of a
+// stored boolean: the sync stream is the caller's own blob by
+// construction (true), a directory album answers its two stored facts,
+// and a memory album (mixed sources) and every viewer row answer
+// nothing. A nil answer is a fact, not an omission: the surface renders
+// no delete affordance for it.
+func assetAlbumsDeletable(row dbgen.ListAssetAlbumsForCallerRow) *bool {
+	if !row.IsOwner {
+		return nil
+	}
+	switch row.Type {
+	case dbgen.AlbumTypeSync:
+		answer := true
+		return &answer
+	case dbgen.AlbumTypeDirectory:
+		answer := row.SourceWritable && row.AllowAppDeletion
+		return &answer
+	default:
+		return nil
+	}
 }

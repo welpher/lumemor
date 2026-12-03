@@ -133,7 +133,8 @@ function detailBodyOf(source: TimelineItem, overrides: Record<string, unknown> =
 				type: 'directory',
 				callerRole: 'owner',
 				sourceWritable: true,
-				allowAppWrites: true
+				allowAppWrites: true,
+				deletable: true
 			}
 		],
 		place: null,
@@ -811,7 +812,8 @@ test('the trash toast names the copies a delete leaves behind', async () => {
 							type: 'sync',
 							callerRole: 'owner',
 							sourceWritable: false,
-							allowAppWrites: true
+							allowAppWrites: true,
+							deletable: true
 						}
 					]
 				})
@@ -843,7 +845,8 @@ test('the trash toast is the plain sentence when no copy remains', async () => {
 							type: 'sync',
 							callerRole: 'owner',
 							sourceWritable: false,
-							allowAppWrites: true
+							allowAppWrites: true,
+							deletable: true
 						}
 					]
 				})
@@ -932,7 +935,15 @@ test("the sync album's own photos ARE deletable; only the read-only directory's 
 	// the scan's verdict alone, the source cannot take the
 	// application's writes.
 	const syncOnly = [
-		{ id: 'sync-1', title: 'Sync', type: 'sync', callerRole: 'owner', sourceWritable: true, allowAppWrites: true }
+		{
+			id: 'sync-1',
+			title: 'Sync',
+			type: 'sync',
+			callerRole: 'owner',
+			sourceWritable: true,
+			allowAppWrites: true,
+			deletable: true
+		}
 	];
 	const { app } = mountViewer('a2', [
 		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!, { albums: syncOnly }))),
@@ -955,7 +966,8 @@ test("the sync album's own photos ARE deletable; only the read-only directory's 
 			type: 'directory',
 			callerRole: 'owner',
 			sourceWritable: false,
-			allowAppWrites: true
+			allowAppWrites: true,
+			deletable: false
 		}
 	];
 	const { app: vault } = mountViewer('a2', [
@@ -1801,7 +1813,8 @@ test("the drawer's browsable rows deep-link: albums, tags, named faces; the plac
 				type: 'directory',
 				callerRole: 'owner',
 				sourceWritable: true,
-				allowAppWrites: true
+				allowAppWrites: true,
+				deletable: true
 			},
 			{
 				id: 'mem-1',
@@ -1809,9 +1822,18 @@ test("the drawer's browsable rows deep-link: albums, tags, named faces; the plac
 				type: 'memory',
 				callerRole: 'owner',
 				sourceWritable: true,
-				allowAppWrites: true
+				allowAppWrites: true,
+				deletable: true
 			},
-			{ id: 'al-2', title: 'Sync', type: 'sync', callerRole: 'owner', sourceWritable: true, allowAppWrites: true }
+			{
+				id: 'al-2',
+				title: 'Sync',
+				type: 'sync',
+				callerRole: 'owner',
+				sourceWritable: true,
+				allowAppWrites: true,
+				deletable: true
+			}
 		],
 		place: { placeId: 2988507, name: 'Paris' },
 		location: { lat: 48.8584, lon: 2.2945 },

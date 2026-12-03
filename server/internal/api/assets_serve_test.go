@@ -553,6 +553,59 @@ func TestAssetDetailInfoPanelFaces(t *testing.T) {
 		}
 	})
 
+	// The membership's delete answer is the album detail's own rule,
+	// attached to the row: the sync arm by construction, the directory
+	// arm's two stored facts, and nothing on a memory arm or a
+	// viewer's entry. The viewer re-derives nothing.
+	t.Run("MembershipsCarryTheAlbumDetailDeleteAnswer", func(t *testing.T) {
+		env.exec(t, `UPDATE albums SET root_path = '/srv/archive', source_writable = true,
+			allow_app_deletion = true WHERE id = $1`, directory)
+
+		owner := detailOf(t, env.cookie, "")
+		for _, entry := range owner.Albums {
+			switch entry.Type {
+			case apigen.AssetAlbumRefTypeSync:
+				if entry.Deletable == nil || !*entry.Deletable {
+					t.Errorf("sync entry deletable = %v, want true (built in)", entry.Deletable)
+				}
+			case apigen.AssetAlbumRefTypeDirectory:
+				if entry.Deletable == nil || !*entry.Deletable {
+					t.Errorf("directory entry deletable = %v, want true (writable, switch on)", entry.Deletable)
+				}
+			case apigen.AssetAlbumRefTypeMemory:
+				if entry.Deletable != nil {
+					t.Errorf("memory entry deletable = %v, want absent (mixed sources)", *entry.Deletable)
+				}
+			}
+		}
+
+		// The switch off answers false on the same arm, without any
+		// runtime probing.
+		env.exec(t, `UPDATE albums SET allow_app_deletion = false WHERE id = $1`, directory)
+		off := detailOf(t, env.cookie, "")
+		for _, entry := range off.Albums {
+			if entry.Type == apigen.AssetAlbumRefTypeDirectory {
+				if entry.Deletable == nil || *entry.Deletable {
+					t.Errorf("directory entry deletable = %v, want false (switch off)", entry.Deletable)
+				}
+			}
+		}
+
+		// A sharee's entry carries no delete at all.
+		viewer := detailOf(t, graceCookie, "")
+		if len(viewer.Albums) == 0 {
+			t.Fatalf("viewer albums = %v, want the shared memory membership", viewer.Albums)
+		}
+		for _, entry := range viewer.Albums {
+			if entry.CallerRole != apigen.AssetAlbumRefCallerRoleViewer {
+				t.Errorf("viewer entry callerRole = %q, want viewer", entry.CallerRole)
+			}
+			if entry.Deletable != nil {
+				t.Errorf("viewer entry deletable = %v, want absent", *entry.Deletable)
+			}
+		}
+	})
+
 	t.Run("PlaceResolvesThroughTheLocaleJoin", func(t *testing.T) {
 		env.exec(t, `UPDATE assets SET place_id = $2 WHERE id = $1`, asset, placeParisID)
 

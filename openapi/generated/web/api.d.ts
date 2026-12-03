@@ -7025,6 +7025,18 @@ export interface components {
              */
             id: string;
             /**
+             * @description The same delete answer the album detail serves, attached to
+             *     this membership so a viewer never re-derives it: may the
+             *     caller delete the photos THROUGH this album. True on the
+             *     sync entry (built in by construction), the directory
+             *     entry's `sourceWritable` and `allowAppWrites` conjunction
+             *     on the owner's view, and absent everywhere else -- a
+             *     `memory` entry has no single answer (its members come from
+             *     mixed sources, so the asset-side facts answer each photo),
+             *     and a viewer's entry holds no delete at all.
+             */
+            deletable?: boolean;
+            /**
              * @description The album's write switch as its OWNER set it. True (the
              *     creation default) means the application may modify the
              *     album's source files -- delete them through the trash
@@ -8919,10 +8931,13 @@ export interface components {
             /**
              * @description The album's source directory: the RESOLVED absolute path
              *     the album row stores, present exactly on `directory`
-             *     albums (the edit dialog's read-only source line; the
-             *     property patch carries no field for it -- the source is
-             *     pinned at creation). Memory and sync albums omit it: a
-             *     memory has no source.
+             *     albums **on the owner's view** (the edit dialog's
+             *     read-only source line; the property patch carries no field
+             *     for it -- the source is pinned at creation). A sharee
+             *     browses the album, not its place on disk: the path names
+             *     the server's own directory layout, so it rides the
+             *     owner-only facts beside `allowAppWrites` and `deletable`.
+             *     Memory and sync albums omit it: a memory has no source.
              */
             rootPath?: string;
             /**
