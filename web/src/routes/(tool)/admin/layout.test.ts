@@ -5,12 +5,14 @@ import Layout from './+layout.svelte';
 
 // The admin section's layout under the full-bleed
 // rework: the rail is a FLUSH FULL-HEIGHT TRACK (border-r as the
-// only separator -- no outer radius, no outer border, no shadow, no
-// gap to the content, no top offset; the rounded capsule is dead),
-// and the content column owns the gutter main no longer carries
-// (px-6/pt-4/pb-12), with the row's min-h-full floor keeping the
-// track tall as the viewport even when a page's content is short.
-// The 200px rail proportion is unchanged.
+// only separator at `lg` -- no outer radius, no outer border, no
+// shadow, no gap to the content, no top offset; the rounded capsule
+// is dead), and the content column owns the gutter main no longer
+// carries (px-4/pt-4/pb-12 with the wider 24px gutter from `sm`), with
+// the row's min-h-full floor keeping the track tall as the viewport
+// even when a page's content is short. Below `lg` the rail is the
+// pinned horizontal bar instead (full width, bottom edge, sideways
+// scrolling pin). The 200px rail proportion is unchanged from `lg` up.
 
 function mountLayout(): ReturnType<typeof mount> {
 	return mount(Layout, {
@@ -29,7 +31,7 @@ beforeEach(async () => {
 	await initI18n();
 });
 
-test('the rail is a flush full-height track: border-r, no capsule chrome, no gap', () => {
+test('the rail is a flush full-height track at lg, a horizontal bar below it', () => {
 	const app = mountLayout();
 	flushSync();
 
@@ -40,7 +42,16 @@ test('the rail is a flush full-height track: border-r, no capsule chrome, no gap
 	expect(row?.className).not.toContain('gap-');
 
 	const rail = document.body.querySelector<HTMLElement>('.admin-nav');
-	expect(rail?.className).toContain('border-r');
+	// The rail's two faces, one element: the narrow shape is the
+	// horizontal bar (full width, separated by its bottom edge), the
+	// wide shape is the 200px track (separated by its right edge).
+	// Both halves of the pair are asserted so neither can regress
+	// silently into the other's layout.
+	expect(rail?.className).toContain('w-full');
+	expect(rail?.className).toContain('border-b');
+	expect(rail?.className).toContain('lg:w-[200px]');
+	expect(rail?.className).toContain('lg:border-b-0');
+	expect(rail?.className).toContain('lg:border-r');
 	// The capsule chrome is dead: no outer border (beyond the
 	// border-r), no radius, no shadow, no top offset. (The rail's
 	// own internal gap-2 between the list and the footnote stays --
@@ -48,8 +59,10 @@ test('the rail is a flush full-height track: border-r, no capsule chrome, no gap
 	expect(rail?.className).not.toContain('top-4');
 	expect(rail?.className).not.toContain('rounded-card');
 	expect(rail?.className).not.toContain('shadow-card');
-	// The 200px proportion is unchanged.
-	expect(rail?.className).toContain('w-[200px]');
+	// The row's direction flips, never collapses: a column below
+	// `lg` (bar over content), a row from `lg` up (rail beside it).
+	expect(row?.className).toContain('flex-col');
+	expect(row?.className).toContain('lg:flex-row');
 	// The rail's FACE spans the column: the outer nav takes the row's
 	// stretch (no self-start) so its background and border-r reach the
 	// content column's full height.
@@ -65,6 +78,32 @@ test('the rail is a flush full-height track: border-r, no capsule chrome, no gap
 	expect(pin?.className).toContain('self-start');
 	expect(pin?.className).toContain('max-h-[calc(100dvh-53px)]');
 	expect(pin?.className).toContain('overflow-y-auto');
+	// The pin's direction flips with the rail's: a sideways strip
+	// below `lg` (row, scrolling on x, no wrapping) and the vertical
+	// menu from `lg` up.
+	expect(pin?.className).toContain('flex-row');
+	expect(pin?.className).toContain('overflow-x-auto');
+	expect(pin?.className).toContain('lg:flex-col');
+	expect(pin?.className).toContain('lg:overflow-y-auto');
+
+	// The list and the items follow: the list is a row below `lg`
+	// and a column from it; every item is content-sized and never
+	// wraps on the bar, and takes the full track width from `lg`.
+	const list = rail?.querySelector<HTMLElement>('.admin-nav__list');
+	expect(list?.className).toContain('flex-row');
+	expect(list?.className).toContain('lg:flex-col');
+	for (const item of Array.from(rail?.querySelectorAll<HTMLElement>('.admin-nav__item') ?? [])) {
+		expect(item.className).toContain('w-auto');
+		expect(item.className).toContain('shrink-0');
+		expect(item.className).toContain('whitespace-nowrap');
+		expect(item.className).toContain('lg:w-full');
+	}
+
+	// The footnote has no place on the bar: hidden below `lg`, back
+	// from it.
+	const footnote = rail?.querySelector<HTMLElement>('.admin-nav__footnote');
+	expect(footnote?.className).toContain('hidden');
+	expect(footnote?.className).toContain('lg:block');
 
 	unmount(app);
 	flushSync();
@@ -77,7 +116,10 @@ test('the content column owns the gutter main no longer carries', () => {
 	const body = document.body.querySelector<HTMLElement>('.admin-body');
 	expect(body?.className).toContain('flex-1');
 	expect(body?.className).toContain('min-w-0');
-	expect(body?.className).toContain('px-6');
+	// The narrow gutter is 16px (the bar sits above, the content owns
+	// the full width); the 24px gutter returns from `sm` up.
+	expect(body?.className).toContain('px-4');
+	expect(body?.className).toContain('sm:px-6');
 	expect(body?.className).toContain('pt-4');
 	// The 48px bottom breathing room.
 	expect(body?.className).toContain('pb-12');
