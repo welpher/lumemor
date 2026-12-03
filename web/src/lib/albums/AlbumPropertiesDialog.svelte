@@ -17,9 +17,10 @@
 	// albums-as-sources rework and completed by
 	// album autonomy, then simplified by the lock's retirement: the
 	// TITLE, the SOURCE row (the directory
-	// album's root path, read-only with the "source" tag -- the path
-	// is pinned at creation, the property patch carries no field for
-	// it), the AUDIENCE (the current grants as chips, the add-style
+	// album's root path, read-only -- the path is pinned at creation,
+	// the property patch carries no field for it -- with the tag that
+	// states the folder's own writability), the AUDIENCE (the current
+	// grants as chips, the add-style
 	// picker for the candidates), and the two-toggle autonomy
 	// block -- the TIMELINE EXCLUSION (the caller's own per-user
 	// preference) and the DELETABILITY row (「允许通过应用删除」,
@@ -76,7 +77,9 @@
 		/**
 		 * Whether the source was writable at creation (the detail's
 		 * `sourceWritable`): the deletability row renders exactly
-		 * when true -- a read-only album holds no row at all.
+		 * when true -- a read-only album holds no row at all -- and
+		 * the source row's tag reads the same fact (absent reads as
+		 * read-only).
 		 */
 		sourceWritable?: boolean;
 		/**
@@ -135,6 +138,20 @@
 
 	const boundViolated = $derived(checked && !validDraft());
 
+	// The source tag's two faces: the folder's own writability, the
+	// same fact the deletability row reads. The writable face keeps
+	// the established accent pill; the read-only face is the
+	// warning-tint pill (a fact, not an error -- tokens only, so the
+	// dark theme's own warning pair carries it). Absence reads as
+	// read-only; the writable face is never inferred.
+	const sourceWritableTag = $derived(sourceWritable === true);
+	const sourceTagKey = $derived(sourceWritableTag ? 'albums_source_tag_rw' : 'albums_source_tag_ro');
+	const sourceTagTone = $derived(
+		sourceWritableTag
+			? 'text-accent-soft-text bg-accent-soft'
+			: 'text-warning-text bg-[color-mix(in_srgb,var(--color-warning)_22%,transparent)] border border-[color-mix(in_srgb,var(--color-warning)_55%,transparent)]'
+	);
+
 	function submit(): void {
 		checked = true;
 		if (!validDraft()) {
@@ -162,9 +179,13 @@
 			error={boundViolated ? $_('albums_title_invalid') : ''}
 		/>
 		{#if rootPath !== ''}
-			<!-- The source row: read-only with the honest tag -- the
+			<!-- The source row: the path is displayed read-only (the
 			     album's source is pinned at creation, the edit carries
-			     no field for it (the source row is read-only). -->
+			     no field for it) and the tag states the folder's own
+			     writability -- the same fact the deletability row
+			     reads, made visible. Absent reads as read-only; the
+			     folder glyph keeps its accent color, the tag carries
+			     the state. -->
 			<div
 				class="album-form__source flex items-center gap-2 px-3 py-2.5 bg-page border border-border rounded-control"
 			>
@@ -174,8 +195,8 @@
 					>{rootPath}</span
 				>
 				<span
-					class="album-form__source-tag shrink-0 font-body font-bold text-[11px] leading-[1.4] text-accent-soft-text bg-accent-soft px-2 py-0.5 rounded-full"
-					>{$_('albums_source_tag')}</span
+					class="album-form__source-tag shrink-0 font-body font-bold text-[11px] leading-[1.4] px-2 py-0.5 rounded-full {sourceTagTone}"
+					>{$_(sourceTagKey)}</span
 				>
 			</div>
 		{/if}

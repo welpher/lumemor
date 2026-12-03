@@ -764,9 +764,11 @@ test.describe('the administrator scenes', () => {
 		await expect(dialog).toBeVisible();
 
 		// The source row: the directory the album references, read
-		// only -- the path is pinned at creation.
+		// only -- the path is pinned at creation -- and the tag
+		// states the folder's own writability: this mount is
+		// read-only, so the tag says so.
 		await expect(dialog.locator('.album-form__source')).toContainText(SOURCE_DIR);
-		await expect(dialog.getByText('Source · fixed')).toBeVisible();
+		await expect(dialog.locator('.album-form__source-tag')).toHaveText('Source · read-only');
 
 		// The autonomy block: the caller's own TIMELINE-EXCLUSION
 		// toggle rides the dialog, the LOCK TOGGLE IS GONE (the lock's
@@ -1358,6 +1360,10 @@ test.describe('the writable source scenes', () => {
 		const deletableToggle = autonomy.locator('[data-testid="album-deletable-toggle"]');
 		await expect(deletableToggle).toBeVisible();
 		await expect(deletableToggle).toBeChecked();
+		// The source row's tag reads the same fact the row does: this
+		// mount is writable, so the tag says writable.
+		await expect(dialog.locator('.album-form__source')).toContainText(RW_MOUNT_ROOT);
+		await expect(dialog.locator('.album-form__source-tag')).toHaveText('Source · writable');
 		await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 		await expect(dialog).toHaveCount(0);
 	});
