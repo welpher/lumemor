@@ -431,7 +431,7 @@
 					bind:this={editor}
 					bind:value={draft}
 					aria-label={$_('viewer_description_label')}
-					placeholder={$_('viewer_description_empty')}
+					placeholder={$_('viewer_description_label')}
 					maxlength={10000}
 					disabled={saving}
 					onkeydown={handleEditorKeydown}

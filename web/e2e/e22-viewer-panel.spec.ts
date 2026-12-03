@@ -370,6 +370,9 @@ test.describe('the viewer', () => {
 		await drawer.locator('.info__description').click();
 		const editor = drawer.locator('input.info__editor');
 		await expect(editor).toBeFocused();
+		// The placeholder names the field, not the state: borrowing the
+		// empty sentence here would read as if a description existed.
+		await expect(editor).toHaveAttribute('placeholder', 'Description');
 		await editor.fill('Original caption.');
 		await page.keyboard.press('Escape');
 		await expect(drawer.locator('.info__description')).toHaveText('No description yet.');

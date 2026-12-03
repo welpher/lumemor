@@ -976,11 +976,15 @@ test('a no-change save writes nothing at all', async () => {
 	flushSync();
 });
 
-test('the directory properties dialog shows the read-only source row', async () => {
+test('the directory properties dialog tags a read-only source', async () => {
+	// A2: the probe answered false -- the tag says read-only, in the
+	// warning tint (the folder is a fact, not an error), and the
+	// deletability row does not exist.
 	detailState = {
 		...detailState,
 		type: 'directory',
 		rootPath: '/Volumes/Photos/family',
+		sourceWritable: false,
 		inTimeline: true
 	};
 	vi.stubGlobal('fetch', stubFetch(detailRoutes()));
@@ -992,8 +996,75 @@ test('the directory properties dialog shows the read-only source row', async () 
 	const dialog = modal();
 	const source = dialog?.querySelector<HTMLElement>('.album-form__source');
 	expect(source?.querySelector('.album-form__source-path')?.textContent).toBe('/Volumes/Photos/family');
-	// The honest tag: the source is pinned at creation.
-	expect(source?.querySelector('.album-form__source-tag')?.textContent).toBe('Source · fixed');
+	// The honest tag: the folder's write capability, not the path's
+	// editability. The warning tint lives on the GROUND and EDGE; the
+	// ink stays on the text tier -- amber text on this cream ground
+	// reads ~2.7:1 and would fail AA at 11px.
+	const tag = source?.querySelector<HTMLElement>('.album-form__source-tag');
+	expect(tag?.textContent).toBe('Source · read-only');
+	expect(tag?.className).toContain('text-text');
+	expect(tag?.className).not.toContain('text-warning-text');
+	expect(tag?.className).toContain('var(--color-warning)_22%');
+	expect(tag?.className).toContain('var(--color-warning)_55%');
+	expect(tag?.className).not.toContain('bg-accent-soft');
+	expect(dialog?.querySelector('[data-testid="album-deletable-toggle"]')).toBeNull();
+	unmount(page);
+	flushSync();
+});
+
+test('the directory properties dialog tags a writable source', async () => {
+	// A1: the probe answered true -- the tag says writable, in the
+	// accent tint, and the deletability row renders beside it (the
+	// two faces read the same fact).
+	detailState = {
+		...detailState,
+		type: 'directory',
+		rootPath: '/Volumes/Photos/family',
+		sourceWritable: true,
+		allowAppWrites: true,
+		deletable: true,
+		inTimeline: true
+	};
+	vi.stubGlobal('fetch', stubFetch(detailRoutes()));
+	const page = mountPage();
+	await settle();
+
+	buttonByLabel('Properties').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	flushSync();
+	const dialog = modal();
+	const source = dialog?.querySelector<HTMLElement>('.album-form__source');
+	expect(source?.querySelector('.album-form__source-path')?.textContent).toBe('/Volumes/Photos/family');
+	const tag = source?.querySelector<HTMLElement>('.album-form__source-tag');
+	expect(tag?.textContent).toBe('Source · writable');
+	expect(tag?.className).toContain('bg-accent-soft');
+	expect(tag?.className).not.toContain('text-warning-text');
+	expect(dialog?.querySelector('[data-testid="album-deletable-toggle"]')).not.toBeNull();
+	unmount(page);
+	flushSync();
+});
+
+test('an absent sourceWritable reads as read-only, never as writable', async () => {
+	// A3: an old client or an honest gap -- the absence must not be
+	// read as a writable grant.
+	detailState = {
+		...detailState,
+		type: 'directory',
+		rootPath: '/Volumes/Photos/family',
+		sourceWritable: undefined,
+		allowAppWrites: undefined,
+		deletable: undefined,
+		inTimeline: true
+	};
+	vi.stubGlobal('fetch', stubFetch(detailRoutes()));
+	const page = mountPage();
+	await settle();
+
+	buttonByLabel('Properties').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	flushSync();
+	const dialog = modal();
+	const tag = dialog?.querySelector<HTMLElement>('.album-form__source-tag');
+	expect(tag?.textContent).toBe('Source · read-only');
+	expect(dialog?.querySelector('[data-testid="album-deletable-toggle"]')).toBeNull();
 	unmount(page);
 	flushSync();
 });
