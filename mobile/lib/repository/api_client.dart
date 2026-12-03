@@ -4,6 +4,7 @@ import 'package:lumemor_api/lumemor_api.dart' as api;
 
 import '../core/session.dart';
 import 'albums_models.dart';
+import 'browse_models.dart';
 import 'me_models.dart';
 import 'people_models.dart';
 import 'places_models.dart';
@@ -140,7 +141,9 @@ class LumemorApiClient {
       'favorite' => api.BatchRequestActionEnum.favorite,
       'unfavorite' => api.BatchRequestActionEnum.unfavorite,
       'hide' => api.BatchRequestActionEnum.hide_,
+      'unhide' => api.BatchRequestActionEnum.unhide,
       'trash' => api.BatchRequestActionEnum.trash,
+      'restore' => api.BatchRequestActionEnum.restore,
       _ => throw ArgumentError.value(action, 'action'),
     };
     await _assets.batchAssets(
@@ -149,6 +152,92 @@ class LumemorApiClient {
           ..action = generatedAction
           ..ids = BuiltList<String>(list).toBuilder(),
       ),
+    );
+  }
+
+  /// `POST /trash/batch`: the trash view's two actions. `delete` is the
+  /// permanent arm; the page confirms before calling this.
+  Future<void> batchTrash({
+    required String action,
+    required Iterable<String> ids,
+  }) async {
+    final list = ids.toList();
+    if (list.isEmpty) return;
+    final generatedAction = switch (action) {
+      'restore' => api.TrashBatchRequestActionEnum.restore,
+      'delete' => api.TrashBatchRequestActionEnum.delete,
+      _ => throw ArgumentError.value(action, 'action'),
+    };
+    await _assets.batchTrash(
+      trashBatchRequest: api.TrashBatchRequest(
+        (builder) => builder
+          ..action = generatedAction
+          ..ids = BuiltList<String>(list).toBuilder(),
+      ),
+    );
+  }
+
+  /// `GET /assets/favorites`: every page of the caller's favorites, in the
+  /// endpoint's own order. The wall shows a count, so the walk must reach the
+  /// last page; a repeated cursor stops it (the contract promises opaque
+  /// cursors, not a shape a malformed page cannot repeat).
+  Future<BrowseData> fetchFavorites() => _walkBrowsePages(
+    (cursor) => _assets.getFavorites(cursor: cursor, limit: 200),
+  );
+
+  /// `GET /assets/archived`: the same walk over the archive.
+  Future<BrowseData> fetchArchived() => _walkBrowsePages(
+    (cursor) => _assets.getArchived(cursor: cursor, limit: 200),
+  );
+
+  Future<BrowseData> _walkBrowsePages(
+    Future<Response<api.TimelineResponse>> Function(String? cursor) fetch,
+  ) async {
+    final assets = <PhotoAsset>[];
+    final seen = <String>{};
+    String? cursor;
+    while (true) {
+      final response = await fetch(cursor);
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('the browse list answered no body');
+      }
+      assets.addAll([for (final item in data.items) _timelineAsset(item)]);
+      final next = data.nextCursor;
+      if (next == null || next.isEmpty || !seen.add(next)) break;
+      cursor = next;
+    }
+    return BrowseData(
+      items: [for (final asset in assets) BrowseItem(asset: asset)],
+    );
+  }
+
+  /// `GET /trash`: the bounded list is one response (no pagination), and it
+  /// carries both day counts the page renders -- the instance retention for
+  /// the subtitle and each row's server-computed `remainingDays` for its
+  /// badge. Neither is re-derived here.
+  Future<TrashSnapshot> fetchTrash() async {
+    final response = await _assets.getTrash();
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('the trash list answered no body');
+    }
+    return TrashSnapshot(
+      retentionDays: data.retentionDays,
+      records: [
+        for (final item in data.items)
+          TrashRecord(
+            asset: PhotoAsset(
+              id: item.id,
+              takenAt: item.takenAt,
+              isLivePhoto: item.livePhotoVideoId != null,
+              isVideo: item.kind == api.TrashItemKindEnum.video,
+              liveVideoId: item.livePhotoVideoId,
+              thumbnailUrl: _session.thumbnailUrl(item.id),
+            ),
+            remainingDays: item.remainingDays,
+          ),
+      ],
     );
   }
 

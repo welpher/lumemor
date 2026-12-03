@@ -13,6 +13,7 @@ part 'asset_album_ref.g.dart';
 ///
 /// Properties:
 /// * [id] - Identifier of the album (the detail face's deep link).
+/// * [deletable] - The same delete answer the album detail serves, attached to this membership so a viewer never re-derives it: may the caller delete the photos THROUGH this album. True on the sync entry (built in by construction), the directory entry's `sourceWritable` and `allowAppWrites` conjunction on the owner's view, and absent everywhere else -- a `memory` entry has no single answer (its members come from mixed sources, so the asset-side facts answer each photo), and a viewer's entry holds no delete at all. 
 /// * [allowAppWrites] - The album's write switch as its OWNER set it. True (the creation default) means the application may modify the album's source files -- delete them through the trash move and write capture-time edits into their metadata. Carried on the owner's rows; a viewer's row carries false (a viewer holds no write to read it for). The detail's delete affordance folds this with `sourceWritable`. 
 /// * [sourceWritable] - Whether the album's source directory can take the application's writes. False only for a directory album whose creation-time write probe answered no -- every other type (sync, memory, a writable directory) is true. The photo-detail faces read this to gate the destructive affordances: a photo housed only in a read-only source is the scan's verdict alone and offers no delete. 
 /// * [title] - The album's display title (the sync card's internal label).
@@ -23,6 +24,10 @@ abstract class AssetAlbumRef implements Built<AssetAlbumRef, AssetAlbumRefBuilde
   /// Identifier of the album (the detail face's deep link).
   @BuiltValueField(wireName: r'id')
   String get id;
+
+  /// The same delete answer the album detail serves, attached to this membership so a viewer never re-derives it: may the caller delete the photos THROUGH this album. True on the sync entry (built in by construction), the directory entry's `sourceWritable` and `allowAppWrites` conjunction on the owner's view, and absent everywhere else -- a `memory` entry has no single answer (its members come from mixed sources, so the asset-side facts answer each photo), and a viewer's entry holds no delete at all. 
+  @BuiltValueField(wireName: r'deletable')
+  bool? get deletable;
 
   /// The album's write switch as its OWNER set it. True (the creation default) means the application may modify the album's source files -- delete them through the trash move and write capture-time edits into their metadata. Carried on the owner's rows; a viewer's row carries false (a viewer holds no write to read it for). The detail's delete affordance folds this with `sourceWritable`. 
   @BuiltValueField(wireName: r'allowAppWrites')
@@ -74,6 +79,13 @@ class _$AssetAlbumRefSerializer implements PrimitiveSerializer<AssetAlbumRef> {
       object.id,
       specifiedType: const FullType(String),
     );
+    if (object.deletable != null) {
+      yield r'deletable';
+      yield serializers.serialize(
+        object.deletable,
+        specifiedType: const FullType(bool),
+      );
+    }
     yield r'allowAppWrites';
     yield serializers.serialize(
       object.allowAppWrites,
@@ -128,6 +140,14 @@ class _$AssetAlbumRefSerializer implements PrimitiveSerializer<AssetAlbumRef> {
             specifiedType: const FullType(String),
           ) as String;
           result.id = valueDes;
+          break;
+        case r'deletable':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(bool),
+          ) as bool?;
+          if (valueDes == null) continue;
+          result.deletable = valueDes;
           break;
         case r'allowAppWrites':
           final valueDes = serializers.deserialize(

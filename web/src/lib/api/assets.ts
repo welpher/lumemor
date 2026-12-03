@@ -237,6 +237,12 @@ function detailFrom(body: unknown): AssetDetail | null {
 		if (typeof album.allowAppWrites !== 'boolean') {
 			return null;
 		}
+		// The delete answer is the server's: present and boolean when the
+		// membership has one (the sync and directory entries on the
+		// owner's view), absent on a memory or a viewer's entry.
+		if (album.deletable !== undefined && typeof album.deletable !== 'boolean') {
+			return null;
+		}
 	}
 	// The place face is required and nullable: a present value must
 	// carry the deep link's key and the display name.

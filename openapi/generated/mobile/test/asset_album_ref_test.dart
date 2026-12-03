@@ -13,6 +13,12 @@ void main() {
       // TODO
     });
 
+    // The same delete answer the album detail serves, attached to this membership so a viewer never re-derives it: may the caller delete the photos THROUGH this album. True on the sync entry (built in by construction), the directory entry's `sourceWritable` and `allowAppWrites` conjunction on the owner's view, and absent everywhere else -- a `memory` entry has no single answer (its members come from mixed sources, so the asset-side facts answer each photo), and a viewer's entry holds no delete at all. 
+    // bool deletable
+    test('to test the property `deletable`', () async {
+      // TODO
+    });
+
     // The album's write switch as its OWNER set it. True (the creation default) means the application may modify the album's source files -- delete them through the trash move and write capture-time edits into their metadata. Carried on the owner's rows; a viewer's row carries false (a viewer holds no write to read it for). The detail's delete affordance folds this with `sourceWritable`. 
     // bool allowAppWrites
     test('to test the property `allowAppWrites`', () async {

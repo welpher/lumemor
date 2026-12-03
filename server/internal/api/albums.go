@@ -304,13 +304,17 @@ func (s *server) GetAlbum(w http.ResponseWriter, r *http.Request, albumId uuid.U
 	// boolean. No runtime probing exists in any arm, by the same pin
 	// that discovered the directory fact exactly once at creation.
 	if album.Album.Type == dbgen.AlbumTypeDirectory {
-		if album.Album.RootPath.Valid {
-			rootPath := album.Album.RootPath.String
-			detail.RootPath = &rootPath
-		}
 		sourceWritable := album.Album.SourceWritable
 		detail.SourceWritable = &sourceWritable
 		if album.CallerRole == "owner" {
+			// The absolute path names the server's own directory
+			// layout: it is the owner's fact, like the write switch
+			// beside it. A sharee browses the album, never its place
+			// on disk.
+			if album.Album.RootPath.Valid {
+				rootPath := album.Album.RootPath.String
+				detail.RootPath = &rootPath
+			}
 			allowWrites := album.Album.AllowAppDeletion
 			detail.AllowAppWrites = &allowWrites
 			deletable := sourceWritable && allowWrites

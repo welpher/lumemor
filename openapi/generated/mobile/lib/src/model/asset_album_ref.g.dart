@@ -125,6 +125,8 @@ class _$AssetAlbumRef extends AssetAlbumRef {
   @override
   final String id;
   @override
+  final bool? deletable;
+  @override
   final bool allowAppWrites;
   @override
   final bool sourceWritable;
@@ -140,6 +142,7 @@ class _$AssetAlbumRef extends AssetAlbumRef {
 
   _$AssetAlbumRef._(
       {required this.id,
+      this.deletable,
       required this.allowAppWrites,
       required this.sourceWritable,
       required this.title,
@@ -158,6 +161,7 @@ class _$AssetAlbumRef extends AssetAlbumRef {
     if (identical(other, this)) return true;
     return other is AssetAlbumRef &&
         id == other.id &&
+        deletable == other.deletable &&
         allowAppWrites == other.allowAppWrites &&
         sourceWritable == other.sourceWritable &&
         title == other.title &&
@@ -169,6 +173,7 @@ class _$AssetAlbumRef extends AssetAlbumRef {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, id.hashCode);
+    _$hash = $jc(_$hash, deletable.hashCode);
     _$hash = $jc(_$hash, allowAppWrites.hashCode);
     _$hash = $jc(_$hash, sourceWritable.hashCode);
     _$hash = $jc(_$hash, title.hashCode);
@@ -182,6 +187,7 @@ class _$AssetAlbumRef extends AssetAlbumRef {
   String toString() {
     return (newBuiltValueToStringHelper(r'AssetAlbumRef')
           ..add('id', id)
+          ..add('deletable', deletable)
           ..add('allowAppWrites', allowAppWrites)
           ..add('sourceWritable', sourceWritable)
           ..add('title', title)
@@ -198,6 +204,10 @@ class AssetAlbumRefBuilder
   String? _id;
   String? get id => _$this._id;
   set id(String? id) => _$this._id = id;
+
+  bool? _deletable;
+  bool? get deletable => _$this._deletable;
+  set deletable(bool? deletable) => _$this._deletable = deletable;
 
   bool? _allowAppWrites;
   bool? get allowAppWrites => _$this._allowAppWrites;
@@ -230,6 +240,7 @@ class AssetAlbumRefBuilder
     final $v = _$v;
     if ($v != null) {
       _id = $v.id;
+      _deletable = $v.deletable;
       _allowAppWrites = $v.allowAppWrites;
       _sourceWritable = $v.sourceWritable;
       _title = $v.title;
@@ -257,6 +268,7 @@ class AssetAlbumRefBuilder
     final _$result = _$v ??
         _$AssetAlbumRef._(
           id: BuiltValueNullFieldError.checkNotNull(id, r'AssetAlbumRef', 'id'),
+          deletable: deletable,
           allowAppWrites: BuiltValueNullFieldError.checkNotNull(
               allowAppWrites, r'AssetAlbumRef', 'allowAppWrites'),
           sourceWritable: BuiltValueNullFieldError.checkNotNull(

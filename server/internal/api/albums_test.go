@@ -1178,6 +1178,49 @@ func TestAlbumDetailViewer(t *testing.T) {
 		}
 	})
 
+	// The source path is the OWNER's fact: a sharee may browse the
+	// album but the absolute path names the server's own directory
+	// layout. The other directory facts (the write probe's verdict)
+	// still ride both roles -- the album is theirs to browse, just
+	// not theirs to locate on disk.
+	t.Run("DirectoryRootPathIsOwnerOnly", func(t *testing.T) {
+		directory := fixtureWallAlbumID("52")
+		env.insertWallAlbum(t, directory, graceID, "directory", "From the drive", wallAlbumOpts{})
+		const rootPath = "/srv/photos/family"
+		env.exec(t, "UPDATE albums SET root_path = $1, source_writable = true WHERE id = $2",
+			rootPath, pgUUID(directory))
+		env.shareWallAlbum(t, directory, adminID, graceID, time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC))
+
+		owner := env.getAlbumDetail(t, graceCookie, directory, "")
+		if owner.CallerRole != apigen.AlbumDetailCallerRoleOwner {
+			t.Fatalf("owner callerRole = %q, want owner", owner.CallerRole)
+		}
+		if owner.RootPath == nil || *owner.RootPath != rootPath {
+			t.Fatalf("owner rootPath = %v, want %q", owner.RootPath, rootPath)
+		}
+		// The owner's own write switch rides the owner's view.
+		if owner.AllowAppWrites == nil || !*owner.AllowAppWrites {
+			t.Errorf("owner allowAppWrites = %v, want true", owner.AllowAppWrites)
+		}
+
+		viewer := env.getAlbumDetail(t, env.cookie, directory, "")
+		if viewer.CallerRole != apigen.AlbumDetailCallerRoleViewer {
+			t.Fatalf("sharee callerRole = %q, want viewer", viewer.CallerRole)
+		}
+		if viewer.RootPath != nil {
+			t.Errorf("sharee rootPath = %q, want absent (the server's own path is the owner's fact)",
+				*viewer.RootPath)
+		}
+		// The browsable facts still ride both roles.
+		if viewer.SourceWritable == nil || !*viewer.SourceWritable {
+			t.Errorf("sharee sourceWritable = %v, want the creation-time true", viewer.SourceWritable)
+		}
+		if viewer.AllowAppWrites != nil || viewer.Deletable != nil {
+			t.Errorf("sharee write faces = (%v, %v), want both absent",
+				viewer.AllowAppWrites, viewer.Deletable)
+		}
+	})
+
 	t.Run("RejectsInvalidPageParams", func(t *testing.T) {
 		for _, raw := range []string{
 			"limit=0", "limit=201", "limit=abc", "cursor=not-a-cursor",

@@ -31,7 +31,7 @@ void main() {
       // TODO
     });
 
-    // The album's source directory: the RESOLVED absolute path the album row stores, present exactly on `directory` albums (the edit dialog's read-only source line; the property patch carries no field for it -- the source is pinned at creation). Memory and sync albums omit it: a memory has no source. 
+    // The album's source directory: the RESOLVED absolute path the album row stores, present exactly on `directory` albums **on the owner's view** (the edit dialog's read-only source line; the property patch carries no field for it -- the source is pinned at creation). A sharee browses the album, not its place on disk: the path names the server's own directory layout, so it rides the owner-only facts beside `allowAppWrites` and `deletable`. Memory and sync albums omit it: a memory has no source. 
     // String rootPath
     test('to test the property `rootPath`', () async {
       // TODO

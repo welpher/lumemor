@@ -191,16 +191,16 @@ void main() {
     expect(find.text('0.1.0'), findsOneWidget);
   });
 
-  testWidgets('a browse row opens the honest later sheet', (tester) async {
+  testWidgets('a browse row opens its real wall', (tester) async {
     await pumpLumemor(tester);
     await _openMe(tester);
     await tester.tap(find.text('Favorites'));
     await tester.pumpAndSettle();
-    expect(find.text('Favorites'), findsWidgets);
     expect(
-      find.text('The remaining sections arrive in a later update.'),
+      find.text('6 photos · the ones you starred, newest first'),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('fav-01')), findsOneWidget);
   });
 
   testWidgets('the pair row says pairing arrives later', (tester) async {

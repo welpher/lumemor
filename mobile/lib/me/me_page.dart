@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backup/backup_page.dart';
+import '../browse/browse_page.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/session_controller.dart';
@@ -288,17 +289,29 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
                       _SettingsRow(
                         icon: Icons.favorite_border_rounded,
                         label: context.t('nav_favorites'),
-                        onTap: () => _later('nav_favorites'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LumemorBrowsePage.favorites(),
+                          ),
+                        ),
                       ),
                       _SettingsRow(
                         icon: Icons.inventory_2_outlined,
                         label: context.t('nav_archived'),
-                        onTap: () => _later('nav_archived'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LumemorBrowsePage.archived(),
+                          ),
+                        ),
                       ),
                       _SettingsRow(
                         icon: Icons.delete_outline_rounded,
                         label: context.t('nav_trash'),
-                        onTap: () => _later('nav_trash'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LumemorBrowsePage.trash(),
+                          ),
+                        ),
                       ),
                     ],
                   ),
