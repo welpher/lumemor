@@ -527,6 +527,7 @@ const Map<String, Map<String, String>> kLumemorCatalogs = {
     'asset_not_ready': 'This asset is still processing.',
     'asset_restore_move_failed':
         'The file could not be moved back to its original location.',
+    'asset_source_delete_failed': 'The file could not be deleted. Check the app\'s permission for that folder.',
     'asset_too_large': 'This file is larger than the upload limit.',
     'asset_trash_move_failed': 'The file could not be moved into the trash.',
     'asset_unarchive': 'Unarchive',
@@ -1570,6 +1571,7 @@ const Map<String, Map<String, String>> kLumemorCatalogs = {
     'asset_not_found': '该资产不存在。',
     'asset_not_ready': '该资产仍在处理中。',
     'asset_restore_move_failed': '无法把文件移回原位置。',
+    'asset_source_delete_failed': '无法删除该文件。请检查应用对该文件夹的权限。',
     'asset_too_large': '文件超出上传大小限制。',
     'asset_trash_move_failed': '无法把文件移入回收站。',
     'asset_unarchive': '取消归档',

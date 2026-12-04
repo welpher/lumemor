@@ -10,25 +10,21 @@
 // commit, the same transition-only discipline as the single-asset
 // endpoints.
 //
-// The trash and restore arms split on the row's storage kind: a
-// blob row is marked in place (the existing
-// queries, Live Photo pair included), while an external row's file
-// MOVES -- into the server's trash area on trash, back to the
-// recorded original location on restore -- ahead of the row's write
-// and inside the batch's own failure story: a move the operating
-// system refuses fails the WHOLE batch with the move's own error
-// code, the transaction rolls back, and every file the batch
-// already moved is compensated back to where the rolled-back rows
-// still say it is.
+// The trash and restore arms split on the row's storage kind, but the
+// split is only about WHICH row shape the primitive writes: a blob
+// row is marked in place (the Live Photo pair included) and an
+// external row is marked in place too -- the family's file never
+// moves, in either direction of the lifecycle. That is the whole
+// reason a multi-select delete now works on a read-only mount: no
+// operating-system write permission is involved, so there is no
+// permission failure to fail the batch with.
 package api
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-	"os"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -36,7 +32,6 @@ import (
 
 	apigen "github.com/welpher/lumemor/server/internal/api/gen"
 	dbgen "github.com/welpher/lumemor/server/internal/db/gen"
-	"github.com/welpher/lumemor/server/internal/storage"
 )
 
 // batchIDLimit is the request bound pinned by the contract: the
@@ -57,57 +52,13 @@ var batchEventNames = map[apigen.BatchRequestAction]string{
 	apigen.BatchRequestActionUnhide:  "asset.updated",
 }
 
-// The external lifecycle's move failures, the one error class the
-// batch answers with its own codes (the move needs
-// the operating system's permission, and no permission means the
-// delete fails explicitly -- never a silent skip, never a nameless
-// 500 either).
-var (
-	errBatchTrashMove = errors.New("the external file could not be moved into the trash")
-	// The shared move-failure class of the restore's external arm,
-	// every surface that moves the file back answers with it
-	// (ASSET_RESTORE_MOVE_FAILED): the assets batch's restore arm
-	// and the trash whole/batch restores in trash.go.
-	errExternalRestoreMove = errors.New("the external file could not be moved back to its original location")
-)
-
-// batchFileMove records one external lifecycle move the batch
-// performed ahead of its row write (trash: source to the trash
-// home; restore: the trash home back to the recorded original
-// location), together with the trash home the move created -- the
-// compensation empties the home back out. The batch's failure paths
-// compensate the collected moves in reverse order -- the files
-// return to exactly where they were, so a rolled-back transaction
-// leaves nothing half-moved.
-type batchFileMove struct {
-	from      string
-	to        string
-	trashHome string
-}
-
-// compensateBatchMoves undoes the collected moves (best-effort, in
-// reverse order): the transaction rolled back, so the rows still
-// describe the pre-move state and the files must match it -- each
-// moved file returns to its source path, and the trash home a
-// trash-move created goes away with it (it is empty the moment the
-// file left). A failed compensation is logged for the operator --
-// the row never claimed the moved file, so a stray copy is a leak
-// the trash area's own layout keeps visible, never data loss.
-func (s *server) compensateBatchMoves(r *http.Request, moves []batchFileMove) {
-	for i := len(moves) - 1; i >= 0; i-- {
-		if err := storage.MoveFileBack(moves[i].to, moves[i].from); err != nil {
-			s.logger.Error("compensate the external lifecycle move of a failed batch",
-				"error", err, "from", moves[i].to, "to", moves[i].from,
-				"method", r.Method, "path", r.URL.Path)
-			continue
-		}
-		if moves[i].trashHome != "" {
-			// The home is empty now (the file just left); the remove
-			// is a no-op when anything else sits inside it.
-			_ = os.Remove(moves[i].trashHome)
-		}
-	}
-}
+// The record-only lifecycle has no file operation to fail, so the
+// batch has no lifecycle error class to answer: the only failure modes
+// left are the ones the shared internal path handles. The two codes
+// the move semantics used to answer (ASSET_TRASH_MOVE_FAILED,
+// ASSET_RESTORE_MOVE_FAILED) stay in the contract's registry -- a
+// client built against an older server still renders them -- but no
+// path here produces them.
 
 // BatchAssets implements POST /api/v1/assets/batch: one action over
 // a list of asset ids, with the set-semantics report {affected,
@@ -185,43 +136,18 @@ func (s *server) BatchAssets(w http.ResponseWriter, r *http.Request) {
 	// One application per resolved id, in request order. The guards
 	// inside each primitive make every item a no-op or a write, never
 	// an error, so the loop has no per-item failure path -- which is
-	// what lets the whole batch commit as the one transaction it is
-	// -- EXCEPT the external lifecycle's moves, the one failure that
-	// must answer explicitly: a move that fails fails
-	// the batch, the transaction rolls back, and the moves the batch
-	// already performed are compensated (the files return to where
-	// they were). changed collects the ids whose state actually
-	// transitioned: the event discipline below reports changes, not
-	// repeats.
+	// what lets the whole batch commit as the one transaction it is.
+	// changed collects the ids whose state actually transitioned: the
+	// event discipline below reports changes, not repeats.
 	var changed []uuid.UUID
-	var moves []batchFileMove
 	for _, id := range ids {
 		if _, ok := kinds[id]; !ok {
 			continue // unresolvable: ignored, reported in missing
 		}
-		transitioned, move, err := s.applyBatchAction(ctx, queries, request.Action, requester.userID, id)
+		transitioned, err := s.applyBatchAction(ctx, queries, request.Action, requester.userID, id)
 		if err != nil {
-			// The compensation runs before the response is written:
-			// the client reads a state where nothing moved.
-			s.compensateBatchMoves(r, moves)
-			switch {
-			case errors.Is(err, errBatchTrashMove):
-				s.logger.Error("the batch's external trash move failed", "error", err,
-					"asset_id", id, "method", r.Method, "path", r.URL.Path)
-				s.writeError(w, http.StatusInternalServerError, apigen.ASSETTRASHMOVEFAILED,
-					"the file could not be moved into the trash", nil)
-			case errors.Is(err, errExternalRestoreMove):
-				s.logger.Error("the batch's external restore move failed", "error", err,
-					"asset_id", id, "method", r.Method, "path", r.URL.Path)
-				s.writeError(w, http.StatusInternalServerError, apigen.ASSETRESTOREMOVEFAILED,
-					"the file could not be moved back to its original location", nil)
-			default:
-				s.internalError(w, r, "apply batch action", err)
-			}
+			s.internalError(w, r, "apply batch action", err)
 			return
-		}
-		if move != nil {
-			moves = append(moves, *move)
 		}
 		if transitioned {
 			changed = append(changed, id)
@@ -229,9 +155,6 @@ func (s *server) BatchAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		// The rows never landed: the moved files return to where the
-		// rolled-back rows still say they are.
-		s.compensateBatchMoves(r, moves)
 		s.internalError(w, r, "commit batch", err)
 		return
 	}
@@ -309,117 +232,92 @@ func resolveBatchTargets(ctx context.Context, queries *dbgen.Queries, action api
 // applyBatchAction runs one resolved id's share of the batch inside
 // the caller's transaction, reporting whether the row's state
 // actually changed (the signal the event discipline needs: repeats
-// stay silent) and the external lifecycle's move when one performed
-// (nil for every arm that moves nothing -- the caller collects the
-// moves for its failure compensations). Favorite and unfavorite
-// never report a transition -- they publish no events at all,
-// whatever they write. Trash and restore are the trash lifecycle's
-// own queries, pair predicates included for the blob rows (trashing
-// a Live Photo carries its component video row along, so one
-// request id can move two rows while counting once), while the
-// external rows take the external move semantics: the file moves
-// first (inside the batch's failure story), the row's write records
-// the move's truth. The external arms are single-row by
-// construction -- the rescan never pairs Live Photos -- and the
-// guards keep the already-in-state ids no-ops (the move is skipped
-// alongside the write, so a repeat trash touches no file either).
-func (s *server) applyBatchAction(ctx context.Context, queries *dbgen.Queries, action apigen.BatchRequestAction, owner, id uuid.UUID) (bool, *batchFileMove, error) {
+// stay silent). Favorite and unfavorite never report a transition --
+// they publish no events at all, whatever they write. Trash and
+// restore are the trash lifecycle's own queries, pair predicates
+// included for the blob rows (trashing a Live Photo carries its
+// component video row along, so one request id can move two rows
+// while counting once). The external arms are single-row by
+// construction -- the rescan never pairs Live Photos -- and write the
+// record only: no file moves, so an id already in the target state is
+// the same zero-row no-op as its blob neighbour.
+func (s *server) applyBatchAction(ctx context.Context, queries *dbgen.Queries, action apigen.BatchRequestAction, owner, id uuid.UUID) (bool, error) {
 	switch action {
 	case apigen.BatchRequestActionFavorite:
 		_, err := queries.FavoriteAsset(ctx, dbgen.FavoriteAssetParams{
 			UserID:  pgUUID(owner),
 			AssetID: pgUUID(id),
 		})
-		return false, nil, err
+		return false, err
 	case apigen.BatchRequestActionUnfavorite:
 		_, err := queries.UnfavoriteAsset(ctx, dbgen.UnfavoriteAssetParams{
 			UserID:  pgUUID(owner),
 			AssetID: pgUUID(id),
 		})
-		return false, nil, err
+		return false, err
 	case apigen.BatchRequestActionHide, apigen.BatchRequestActionUnhide:
 		rows, err := queries.SetAssetHidden(ctx, dbgen.SetAssetHiddenParams{
 			ID:      pgUUID(id),
 			OwnerID: pgUUID(owner),
 			Hidden:  action == apigen.BatchRequestActionHide,
 		})
-		return rows > 0, nil, err
+		return rows > 0, err
 	case apigen.BatchRequestActionTrash:
 		row, err := queries.GetAsset(ctx, dbgen.GetAssetParams{
 			ID:      pgUUID(id),
 			OwnerID: pgUUID(owner),
 		})
 		if err != nil {
-			return false, nil, err
+			return false, err
 		}
 		if row.StorageKind == dbgen.StorageKindExternal {
-			// The move semantics: a live row's file moves into the
-			// trash home ahead of the write; a row already in the
-			// trash (or an orphan the rescan marked, whose file is
-			// not ours to move at all) skips the move and the write
-			// below answers the zero-row no-op.
-			var move *batchFileMove
-			if !row.DeletedAt.Valid {
-				trashPath, err := storage.MoveToTrash(s.dataDir, row.FilePath, id.String())
-				if err != nil {
-					return false, nil, fmt.Errorf("%w: %v", errBatchTrashMove, err)
-				}
-				move = &batchFileMove{
-					from:      row.FilePath,
-					to:        trashPath,
-					trashHome: storage.TrashHome(s.dataDir, id.String()),
-				}
-				rows, err := queries.SoftDeleteExternalAsset(ctx, dbgen.SoftDeleteExternalAssetParams{
-					ID:        pgUUID(id),
-					OwnerID:   pgUUID(owner),
-					TrashPath: pgtype.Text{String: trashPath, Valid: true},
-				})
-				return rows > 0, move, err
-			}
-			return false, nil, nil
+			// The record-only arm: the family's file stays exactly
+			// where it lies (the delete needs no filesystem write
+			// permission, which is what makes this work on a read-only
+			// mount). A row already trashed -- or a MISSING orphan
+			// mark the rescan left -- matches the query's live guard
+			// and answers the same zero-row no-op as its blob
+			// neighbour.
+			rows, err := queries.SoftDeleteExternalAsset(ctx, dbgen.SoftDeleteExternalAssetParams{
+				ID:      pgUUID(id),
+				OwnerID: pgUUID(owner),
+			})
+			return rows > 0, err
 		}
 		rows, err := queries.SoftDeleteAsset(ctx, dbgen.SoftDeleteAssetParams{
 			ID:      pgUUID(id),
 			OwnerID: pgUUID(owner),
 		})
-		return rows > 0, nil, err
+		return rows > 0, err
 	case apigen.BatchRequestActionRestore:
 		row, err := queries.GetAsset(ctx, dbgen.GetAssetParams{
 			ID:      pgUUID(id),
 			OwnerID: pgUUID(owner),
 		})
 		if err != nil {
-			return false, nil, err
+			return false, err
 		}
 		if row.StorageKind == dbgen.StorageKindExternal {
-			// The move-back semantics: a row that sat in the trash
-			// area (trash_path recorded) has its file moved back to
-			// the original location ahead of the write; a live row,
-			// or an orphan mark whose file was never ours, skips the
-			// move and the write below answers the zero-row no-op.
-			var move *batchFileMove
-			if row.DeletedAt.Valid && row.TrashPath.Valid {
-				if err := storage.MoveFileBack(row.TrashPath.String, row.OriginalPath.String); err != nil {
-					return false, nil, fmt.Errorf("%w: %v", errExternalRestoreMove, err)
-				}
-				move = &batchFileMove{from: row.TrashPath.String, to: row.OriginalPath.String}
-				rows, err := queries.RestoreExternalAsset(ctx, dbgen.RestoreExternalAssetParams{
-					ID:      pgUUID(id),
-					OwnerID: pgUUID(owner),
-				})
-				return rows > 0, move, err
-			}
-			return false, nil, nil
+			// The record-only arm: nothing moved, so nothing moves
+			// back. A live row (already restored), and a MISSING
+			// orphan mark (whose return is the next scan's position
+			// revival, not a restore), both answer zero rows -- the
+			// set-semantics no-op.
+			rows, err := queries.RestoreExternalAsset(ctx, dbgen.RestoreExternalAssetParams{
+				ID:      pgUUID(id),
+				OwnerID: pgUUID(owner),
+			})
+			return rows > 0, err
 		}
 		rows, err := queries.RestoreAsset(ctx, dbgen.RestoreAssetParams{
 			ID:      pgUUID(id),
 			OwnerID: pgUUID(owner),
 		})
-		return rows > 0, nil, err
+		return rows > 0, err
 	default:
 		// Unreachable: the action was validated at the door. The arm
 		// exists so the switch stays total over future enum values.
-		return false, nil, fmt.Errorf("unknown batch action %q", action)
+		return false, fmt.Errorf("unknown batch action %q", action)
 	}
 }
 

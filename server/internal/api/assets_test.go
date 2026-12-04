@@ -564,7 +564,7 @@ func TestUploadAssetTrashedState(t *testing.T) {
 
 	// The trash flow is another surface's work; the test drives the
 	// soft-delete directly, which is the state it produces.
-	env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", created.Id)
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", created.Id)
 
 	reupload := env.postUpload(t, fields, files)
 	if reupload.Code != http.StatusOK {
@@ -638,8 +638,10 @@ func TestUploadAssetPositionRows(t *testing.T) {
 	env.requireOriginalsEmpty(t)
 
 	// The source file vanishes: the scan's orphan mark leaves the row
-	// dead, with no trash copy -- a state no restore can reach.
-	env.exec(t, "UPDATE assets SET deleted_at = now() WHERE owner_id = $1 AND storage_kind = 'external'", pgUUID(ownerID))
+	// dead in the MISSING state -- no trash copy, and no restore can
+	// reach it. (The explicit state is what tells this from a user
+	// delete, which no upload replaces.)
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'missing' WHERE owner_id = $1 AND storage_kind = 'external'", pgUUID(ownerID))
 
 	// The upload now REPLACES the dead row: the fresh blob row lands
 	// (created), and the orphan mark is gone.
@@ -1513,7 +1515,7 @@ func TestGetAssetByDeviceId(t *testing.T) {
 	})
 
 	t.Run("TrashedAnswersTrashedState", func(t *testing.T) {
-		env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", created.Id)
+		env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", created.Id)
 		rec := get(env.cookie, "device-1")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())

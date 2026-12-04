@@ -833,7 +833,7 @@ func TestRunExpiryPurgesClusteredAssets(t *testing.T) {
 	e.seedFaceLabel(t, clusters[0].id, "Grandma")
 
 	if _, err := e.pool.Exec(context.Background(),
-		`UPDATE assets SET deleted_at = now() - interval '40 days' WHERE id IN ($1, $2)`,
+		`UPDATE assets SET deleted_at = now() - interval '40 days', status = 'trashed' WHERE id IN ($1, $2)`,
 		pgUUID(upright), pgUUID(oriented)); err != nil {
 		t.Fatalf("soft-delete the assets: %v", err)
 	}

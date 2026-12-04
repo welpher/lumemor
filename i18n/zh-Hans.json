@@ -68,6 +68,7 @@
   "asset_metadata_write_failed": "文件更新失败，未做任何修改。",
   "asset_write_unavailable_note": "应用不能修改此文件。",
   "asset_restore_move_failed": "无法把文件移回原位置。",
+  "asset_source_delete_failed": "无法删除该文件。请检查应用对该文件夹的权限。",
   "asset_component_conflict": "这段动态视频在回收站里。先恢复或删除它，再上传这张 Live Photo。",
   "rebuild_not_running": "没有正在进行的派生图重建可以停止。",
   "job_not_cancellable": "此任务已结束，无法取消。",

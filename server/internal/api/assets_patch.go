@@ -358,13 +358,12 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 }
 
 // captureTimeTarget resolves the file the write-back edits: the
-// original for a live row, the trash copy for a trashed external row
-// (the trash move relocated the file; the row stays editable), and
-// the storage layout's path for a managed original.
+// original for a live row, and the storage layout's path for a
+// managed original. An external row's file_path names its source
+// file (a historical row's restore moved the recorded path back onto
+// it), so the same resolution serves both the live and the trashed
+// case.
 func (s *server) captureTimeTarget(row dbgen.Asset) (string, error) {
-	if row.StorageKind == dbgen.StorageKindExternal && row.DeletedAt.Valid && row.TrashPath.Valid {
-		return row.TrashPath.String, nil
-	}
 	return storage.ResolveAssetPath(s.dataDir, row.FilePath, string(row.StorageKind))
 }
 

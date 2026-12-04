@@ -76,6 +76,8 @@ const ErrorCodeEnum _$errorCodeEnum_ASSET_TRASH_MOVE_FAILED =
     const ErrorCodeEnum._('ASSET_TRASH_MOVE_FAILED');
 const ErrorCodeEnum _$errorCodeEnum_ASSET_RESTORE_MOVE_FAILED =
     const ErrorCodeEnum._('ASSET_RESTORE_MOVE_FAILED');
+const ErrorCodeEnum _$errorCodeEnum_ASSET_SOURCE_DELETE_FAILED =
+    const ErrorCodeEnum._('ASSET_SOURCE_DELETE_FAILED');
 const ErrorCodeEnum _$errorCodeEnum_ASSET_COMPONENT_CONFLICT =
     const ErrorCodeEnum._('ASSET_COMPONENT_CONFLICT');
 const ErrorCodeEnum _$errorCodeEnum_REBUILD_NOT_RUNNING =
@@ -157,6 +159,8 @@ ErrorCodeEnum _$errorCodeEnumValueOf(String name) {
       return _$errorCodeEnum_ASSET_TRASH_MOVE_FAILED;
     case 'ASSET_RESTORE_MOVE_FAILED':
       return _$errorCodeEnum_ASSET_RESTORE_MOVE_FAILED;
+    case 'ASSET_SOURCE_DELETE_FAILED':
+      return _$errorCodeEnum_ASSET_SOURCE_DELETE_FAILED;
     case 'ASSET_COMPONENT_CONFLICT':
       return _$errorCodeEnum_ASSET_COMPONENT_CONFLICT;
     case 'REBUILD_NOT_RUNNING':
@@ -207,6 +211,7 @@ final BuiltSet<ErrorCodeEnum> _$errorCodeEnumValues =
   _$errorCodeEnum_TAG_NAME_TAKEN,
   _$errorCodeEnum_ASSET_TRASH_MOVE_FAILED,
   _$errorCodeEnum_ASSET_RESTORE_MOVE_FAILED,
+  _$errorCodeEnum_ASSET_SOURCE_DELETE_FAILED,
   _$errorCodeEnum_ASSET_COMPONENT_CONFLICT,
   _$errorCodeEnum_REBUILD_NOT_RUNNING,
   _$errorCodeEnum_JOB_NOT_CANCELLABLE,
@@ -253,6 +258,7 @@ class _$ErrorCodeEnumSerializer implements PrimitiveSerializer<ErrorCodeEnum> {
     'TAG_NAME_TAKEN': 'TAG_NAME_TAKEN',
     'ASSET_TRASH_MOVE_FAILED': 'ASSET_TRASH_MOVE_FAILED',
     'ASSET_RESTORE_MOVE_FAILED': 'ASSET_RESTORE_MOVE_FAILED',
+    'ASSET_SOURCE_DELETE_FAILED': 'ASSET_SOURCE_DELETE_FAILED',
     'ASSET_COMPONENT_CONFLICT': 'ASSET_COMPONENT_CONFLICT',
     'REBUILD_NOT_RUNNING': 'REBUILD_NOT_RUNNING',
     'JOB_NOT_CANCELLABLE': 'JOB_NOT_CANCELLABLE',
@@ -294,6 +300,7 @@ class _$ErrorCodeEnumSerializer implements PrimitiveSerializer<ErrorCodeEnum> {
     'TAG_NAME_TAKEN': 'TAG_NAME_TAKEN',
     'ASSET_TRASH_MOVE_FAILED': 'ASSET_TRASH_MOVE_FAILED',
     'ASSET_RESTORE_MOVE_FAILED': 'ASSET_RESTORE_MOVE_FAILED',
+    'ASSET_SOURCE_DELETE_FAILED': 'ASSET_SOURCE_DELETE_FAILED',
     'ASSET_COMPONENT_CONFLICT': 'ASSET_COMPONENT_CONFLICT',
     'REBUILD_NOT_RUNNING': 'REBUILD_NOT_RUNNING',
     'JOB_NOT_CANCELLABLE': 'JOB_NOT_CANCELLABLE',

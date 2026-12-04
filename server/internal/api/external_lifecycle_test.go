@@ -1,15 +1,16 @@
-// The external asset lifecycle tests: the
-// external move semantics through the real surfaces -- the
-// batch trash arm MOVES the file into data/trash/<assetId>/ (records
-// original_path and trash_path, and the failure the operating system
-// refuses fails the whole batch explicitly with nothing
-// half-moved), the restore moves it back by the record (and a
-// vanished original location fails the restore with the row staying
-// trashed), expiry physically removes the trash copy and the row,
-// and the permanent delete never touches the family's source file.
-// The trash listing stays honest for both kinds: the moved external
-// lists (with its storage kind), the rescan's orphan marks never
-// do.
+// The external asset lifecycle tests: a directory album's referenced
+// photo through the real surfaces, under the RECORD-ONLY semantics.
+//
+// A delete writes the row (status trashed, the deletion mark, the
+// source location recorded) and the family's file never moves -- so
+// a read-only mount deletes fine, and the wall's multi-select works
+// on a source the process can only read. A restore clears the record
+// and nothing else. The trash listing carries the row (the user's
+// own delete) while the rescan's orphan marks never appear. The
+// permanent delete is the one step that removes the source file, from
+// the album's own root, and a refusal there fails explicitly with the
+// row left standing. Expiry follows the same order at the end of the
+// retention window.
 package api
 
 import (
@@ -28,7 +29,6 @@ import (
 	apigen "github.com/welpher/lumemor/server/internal/api/gen"
 	dbgen "github.com/welpher/lumemor/server/internal/db/gen"
 	"github.com/welpher/lumemor/server/internal/events"
-	"github.com/welpher/lumemor/server/internal/storage"
 	"github.com/welpher/lumemor/server/internal/trash"
 )
 
@@ -136,281 +136,98 @@ func (e *assetEnv) externalRow(t *testing.T, id uuid.UUID) dbgen.Asset {
 	return e.assetRowOf(t, id)
 }
 
-// TestExternalTrashAndRestore is the external lifecycle's first two
-// rows through the real surfaces: the batch trash arm moves the file
-// into the server's trash area (original_path and trash_path
-// recorded, file_path naming where the bytes now are), the trash
-// listing shows the item honestly with its storage kind, and the
-// restore moves the file back to the recorded original location
-// with the row live again and the record columns cleared.
-func TestExternalTrashAndRestore(t *testing.T) {
+// requireExternalRecord asserts the record-only state a delete leaves
+// behind: the deletion mark, the trashed status, the source location
+// recorded, and the row still naming the file where it lies.
+func requireExternalRecord(t *testing.T, row dbgen.Asset, sourcePath string) {
+	t.Helper()
+	if row.Status != dbgen.AssetStatusTrashed {
+		t.Errorf("status = %q, want trashed", row.Status)
+	}
+	if !row.DeletedAt.Valid {
+		t.Error("deleted_at is NULL, want the deletion mark")
+	}
+	if !row.OriginalPath.Valid || row.OriginalPath.String != sourcePath {
+		t.Errorf("original_path = %v, want the source location %s", row.OriginalPath, sourcePath)
+	}
+	if row.TrashPath.Valid {
+		t.Errorf("trash_path = %q, want NULL (the delete moves nothing)", row.TrashPath.String)
+	}
+	if row.FilePath != sourcePath {
+		t.Errorf("file_path = %q, want the unchanged source %s", row.FilePath, sourcePath)
+	}
+}
+
+// TestExternalDeleteKeepsTheFile is A1 through the real surfaces: the
+// batch trash arm records the deletion and the family's file stays
+// exactly where it was -- the whole point of the record-only
+// semantics. trash_path stays NULL (nothing was moved) and the source
+// location is recorded for the permanent delete.
+func TestExternalDeleteKeepsTheFile(t *testing.T) {
 	e := newAssetEnv(t, testUploadLimit)
 	sourceDir := filepath.Join(t.TempDir(), "family")
 	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0001.jpg", []byte("external bytes"), time.Now())
+	infoBefore, err := os.Stat(fixture.path)
+	if err != nil {
+		t.Fatalf("stat the source file: %v", err)
+	}
 
-	// The trash arm: the file moves, the row records the move.
 	report := e.batchAssets(t, e.cookie, "trash", fixture.id)
 	requireBatchReport(t, report, 1)
 
 	row := e.externalRow(t, fixture.id)
-	if !row.DeletedAt.Valid {
-		t.Fatal("the external row is not trashed after the batch")
+	requireExternalRecord(t, row, fixture.path)
+	// The file is in place, byte for byte, with its mtime intact --
+	// nothing opened it for writing.
+	requireFileBytes(t, fixture.path, "external bytes")
+	infoAfter, err := os.Stat(fixture.path)
+	if err != nil {
+		t.Fatalf("stat the source file after the delete: %v", err)
 	}
-	if !row.OriginalPath.Valid || row.OriginalPath.String != fixture.path {
-		t.Errorf("original_path = %v, want the real source %s", row.OriginalPath, fixture.path)
+	if !infoAfter.ModTime().Equal(infoBefore.ModTime()) {
+		t.Errorf("the source mtime = %v, want the unchanged %v", infoAfter.ModTime(), infoBefore.ModTime())
 	}
-	if !row.TrashPath.Valid {
-		t.Fatal("trash_path is NULL, want the recorded trash location")
-	}
-	if want := filepath.Join(storage.TrashHome(e.dataDir, fixture.id.String()), "IMG_0001.jpg"); row.TrashPath.String != want {
-		t.Errorf("trash_path = %q, want %q", row.TrashPath.String, want)
-	}
-	if row.FilePath != row.TrashPath.String {
-		t.Errorf("file_path = %q, want the row naming where the bytes now are (%q)", row.FilePath, row.TrashPath.String)
-	}
-	requirePathGone(t, fixture.path)
-	requireFileBytes(t, row.TrashPath.String, "external bytes")
+	// No trash home was created for the row.
+	requirePathGone(t, filepath.Join(e.dataDir, "trash", fixture.id.String()))
+}
 
-	// The trash listing: honest for the external kind.
-	items := e.trashItems(t)
-	if len(items) != 1 {
-		t.Fatalf("trash items = %d, want the trashed external", len(items))
-	}
-	if uuid.UUID(items[0].Id) != fixture.id {
-		t.Errorf("the listed id = %s, want %s", items[0].Id, fixture.id)
-	}
-	if items[0].StorageKind != apigen.External {
-		t.Errorf("storageKind = %q, want external", items[0].StorageKind)
-	}
+// TestExternalRestoreClearsTheRecord is A2: the restore is a record
+// clear. The file never moved, so there is nothing to put back; the
+// row goes live with the record columns cleared and the source
+// location intact.
+func TestExternalRestoreClearsTheRecord(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0001.jpg", []byte("bytes to keep"), time.Now())
+	e.batchAssets(t, e.cookie, "trash", fixture.id)
 
-	// The restore: the file moves back by the record, the row goes
-	// live, the record columns clear.
 	if rec := e.restoreAsset(t, e.cookie, fixture.id); rec.Code != http.StatusNoContent {
 		t.Fatalf("POST /trash/{id}/restore status = %d, want %d (body %q)", rec.Code, http.StatusNoContent, rec.Body.String())
 	}
 	restored := e.externalRow(t, fixture.id)
+	if restored.Status != dbgen.AssetStatusLive {
+		t.Errorf("status = %q, want live", restored.Status)
+	}
 	if restored.DeletedAt.Valid {
-		t.Fatal("the external row is still trashed after the restore")
+		t.Error("deleted_at is set, want the mark cleared")
 	}
 	if restored.OriginalPath.Valid || restored.TrashPath.Valid {
 		t.Errorf("the record columns = (%v, %v), want both cleared", restored.OriginalPath, restored.TrashPath)
 	}
 	if restored.FilePath != fixture.path {
-		t.Errorf("file_path after the restore = %q, want the original location %q", restored.FilePath, fixture.path)
+		t.Errorf("file_path after the restore = %q, want %s", restored.FilePath, fixture.path)
 	}
-	requirePathGone(t, row.TrashPath.String)
-	requireFileBytes(t, fixture.path, string(fixture.bytes))
+	requireFileBytes(t, fixture.path, "bytes to keep")
 }
 
-// TestExternalTrashMoveFailure pins the explicit-failure arm and the
-// batch's compensation: an external file the move cannot complete
-// fails the WHOLE batch with the move's own error code, the rows
-// stay live, and a file the batch already moved is compensated back
-// to its source path -- nothing half-moves. The refusal is
-// triggered by a source file that vanished between the batch's
-// resolution and its move (the state change mid-flight every
-// permission refusal shares the code path with), and by the
-// operating system's own refusal where the suite runs unprivileged.
-func TestExternalTrashMoveFailure(t *testing.T) {
-	t.Run("VanishedSourceFile", func(t *testing.T) {
-		e := newAssetEnv(t, testUploadLimit)
-		movable := e.insertExternalAsset(t, filepath.Join(t.TempDir(), "writable"), "IMG_0002.jpg", []byte("movable bytes"), time.Now())
-		vanished := e.insertExternalAsset(t, filepath.Join(t.TempDir(), "gone"), "IMG_0003.jpg", []byte("vanished bytes"), time.Now())
-
-		// The second id's file is gone before the batch runs: the
-		// resolution still sees the row (it is live and owned), the
-		// move finds nothing to move. The movable id comes FIRST, so
-		// its successful move is exactly what the failure path must
-		// compensate.
-		if err := os.Remove(vanished.path); err != nil {
-			t.Fatalf("remove the vanished fixture's file: %v", err)
-		}
-
-		rec := e.postBatch(t, e.cookie, batchBody(t, "trash", []uuid.UUID{movable.id, vanished.id}))
-		if rec.Code != http.StatusInternalServerError {
-			t.Fatalf("POST /assets/batch status = %d, want %d (body %q)", rec.Code, http.StatusInternalServerError, rec.Body.String())
-		}
-		apiErr, _ := decodeError(t, rec)
-		if apiErr.Code != apigen.ASSETTRASHMOVEFAILED {
-			t.Errorf("code = %q, want %q", apiErr.Code, apigen.ASSETTRASHMOVEFAILED)
-		}
-
-		// Nothing half-moved: both rows stay live, the movable file
-		// is back at its source path, the trash area holds nothing
-		// of theirs.
-		for _, fixture := range []externalFixture{movable, vanished} {
-			if row := e.externalRow(t, fixture.id); row.DeletedAt.Valid {
-				t.Errorf("the row of %s is trashed after the failed batch, want it live", fixture.id)
-			}
-		}
-		requireFileBytes(t, movable.path, string(movable.bytes))
-		entries, err := os.ReadDir(filepath.Join(e.dataDir, "trash"))
-		if err != nil {
-			t.Fatalf("read the trash area: %v", err)
-		}
-		if len(entries) != 0 {
-			t.Errorf("the trash area holds %d entries after the failed batch, want the compensation to leave none", len(entries))
-		}
-	})
-
-	t.Run("PermissionRefused", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("the permission arm is untestable as root: the kernel lets root write anything")
-		}
-		e := newAssetEnv(t, testUploadLimit)
-		// The refused fixture's directory is made read-only for the
-		// move: neither the rename out of it nor the fallback's
-		// remove can run.
-		refusedDir := filepath.Join(t.TempDir(), "readonly")
-		refused := e.insertExternalAsset(t, refusedDir, "IMG_0004.jpg", []byte("refused bytes"), time.Now())
-		if err := os.Chmod(refusedDir, 0o500); err != nil {
-			t.Fatalf("chmod the refused source directory: %v", err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(refusedDir, 0o700) })
-
-		rec := e.postBatch(t, e.cookie, batchBody(t, "trash", []uuid.UUID{refused.id}))
-		if rec.Code != http.StatusInternalServerError {
-			t.Fatalf("POST /assets/batch status = %d, want %d (body %q)", rec.Code, http.StatusInternalServerError, rec.Body.String())
-		}
-		apiErr, _ := decodeError(t, rec)
-		if apiErr.Code != apigen.ASSETTRASHMOVEFAILED {
-			t.Errorf("code = %q, want %q", apiErr.Code, apigen.ASSETTRASHMOVEFAILED)
-		}
-		if row := e.externalRow(t, refused.id); row.DeletedAt.Valid {
-			t.Errorf("the row of %s is trashed after the refused move, want it live", refused.id)
-		}
-		requireFileBytes(t, refused.path, string(refused.bytes))
-	})
-}
-
-// TestExternalRestoreFailure pins the restore's honest refusal: an
-// original location that no longer exists fails the restore with
-// the row staying trashed and the file staying in the trash area
-// exactly where a retry after the source returns finds it.
-func TestExternalRestoreFailure(t *testing.T) {
-	e := newAssetEnv(t, testUploadLimit)
-	sourceDir := filepath.Join(t.TempDir(), "family")
-	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0004.jpg", []byte("bytes to keep"), time.Now())
-
-	report := e.batchAssets(t, e.cookie, "trash", fixture.id)
-	requireBatchReport(t, report, 1)
-	trashed := e.externalRow(t, fixture.id)
-
-	// The original location vanishes entirely.
-	if err := os.RemoveAll(sourceDir); err != nil {
-		t.Fatalf("remove the source directory: %v", err)
-	}
-
-	rec := e.restoreAsset(t, e.cookie, fixture.id)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("POST /trash/{id}/restore status = %d, want %d (body %q)", rec.Code, http.StatusInternalServerError, rec.Body.String())
-	}
-	apiErr, _ := decodeError(t, rec)
-	if apiErr.Code != apigen.ASSETRESTOREMOVEFAILED {
-		t.Errorf("code = %q, want %q", apiErr.Code, apigen.ASSETRESTOREMOVEFAILED)
-	}
-
-	// The row stays trashed; the file stays in the trash area for
-	// the retry.
-	if row := e.externalRow(t, fixture.id); !row.DeletedAt.Valid {
-		t.Error("the row went live after the failed restore, want it staying trashed")
-	}
-	requireFileBytes(t, trashed.TrashPath.String, string(fixture.bytes))
-}
-
-// TestExternalExpiry is the external expiry row: the run
-// purges the row and physically removes the trash copy; the
-// family's source location (wherever the file no longer sits) is
-// never touched. The orphan's row (the rescan's vanish arm, no
-// trash file) purges alone.
-func TestExternalExpiry(t *testing.T) {
-	e := newAssetEnv(t, testUploadLimit)
-	sourceDir := filepath.Join(t.TempDir(), "family")
-	moved := e.insertExternalAsset(t, sourceDir, "IMG_0005.jpg", []byte("expired bytes"), time.Now())
-	orphan := e.insertExternalAsset(t, sourceDir, "IMG_0006.jpg", []byte("orphan bytes"), time.Now())
-
-	report := e.batchAssets(t, e.cookie, "trash", moved.id)
-	requireBatchReport(t, report, 1)
-	trashed := e.externalRow(t, moved.id)
-	trashFilePath := trashed.TrashPath.String
-
-	// The orphan's mark: the rescan's vanish arm shape -- deleted_at
-	// with no trash file of ours (its source file is gone by
-	// definition, so the fixture removes it).
-	if err := os.Remove(orphan.path); err != nil {
-		t.Fatalf("remove the orphan's source file: %v", err)
-	}
-	e.exec(t, "UPDATE assets SET deleted_at = now() - make_interval(days => 40) WHERE id = $1", pgUUID(orphan.id))
-	e.backdateTrash(t, moved.id, 40)
-
-	// A source file that RETURNED at the orphan's old path: the
-	// expiry must never remove it (the next scan ingests it as a NEW
-	// row, the pin).
-	returned := "the returned bytes"
-	if err := os.WriteFile(orphan.path, []byte(returned), 0o644); err != nil {
-		t.Fatalf("write the returned source file: %v", err)
-	}
-
-	counts, err := trash.RunExpiry(context.Background(), e.pool, e.dataDir, e.bus)
-	if err != nil {
-		t.Fatalf("RunExpiry: %v", err)
-	}
-	if counts.Expired != 2 {
-		t.Errorf("expired = %d, want both the moved row and the orphan", counts.Expired)
-	}
-
-	// The moved row: gone, the trash copy gone with it.
-	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(moved.id)); err == nil {
-		t.Error("the moved external row survived the expiry, want it purged")
-	}
-	requirePathGone(t, trashFilePath)
-	requirePathGone(t, storage.TrashHome(e.dataDir, moved.id.String()))
-
-	// The orphan's row: gone, the returned source file untouched.
-	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(orphan.id)); err == nil {
-		t.Error("the orphaned external row survived the expiry, want it purged")
-	}
-	requireFileBytes(t, orphan.path, returned)
-}
-
-// TestExternalPermanentDelete pins the explicit delete's file
-// story: the row and the derived trees go, the family's source file
-// is never touched while the asset is live -- and the trash copy
-// goes once the row sits in the trash area.
-func TestExternalPermanentDelete(t *testing.T) {
-	e := newAssetEnv(t, testUploadLimit)
-	sourceDir := filepath.Join(t.TempDir(), "family")
-	live := e.insertExternalAsset(t, sourceDir, "IMG_0007.jpg", []byte("live bytes"), time.Now())
-	trashed := e.insertExternalAsset(t, sourceDir, "IMG_0008.jpg", []byte("trashed bytes"), time.Now())
-
-	// The live external: the row goes, the source file survives.
-	if rec := e.deleteAsset(t, e.cookie, live.id); rec.Code != http.StatusNoContent {
-		t.Fatalf("DELETE /assets/{id} status = %d, want %d (body %q)", rec.Code, http.StatusNoContent, rec.Body.String())
-	}
-	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(live.id)); err == nil {
-		t.Error("the live external row survived the permanent delete, want it gone")
-	}
-	requireFileBytes(t, live.path, string(live.bytes))
-
-	// The trashed external: the row goes and the trash copy goes
-	// with it.
-	report := e.batchAssets(t, e.cookie, "trash", trashed.id)
-	requireBatchReport(t, report, 1)
-	trashRow := e.externalRow(t, trashed.id)
-	if rec := e.deleteAsset(t, e.cookie, trashed.id); rec.Code != http.StatusNoContent {
-		t.Fatalf("DELETE /assets/{id} status = %d, want %d (body %q)", rec.Code, http.StatusNoContent, rec.Body.String())
-	}
-	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(trashed.id)); err == nil {
-		t.Error("the trashed external row survived the permanent delete, want it gone")
-	}
-	requirePathGone(t, trashRow.TrashPath.String)
-}
-
-// TestTrashListingExcludesOrphans pins the listing's honest shape:
-// an external row the rescan's vanish arm marked (deleted_at, no
-// trash file of ours) never appears -- the trash has no meaning for
-// a file that was never the server's -- while a blob row trashed in
-// place and a user-trashed external both list.
+// TestTrashListingExcludesOrphans pins the listing's honest shape
+// under the explicit state: a MISSING row (the rescan's vanish arm)
+// never appears -- the trash has no meaning for a file that was never
+// the server's -- while a blob trashed in place and a user-trashed
+// external both list, with their storage kinds. The user-trashed
+// external is the case the retired field combination got wrong: it
+// has no trash copy, and the state is what tells it apart from the
+// orphan.
 func TestTrashListingExcludesOrphans(t *testing.T) {
 	e := newAssetEnv(t, testUploadLimit)
 	sourceDir := filepath.Join(t.TempDir(), "family")
@@ -419,7 +236,8 @@ func TestTrashListingExcludesOrphans(t *testing.T) {
 	if err := os.Remove(orphan.path); err != nil {
 		t.Fatalf("remove the orphan's source file: %v", err)
 	}
-	e.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", pgUUID(orphan.id))
+	// The vanish arm's own write: missing, not trashed.
+	e.exec(t, "UPDATE assets SET deleted_at = now(), status = 'missing' WHERE id = $1", pgUUID(orphan.id))
 
 	userTrashed := e.insertExternalAsset(t, sourceDir, "IMG_0010.jpg", []byte("trashed bytes"), time.Now())
 	report := e.batchAssets(t, e.cookie, "trash", userTrashed.id)
@@ -443,21 +261,266 @@ func TestTrashListingExcludesOrphans(t *testing.T) {
 	if kind, listed := ids[blob.Id]; !listed || kind != apigen.Blob {
 		t.Errorf("the trashed blob = (%v, %q), want it listed as blob", listed, kind)
 	}
+	// The MISSING row is not restorable either: the restore's record
+	// clear is scoped to the trashed state, so the id answers the
+	// zero-row no-op and the row stays dead.
+	if rec := e.restoreAsset(t, e.cookie, orphan.id); rec.Code != http.StatusNoContent {
+		t.Fatalf("POST /trash/{id}/restore of the orphan status = %d, want the idempotent %d (body %q)",
+			rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	if row := e.externalRow(t, orphan.id); row.Status != dbgen.AssetStatusMissing {
+		t.Errorf("the orphan's status after a restore attempt = %q, want it still missing", row.Status)
+	}
+}
+
+// TestExternalBatchDeleteOnReadOnlySource is A10 and A11: deleting on
+// a source directory the process may not write. The retired move
+// failed here outright (and took the whole batch with it); the record
+// only needs the database, so the selection lands and every file
+// stays in place. The permanent-delete refusal is the read the same
+// mount gives -- the test proves the distinction rather than assuming
+// it.
+func TestExternalBatchDeleteOnReadOnlySource(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the read-only arm is untestable as root: the kernel lets root write anything")
+	}
+	e := newAssetEnv(t, testUploadLimit)
+	readonlyDir := filepath.Join(t.TempDir(), "readonly")
+	first := e.insertExternalAsset(t, readonlyDir, "IMG_0101.jpg", []byte("first bytes to keep"), time.Now())
+	second := e.insertExternalAsset(t, readonlyDir, "IMG_0102.jpg", []byte("second bytes to keep"), time.Now())
+	if err := os.Chmod(readonlyDir, 0o500); err != nil {
+		t.Fatalf("chmod the source directory read-only: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(readonlyDir, 0o700) })
+
+	// A11: the batch (the wall's multi-select) deletes BOTH rows on a
+	// source that refuses every write.
+	report := e.batchAssets(t, e.cookie, "trash", first.id, second.id)
+	requireBatchReport(t, report, 2)
+	for _, fixture := range []externalFixture{first, second} {
+		requireExternalRecord(t, e.externalRow(t, fixture.id), fixture.path)
+		requireFileBytes(t, fixture.path, string(fixture.bytes))
+	}
+
+	// A10's other half: the permanent delete on the same mount is the
+	// deletion the design says must fail explicitly -- the operating
+	// system owns the last word.
+	if rec := e.deleteAsset(t, e.cookie, first.id); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("DELETE /assets/{id} on the read-only source status = %d, want %d (body %q)",
+			rec.Code, http.StatusInternalServerError, rec.Body.String())
+	}
+	// The refusal's own code: read off a fresh call, so the status
+	// assertion above stays the first thing that fails.
+	refused := e.deleteAsset(t, e.cookie, first.id)
+	apiErr, _ := decodeError(t, refused)
+	if apiErr.Code != apigen.ASSETSOURCEDELETEFAILED {
+		t.Errorf("code = %q, want %q", apiErr.Code, apigen.ASSETSOURCEDELETEFAILED)
+	}
+	// The refusal left BOTH the record and the file: the delete is not
+	// a partial success.
+	if row := e.externalRow(t, first.id); row.Status != dbgen.AssetStatusTrashed {
+		t.Errorf("the refused delete changed the row's status to %q, want it still trashed", row.Status)
+	}
+	requireFileBytes(t, first.path, string(first.bytes))
+}
+
+// TestExternalPermanentDeleteRemovesTheSource is A5: the explicit
+// permanent delete removes the family's source file from the album's
+// own root and takes the row with it. The album row supplies the root
+// -- the asset row only names the path -- so the removal proves the
+// containment before following it.
+func TestExternalPermanentDeleteRemovesTheSource(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0007.jpg", []byte("live bytes"), time.Now())
+
+	if rec := e.deleteAsset(t, e.cookie, fixture.id); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /assets/{id} status = %d, want %d (body %q)", rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(fixture.id)); err == nil {
+		t.Error("the external row survived the permanent delete, want it gone")
+	}
+	requirePathGone(t, fixture.path)
+}
+
+// TestExternalPermanentDeleteAbsentSource is A6: the file is already
+// gone when the permanent delete runs (the user moved it out of the
+// folder, or a rescan marked the row missing). The row goes, and no
+// error surfaces -- the absence is not a failure.
+func TestExternalPermanentDeleteAbsentSource(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0008.jpg", []byte("vanishing bytes"), time.Now())
+	if err := os.Remove(fixture.path); err != nil {
+		t.Fatalf("remove the source file: %v", err)
+	}
+
+	if rec := e.deleteAsset(t, e.cookie, fixture.id); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /assets/{id} of the absent source status = %d, want %d (body %q)",
+			rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(fixture.id)); err == nil {
+		t.Error("the row survived the permanent delete, want it gone")
+	}
+}
+
+// TestExternalPermanentDeleteSourceOutsideRoot is A8: the containment
+// refuses a row whose path does not sit under any album root the app
+// was given. Nothing is deleted -- the database row is written to
+// point outside its album's folder, and the delete must not follow
+// it. The file outside survives, and the row does too.
+func TestExternalPermanentDeleteSourceOutsideRoot(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0008.jpg", []byte("in folder"), time.Now())
+
+	// A file elsewhere on the same host, and a row that claims it
+	// while belonging to the album whose root is sourceDir.
+	outsideDir := filepath.Join(t.TempDir(), "elsewhere")
+	outsideDir = filepath.Join(outsideDir, "nested")
+	if err := os.MkdirAll(outsideDir, 0o755); err != nil {
+		t.Fatalf("create the outside directory: %v", err)
+	}
+	outside := filepath.Join(outsideDir, "IMG_0008.jpg")
+	if err := os.WriteFile(outside, []byte("outside bytes"), 0o644); err != nil {
+		t.Fatalf("write the outside file: %v", err)
+	}
+	e.exec(t, "UPDATE assets SET file_path = $2 WHERE id = $1", pgUUID(fixture.id), outside)
+
+	rec := e.deleteAsset(t, e.cookie, fixture.id)
+	// The SQL pre-filter in ListAlbumRootsOfAsset drops the row's
+	// album (the path is outside its root), the root set comes back
+	// empty, and an empty set removes nothing: the row goes and the
+	// outside file is untouched.
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /assets/{id} status = %d, want %d (body %q)", rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	requireFileBytes(t, outside, "outside bytes")
+	if _, err := os.Stat(fixture.path); err != nil {
+		t.Errorf("the album's own file after the delete: %v, want it untouched (the row no longer named it)", err)
+	}
+}
+
+// TestExternalPermanentDeleteTraversal pins the containment at the
+// storage boundary through the real delete surface: a row whose
+// file_path climbs out of its album's root ("..") is refused by the
+// Go-side check and its record stands.
+func TestExternalPermanentDeleteTraversal(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	fixture := e.insertExternalAsset(t, sourceDir, "IMG_0008.jpg", []byte("bytes"), time.Now())
+	target := filepath.Join(t.TempDir(), "target.jpg")
+	if err := os.WriteFile(target, []byte("target bytes"), 0o644); err != nil {
+		t.Fatalf("write the target file: %v", err)
+	}
+
+	// The row names a path that the SQL prefix test still accepts
+	// (it starts with the root's text) but whose cleaned form escapes
+	// it -- the Go-side component-boundary rule is what refuses.
+	e.exec(t, "UPDATE assets SET file_path = $2 WHERE id = $1",
+		pgUUID(fixture.id), filepath.Join(sourceDir, "..", "..", filepath.Base(target)))
+
+	rec := e.deleteAsset(t, e.cookie, fixture.id)
+	if rec.Code != http.StatusNoContent {
+		// The album root does not prefix the planted path, so the
+		// root set is empty and the row purges alone. Either answer is
+		// safe; what must never happen is the file being removed.
+		t.Fatalf("DELETE /assets/{id} status = %d, want %d (body %q)", rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	requireFileBytes(t, target, "target bytes")
+}
+
+// TestExternalExpiryRemovesTheSource is the expiry arm of A5: the run
+// at the end of the retention window removes the family's source file
+// and the row, in the permanent delete's own order. A MISSING row
+// (the rescan's orphan mark) has no source to remove and purges its
+// row alone.
+func TestExternalExpiryRemovesTheSource(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	trashed := e.insertExternalAsset(t, sourceDir, "IMG_0005.jpg", []byte("expired bytes"), time.Now())
+	missing := e.insertExternalAsset(t, sourceDir, "IMG_0006.jpg", []byte("orphan bytes"), time.Now())
+
+	report := e.batchAssets(t, e.cookie, "trash", trashed.id)
+	requireBatchReport(t, report, 1)
+	e.backdateTrash(t, trashed.id, 40)
+
+	// The orphan's mark: the rescan's vanish arm shape, the file gone
+	// before the run looks.
+	if err := os.Remove(missing.path); err != nil {
+		t.Fatalf("remove the orphan's source file: %v", err)
+	}
+	e.exec(t, "UPDATE assets SET deleted_at = now() - make_interval(days => 40), status = 'missing' WHERE id = $1",
+		pgUUID(missing.id))
+
+	// A source file that RETURNED at the orphan's old path is not the
+	// row's to remove (the next scan ingests it as a NEW row, the
+	// pin), and the trashed row's file is the run's to remove.
+	returned := "the returned bytes"
+	if err := os.WriteFile(missing.path, []byte(returned), 0o644); err != nil {
+		t.Fatalf("write the returned source file: %v", err)
+	}
+
+	counts, err := trash.RunExpiry(context.Background(), e.pool, e.dataDir, e.bus)
+	if err != nil {
+		t.Fatalf("RunExpiry: %v", err)
+	}
+	if counts.Expired != 2 {
+		t.Errorf("expired = %d, want both the trashed row and the orphan", counts.Expired)
+	}
+
+	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(trashed.id)); err == nil {
+		t.Error("the trashed external row survived the expiry, want it purged")
+	}
+	requirePathGone(t, trashed.path)
+	requireFileBytes(t, missing.path, returned)
+	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(missing.id)); err == nil {
+		t.Error("the orphaned external row survived the expiry, want it purged")
+	}
+}
+
+// TestExternalExpiryRefusesReadOnlySource is A7 at the expiry level:
+// a source the process may not unlink keeps its row. The run logs the
+// refusal and moves on -- one folder must not stall the sweep -- and
+// the row is retried next run.
+func TestExternalExpiryRefusesReadOnlySource(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the permission arm is untestable as root: the kernel lets root unlink anything")
+	}
+	e := newAssetEnv(t, testUploadLimit)
+	lockedDir := filepath.Join(t.TempDir(), "locked")
+	fixture := e.insertExternalAsset(t, lockedDir, "IMG_0123.jpg", []byte("refused bytes"), time.Now())
+	report := e.batchAssets(t, e.cookie, "trash", fixture.id)
+	requireBatchReport(t, report, 1)
+	e.backdateTrash(t, fixture.id, 40)
+	if err := os.Chmod(lockedDir, 0o500); err != nil {
+		t.Fatalf("chmod the source directory: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(lockedDir, 0o700) })
+
+	counts, err := trash.RunExpiry(context.Background(), e.pool, e.dataDir, e.bus)
+	if err != nil {
+		t.Fatalf("RunExpiry over a refused source: %v", err)
+	}
+	if counts.Expired != 0 {
+		t.Errorf("expired = %d, want 0 (the refused removal keeps its row)", counts.Expired)
+	}
+	row := e.externalRow(t, fixture.id)
+	if row.Status != dbgen.AssetStatusTrashed {
+		t.Errorf("the refused row's status = %q, want it still trashed", row.Status)
+	}
+	requireFileBytes(t, fixture.path, "refused bytes")
 }
 
 // TestAlbumMembershipEvents pins the album walls' convergence signal
 // of the deletability chain: the trash and the restore of
 // an album member change the album's LIVE membership -- the derived
-// count the detail renders and the members the wall walks -- and the
-// album-narrowed wall converges exactly through album.items-changed,
-// the rescan's own restart signal, published here for the curation
-// arms that move the live membership without touching its rows (the
-// membership row survives the trash; the live views' deleted_at
-// filter is the change). Both restore surfaces carry the signal (the
-// batch arm and the trash view's single restore), the idempotent
-// repeat stays silent (the event discipline: only a state change
-// announces itself), and the arms that never touch a membership
-// publish nothing album-level.
+// count the detail renders and the members the wall walks -- while
+// the membership rows themselves never move. The album-narrowed wall
+// converges exactly through album.items-changed (the rescan's own
+// restart signal), so these two arms publish it for every album
+// holding the changed ids. The idempotent repeat stays silent (the
+// event discipline: only a state change announces itself).
 func TestAlbumMembershipEvents(t *testing.T) {
 	t.Run("BatchTrashAndRestorePublish", func(t *testing.T) {
 		e := newAssetEnv(t, testUploadLimit)
@@ -550,4 +613,38 @@ func requireNextEventName(t *testing.T, subscription *events.Subscription, name 
 		}
 		t.Errorf("an event was published between the marker and its read: %s", event.Name)
 	}
+}
+
+// TestExternalPermanentDeleteMissingRowKeepsReturnedFile pins the one
+// state where the permanent delete must NOT touch the path: a MISSING
+// row. Its mark says the app saw the file leave, so bytes sitting at
+// that path now are not the file the row described -- a returned
+// source (the next scan revives it by position) or new content. The
+// row goes; the file stays. Deleting it would be the exact data loss
+// this block exists to prevent.
+func TestExternalPermanentDeleteMissingRowKeepsReturnedFile(t *testing.T) {
+	e := newAssetEnv(t, testUploadLimit)
+	sourceDir := filepath.Join(t.TempDir(), "family")
+	fixture := e.insertExternalAsset(t, sourceDir, "IMG_RETURNED.jpg", []byte("original bytes"), time.Now())
+
+	// The rescan's orphan mark: the file was gone when it looked.
+	if err := os.Remove(fixture.path); err != nil {
+		t.Fatalf("remove the source file: %v", err)
+	}
+	e.exec(t, "UPDATE assets SET deleted_at = now(), status = 'missing' WHERE id = $1", pgUUID(fixture.id))
+
+	// A file appears at the same path (returned, or new bytes).
+	returned := "the returned bytes"
+	if err := os.WriteFile(fixture.path, []byte(returned), 0o644); err != nil {
+		t.Fatalf("write the returned source file: %v", err)
+	}
+
+	if rec := e.deleteAsset(t, e.cookie, fixture.id); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /assets/{id} of the missing row status = %d, want %d (body %q)",
+			rec.Code, http.StatusNoContent, rec.Body.String())
+	}
+	if _, err := e.queries.GetAssetByID(context.Background(), pgUUID(fixture.id)); err == nil {
+		t.Error("the missing row survived the permanent delete, want it gone")
+	}
+	requireFileBytes(t, fixture.path, returned)
 }

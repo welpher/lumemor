@@ -1070,10 +1070,16 @@ type ListAlbumMemberAssetsRow struct {
 // cascade below would take the membership rows with it): every
 // member asset with the columns the purge and its file half need --
 // the shared-blob count and original for a blob row, the trash copy
-// for an external row (the trash interplay: a member already in the
-// trash loses the row and the trash copy together), the kind and
-// the component flag for the events. No live predicate: a trashed
-// member's row is as much a member for the removal as a live one.
+// for an external row (the trash interplay: a member whose bytes an
+// OLDER version moved into the server's trash area loses the row and
+// that copy together), the kind and the component flag for the
+// events. No live predicate: a trashed member's row is as much a
+// member for the removal as a live one.
+//
+// The SOURCE file of an external member is deliberately not part of
+// the file half: removing a directory album is the un-ingest, and the
+// family's folder survives it (the app only ever referenced the
+// files). Only a permanent delete of an asset removes a source.
 func (q *Queries) ListAlbumMemberAssets(ctx context.Context, albumID pgtype.UUID) ([]ListAlbumMemberAssetsRow, error) {
 	rows, err := q.db.Query(ctx, listAlbumMemberAssets, albumID)
 	if err != nil {
@@ -1095,6 +1101,52 @@ func (q *Queries) ListAlbumMemberAssets(ctx context.Context, albumID pgtype.UUID
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAlbumRootsOfAsset = `-- name: ListAlbumRootsOfAsset :many
+SELECT al.root_path::text AS root_path
+FROM albums al
+JOIN album_items ai ON ai.album_id = al.id
+WHERE ai.asset_id = $1
+  AND al.type = 'directory'
+  AND al.root_path IS NOT NULL
+  AND left($2, length(al.root_path) + 1) = al.root_path || '/'
+ORDER BY length(al.root_path) DESC
+`
+
+type ListAlbumRootsOfAssetParams struct {
+	AssetID  pgtype.UUID `json:"asset_id"`
+	FilePath string      `json:"file_path"`
+}
+
+// The source roots a permanent delete may remove the file against:
+// every directory album's root_path whose album holds a membership
+// row for this asset AND whose root actually contains the row's
+// file_path (the SQL prefix test is the first filter; the Go half
+// re-proves it with the component-boundary rule before deleting).
+// The root comes from albums, never from the asset row, which is the
+// whole point: an asset row names where a scan found a file, and the
+// album row names the folder the owner put under the app's care.
+// Ordered longest-first so the most specific folder wins when albums
+// overlap (a source inside a source resolves to the tighter one).
+func (q *Queries) ListAlbumRootsOfAsset(ctx context.Context, arg ListAlbumRootsOfAssetParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAlbumRootsOfAsset, arg.AssetID, arg.FilePath)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var root_path string
+		if err := rows.Scan(&root_path); err != nil {
+			return nil, err
+		}
+		items = append(items, root_path)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

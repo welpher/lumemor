@@ -88,11 +88,13 @@ func (e *assetEnv) insertTimelineAsset(t *testing.T, id, owner uuid.UUID, taken 
 		INSERT INTO assets (
 			id, owner_id, storage_kind, file_path, checksum, original_filename,
 			file_size, mime_type, media_kind, width, height, taken_at,
-			taken_at_source, is_component, is_hidden, deleted_at, blurhash,
+			taken_at_source, is_component, is_hidden, deleted_at, status, blurhash,
 			ready_at, pending_jobs
 		) VALUES (
 			$1, $2, 'blob', $3, $4, $5, 1024, $6, $7, $8, $9,
-			$10, 'import', $11, $12, $13, $14, $15, 0
+			$10, 'import', $11, $12, $13,
+			CASE WHEN $13::timestamptz IS NULL THEN 'live'::asset_status ELSE 'trashed'::asset_status END,
+			$14, $15, 0
 		)`,
 		pgUUID(id), pgUUID(owner), "originals/fixtures/"+id.String(),
 		"fixture-checksum-"+id.String(), name, mimeType, kind,
@@ -622,7 +624,7 @@ func TestTimelineLibraryRepresentative(t *testing.T) {
 
 	// The blob leaves the library: the earliest live position row
 	// takes the group's representative slot with no maintenance step.
-	env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", pgUUID(blobID))
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", pgUUID(blobID))
 	page = env.getTimeline(t, env.cookie, "")
 	requireTimelineIDs(t, page.Items, twinID)
 
@@ -643,7 +645,7 @@ func TestTimelineLibraryRepresentative(t *testing.T) {
 	}
 
 	// The last copy dies and the group leaves the timeline.
-	env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", pgUUID(twinID))
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", pgUUID(twinID))
 	page = env.getTimeline(t, env.cookie, "")
 	if len(page.Items) != 0 {
 		t.Errorf("timeline items = %d, want none (every copy dead)", len(page.Items))

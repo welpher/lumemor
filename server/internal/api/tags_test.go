@@ -457,13 +457,13 @@ func TestTagAssignmentBatch(t *testing.T) {
 			"/api/v1/tags/"+liveTag.Id.String()+"/assets", tagAssetsBody(a1))
 		requireTagReport(t, rec, 1, 0)
 
-		env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", a1.String())
+		env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", a1.String())
 		for _, tag := range listTags(t, env.router, env.cookie) {
 			if tag.Id == liveTag.Id && tag.AssetCount != 0 {
 				t.Errorf("trashed member still counts: %d", tag.AssetCount)
 			}
 		}
-		env.exec(t, "UPDATE assets SET deleted_at = NULL WHERE id = $1", a1.String())
+		env.exec(t, "UPDATE assets SET deleted_at = NULL, status = 'live' WHERE id = $1", a1.String())
 		for _, tag := range listTags(t, env.router, env.cookie) {
 			if tag.Id == liveTag.Id && tag.AssetCount != 1 {
 				t.Errorf("restored member does not count: %d", tag.AssetCount)

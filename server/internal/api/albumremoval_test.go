@@ -23,7 +23,6 @@ import (
 	"github.com/google/uuid"
 
 	apigen "github.com/welpher/lumemor/server/internal/api/gen"
-	"github.com/welpher/lumemor/server/internal/storage"
 )
 
 // insertRemovalMember writes one source file under the given source
@@ -144,16 +143,17 @@ func TestRemoveDirectoryAlbum(t *testing.T) {
 	// survives on that reference when album goes.
 	sharedRef := env.insertRemovalMember(t, album, adminID, sourceDir, "shared.jpg", content("shared"), mtime)
 	env.addTimelineItem(t, holder, sharedRef, adminID)
-	// The trashed member: the owner trashed it earlier (the move
-	// semantics hold its file in the server's trash area); the
-	// removal takes the row and the trash copy together.
+	// The trashed member: the owner trashed it earlier. Under the
+	// record-only semantics the file stays in its folder -- the row
+	// and its derived trees are what the removal takes.
 	trashed := env.insertRemovalMember(t, album, adminID, sourceDir, "trashed.jpg", content("trashed"), mtime)
 	report := env.batchAssets(t, env.cookie, string(apigen.BatchRequestActionTrash), trashed)
 	if report.Affected != 1 {
 		t.Fatalf("trash report = %+v, want 1 affected", report)
 	}
-	if _, err := os.Stat(storage.TrashHome(env.dataDir, trashed.String())); err != nil {
-		t.Fatalf("the trash move never landed: %v", err)
+	// The record-only pin: the delete moved nothing.
+	if _, err := os.Stat(filepath.Join(sourceDir, "trashed.jpg")); err != nil {
+		t.Fatalf("the trashed member's source file left its folder: %v", err)
 	}
 	// The borrowed blob: a real upload lives in the owner's sync
 	// album; the album's membership row is the borrow. It survives
@@ -250,20 +250,17 @@ func TestRemoveDirectoryAlbum(t *testing.T) {
 
 	t.Run("GeneratedFilesGoAndSourcesStay", func(t *testing.T) {
 		// The generated trees of the purged members are physically
-		// gone; the trash copy of the trashed member went with its
-		// row.
+		// gone; nothing else on the mount moved.
 		for _, id := range []uuid.UUID{solo1, solo2, trashed} {
 			requireDerivedFilesGone(t, env.dataDir, id)
 		}
-		if _, err := os.Stat(storage.TrashHome(env.dataDir, trashed.String())); !os.IsNotExist(err) {
-			t.Errorf("the trashed member's trash home survived the removal (stat err %v)", err)
+		if _, err := os.Stat(filepath.Join(env.dataDir, "trash", trashed.String())); !os.IsNotExist(err) {
+			t.Errorf("a trash home appeared for the trashed member (stat err %v), want none", err)
 		}
-		// THE ZERO-CONTACT PIN: every LIVE member's source file is
-		// still on the mount, byte for byte -- the purged members'
-		// included (the trash interplay is different by design: the
-		// trashed member's file was never at the original location
-		// anymore -- the trash move owns it -- and its trash copy
-		// went with the row above).
+		// THE ZERO-CONTACT PIN: every member's source file is still on
+		// the mount, byte for byte -- the purged members' and the
+		// trashed member's alike. Removing a directory album is the
+		// un-ingest; the family's folder survives it whole.
 		for _, member := range []struct {
 			path string
 			want []byte
@@ -271,11 +268,9 @@ func TestRemoveDirectoryAlbum(t *testing.T) {
 			{filepath.Join(sourceDir, "solo1.jpg"), content("solo1")},
 			{filepath.Join(sourceDir, "solo2.jpg"), content("solo2")},
 			{filepath.Join(sourceDir, "shared.jpg"), content("shared")},
+			{filepath.Join(sourceDir, "trashed.jpg"), content("trashed")},
 		} {
 			requireSourceFileIntact(t, member.path, member.want)
-		}
-		if _, err := os.Stat(filepath.Join(sourceDir, "trashed.jpg")); !os.IsNotExist(err) {
-			t.Errorf("the trashed member's original location = %v, want empty (the trash move owns the file)", err)
 		}
 	})
 

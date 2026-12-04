@@ -490,14 +490,18 @@ func (s *server) resolveContentLookups(r *http.Request, owner uuid.UUID, photo *
 	if err != nil {
 		return dbgen.Asset{}, false, err
 	}
-	if row.DeletedAt.Valid && row.StorageKind == dbgen.StorageKindExternal && !row.TrashPath.Valid {
+	if row.Status == dbgen.AssetStatusMissing {
 		// The purge path's own transaction: the row's faces re-home or
 		// dissolve before the cascade takes them, and its derivatives
-		// go with the id. trashedOnly is true: the row is an ORPHAN
-		// MARK -- a trashed row -- and the delete proves it still is
-		// (a state that cannot be restored through the endpoints, so
-		// the guard is defense in depth, and a zero-row answer simply
-		// leaves the insert to the conflict resolution).
+		// go with the id. The missing state is the discriminator: only
+		// the rescan's vanish arm writes it, so a row the USER trashed
+		// (same deletion mark, no trash copy -- the record-only
+		// semantics) is not this arm's to purge; it keeps answering
+		// the trashed state to the upload. trashedOnly is true: the
+		// delete proves the row is still dead (a state that cannot be
+		// restored through the endpoints, so the guard is defense in
+		// depth, and a zero-row answer simply leaves the insert to the
+		// conflict resolution).
 		removed, err := s.purgeAssetRow(r, row, true)
 		if err != nil {
 			return dbgen.Asset{}, false, err

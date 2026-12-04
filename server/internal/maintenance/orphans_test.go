@@ -34,9 +34,10 @@ func seedAsset(t *testing.T, pool *pgxpool.Pool, owner uuid.UUID, filePath, chec
 		INSERT INTO assets (
 			id, owner_id, storage_kind, file_path, checksum, original_filename,
 			file_size, mime_type, media_kind, is_component, width, height,
-			taken_at, taken_at_source, pending_jobs, deleted_at
+			taken_at, taken_at_source, pending_jobs, deleted_at, status
 		) VALUES ($1, $2, '`+kind+`', $3, $4, $5, 1024, 'image/jpeg', 'image', $6, 0, 0,
-			now(), 'import', 0, $7)`,
+			now(), 'import', 0, $7,
+			CASE WHEN $7::timestamptz IS NULL THEN 'live'::asset_status ELSE 'trashed'::asset_status END)`,
 		uuid.Must(uuid.NewV7()), owner, filePath, checksum,
 		filepath.Base(filePath), isComponent, deletedAt); err != nil {
 		t.Fatalf("insert the %s fixture row %s: %v", kind, filePath, err)

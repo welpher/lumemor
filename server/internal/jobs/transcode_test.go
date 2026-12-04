@@ -664,7 +664,7 @@ func TestTranscodeJobTrashedPairComponentCompletes(t *testing.T) {
 		t.Fatalf("flag the component: %v", err)
 	}
 	if _, err := e.pool.Exec(context.Background(), `
-		UPDATE assets SET deleted_at = now() WHERE id IN ($1, $2)`,
+		UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id IN ($1, $2)`,
 		pgUUID(componentID), pgUUID(photoID)); err != nil {
 		t.Fatalf("trash the pair: %v", err)
 	}

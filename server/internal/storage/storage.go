@@ -39,24 +39,23 @@ func requireDataRoot(caller string) {
 // finalize with a hard link into the originals tree, which only works
 // within one filesystem, so a layout that would break every upload
 // fails startup instead of the first upload attempt. The trash area
-// needs no probe of its own: the external asset's move into it
-// (the external move semantics) falls back to copy-then-remove across
-// filesystems, so a mount root on another device than the data root
-// is a slower trash, never a broken one. On success it records the
-// data root for the path helpers below.
+// needs no probe of its own: no delete path moves a file into it any
+// more (an external delete writes the record only, and the permanent
+// delete removes the source), but the directory stays because
+// deployments upgraded past the retired move semantics still hold
+// copies there, and the expiry's cleanup reads them by their recorded
+// path. On success it records the data root for the path helpers
+// below.
 func EnsureLayout(dataDir, configDir string) error {
 	originals := filepath.Join(dataDir, "originals")
 	tmp := filepath.Join(dataDir, "tmp")
 	for _, dir := range []string{
 		originals,
 		tmp,
-		// The external asset trash area: trashing a directory
-		// album's referenced file moves it under trash/<assetID>/,
-		// the server's own tree, so expiry and the explicit delete
-		// own the file exactly like they own a blob. The directory
-		// is created here so the move never depends on a lazily
-		// created path (and the layout listing stays the one truth
-		// of what lives under the data root).
+		// The trash area: no longer a destination, still the home of
+		// the copies an earlier version moved there. Created so an
+		// upgraded deployment's cleanup finds the same tree the
+		// layout listing has always named.
 		filepath.Join(dataDir, "trash"),
 		filepath.Join(dataDir, "storage", "thumbs"),
 		filepath.Join(dataDir, "storage", "encoded"),
@@ -205,18 +204,21 @@ func removeFileIfPresent(path string) error {
 // permanently deleted EXTERNAL asset: the derived directories
 // (storage/thumbs/<assetID>/ and storage/encoded/<assetID>/) are
 // keyed by the asset id alone and always go, exactly like a blob's.
-// The original half follows the external move semantics: the
-// only file of an external row the server ever owns is the TRASH
-// COPY the user-initiated trash move landed under
-// data/trash/<assetID>/ (the caller passes the row's trash_path,
-// which names it); a live external's source file is the family's
-// own and is never touched. The containment check is the authority:
-// a trash_path outside the trash area -- a corrupted row, or NULL
-// for the rescan's orphan marks, whose source file is gone by
-// definition -- removes nothing, and the row's delete stands alone.
-// Like RemoveAssetFiles it works on any data root and treats a file
-// already gone as success (the expiry that owned it may race an
-// equivalent purge).
+//
+// The original half is the SOURCE FILE, and it is NOT handled here:
+// the caller removes it through RemoveExternalSourceFile against the
+// album's root (the only containment that can prove the file is a
+// source this album references) and does so BEFORE the row is
+// deleted. This helper is the post-commit cleanup of what the row's
+// id alone owns.
+//
+// trashPath is for HISTORICAL rows only: the retired move semantics
+// put a trashed external's bytes under data/trash/<assetID>/, and
+// those rows' copies must go with them (a migration-affected
+// deployment would otherwise leak them forever). A row deleted today
+// carries no trash path, so "" is the ordinary answer. The
+// containment check is the authority: a trash_path outside the trash
+// area -- a corrupted row -- removes nothing and says so.
 func RemoveExternalAssetFiles(dataDir, trashPath, assetID string) error {
 	if assetID == "" {
 		// The callers pass the uuid string of a database row; empty
@@ -234,18 +236,18 @@ func RemoveExternalAssetFiles(dataDir, trashPath, assetID string) error {
 		}
 	}
 	if trashPath == "" {
-		// The orphan's row (the rescan's vanish arm): no file of the
-		// server's exists, the derived trees above were the whole
-		// cleanup.
+		// The ordinary row: the source file already left through
+		// RemoveExternalSourceFile, and the derived trees above were
+		// the whole post-commit cleanup.
 		return errors.Join(errs...)
 	}
-	// The trash copy: ours by construction, but proven by containment
-	// -- defense in depth against a corrupted row's path.
+	// The historical trash copy: proven by containment before it is
+	// followed, exactly as before the semantics changed.
 	trash := filepath.Join(dataDir, "trash") + string(filepath.Separator)
 	clean := filepath.Clean(trashPath)
 	if !strings.HasPrefix(clean, trash) {
 		return errors.Join(append(errs, fmt.Errorf(
-			"storage: external trash path %q escapes the trash area; the source file is never the server's to remove", trashPath))...)
+			"storage: external trash path %q escapes the trash area; refusing to remove it", trashPath))...)
 	}
 	if err := removeFileIfPresent(clean); err != nil {
 		errs = append(errs, fmt.Errorf("remove trashed external file %s: %w", clean, err))

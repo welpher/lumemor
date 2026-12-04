@@ -76,7 +76,7 @@ func (e *env) insertTrashedImage(t *testing.T, rel string) uuid.UUID {
 	t.Helper()
 	id := e.insertReadyImage(t, rel)
 	if _, err := e.pool.Exec(context.Background(),
-		"UPDATE assets SET deleted_at = now() WHERE id = $1", pgUUID(id)); err != nil {
+		"UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", pgUUID(id)); err != nil {
 		t.Fatalf("trash the asset: %v", err)
 	}
 	return id

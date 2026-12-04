@@ -813,20 +813,22 @@ func (d *albumDiffer) addArm(ctx context.Context, queries *dbgen.Queries, jobRun
 //     (overlapping roots) or by a racing scan of this one. The album
 //     links the row: membership grows, no second row.
 //
-//   - ORPHAN-MARKED (dead, no trash copy): the file died at this very
-//     position once -- the vanish arm marked it -- and it is back, so
-//     the row revives carrying the file's current identity (the walk
-//     just read it) and rejoins the album. The metadata pipeline
-//     re-runs, converging the derivations onto the new bytes.
+//   - TRASHED: the user deleted this photo. The file never left its
+//     position (the delete writes the record only), so a walk finding
+//     it there is NOT the user changing their mind -- reviving the row
+//     would silently undo the delete on every scan, which is the whole
+//     reason the state became explicit. The row and the folder are
+//     left alone.
 //
-//   - TRASHED WITH A COPY (dead, trash_path set): the row's bytes sit
-//     in the server's trash area, and its file_path names that copy,
-//     so a walked source path can never be this row's. Nothing to
-//     resolve; the guard keeps the arm total.
+//   - MISSING: the file died at this very position once (the vanish
+//     arm marked it) and it is back, so the row revives carrying the
+//     file's current identity (the walk just read it) and rejoins the
+//     album. The metadata pipeline re-runs, converging the derivations
+//     onto the new bytes.
 //
 // answered is the membership signal: a live link is a new tile, a
 // revival is a row back in the library (the asset event fires), and
-// the unreachable arm stays silent.
+// the unreachable arms stay silent.
 func (d *albumDiffer) resolvePositionCollision(ctx context.Context, queries *dbgen.Queries, albumID, owner uuid.UUID, ingest dbgen.CreateExternalAssetParams, jobRunID uuid.UUID) (bool, error) {
 	path := ingest.FilePath
 	row, err := queries.GetExternalAssetByOwnerFilePath(ctx, dbgen.GetExternalAssetByOwnerFilePathParams{
@@ -836,7 +838,7 @@ func (d *albumDiffer) resolvePositionCollision(ctx context.Context, queries *dbg
 	if err != nil {
 		return false, fmt.Errorf("resolve the position of %s: %w", path, err)
 	}
-	if !row.DeletedAt.Valid {
+	if row.Status == dbgen.AssetStatusLive {
 		if err := queries.AddAssetToAlbum(ctx, dbgen.AddAssetToAlbumParams{
 			AlbumID: pgUUID(albumID),
 			AssetID: row.ID,
@@ -846,8 +848,11 @@ func (d *albumDiffer) resolvePositionCollision(ctx context.Context, queries *dbg
 		}
 		return true, nil
 	}
-	if row.TrashPath.Valid {
-		d.logger.Info("the rescan add arm matched a trashed copy's position; leaving it in the trash",
+	if row.Status == dbgen.AssetStatusTrashed {
+		// The user's own delete: the file is where it always was, and
+		// finding it does not undo the decision. (A revoked delete is
+		// the restore endpoint's business, never a scan's.)
+		d.logger.Info("the rescan add arm matched a user-trashed position; leaving it in the trash",
 			"job_run_id", jobRunID, "asset_id", uuid.UUID(row.ID.Bytes), "path", path)
 		return false, nil
 	}
@@ -865,8 +870,9 @@ func (d *albumDiffer) resolvePositionCollision(ctx context.Context, queries *dbg
 		return false, fmt.Errorf("revive the row at %s: %w", path, err)
 	}
 	if revived == 0 {
-		// A racing scan revived it first; its own run owns the
-		// event and the membership is already in place.
+		// A racing scan revived it first (or the row stopped being
+		// missing between the read and the write); its own run owns
+		// the event and the membership is already in place.
 		return false, nil
 	}
 	if err := queries.AddAssetToAlbum(ctx, dbgen.AddAssetToAlbumParams{

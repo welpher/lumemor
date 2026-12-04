@@ -1,19 +1,22 @@
-// The trash-area moves of the external asset lifecycle (the
-// move semantics): a directory album's referenced
-// file is not copied at ingest (zero copy, zero move -- it stays
-// wherever the family put it), so the trash lifecycle MOVES it --
-// into data/trash/<assetID>/ when the owner trashes the asset, back
-// to the row's recorded original location when they restore it.
-// The move is the delete's permission story: an operating system
-// that refuses it (an unreadable source, an unwritable directory,
-// an original location that no longer exists) fails the request
-// explicitly -- the row is not written, the file stays where it
-// was, and the caller answers the honest error code.
+// The external asset's file operations: the ingest read, and the one
+// WRITE the application performs on a family folder -- the permanent
+// delete's removal of the source file.
+//
+// A directory album's referenced file is not copied at ingest (zero
+// copy, zero move -- it stays wherever the family put it), and it does
+// not move through the lifecycle either: a delete writes the record
+// only, a restore clears it. The file moves exactly once, at the end
+// of the retention window, when the owner's permanent delete finally
+// removes it -- or immediately, when they delete permanently from the
+// trash. That is the design's own words (删除 = 删应用记录 + 删磁盘
+// 文件), and the refusal is honest: a source the process may not
+// remove fails the delete explicitly, never silently skipping.
 package storage
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,118 +31,86 @@ import (
 // sniffing discipline an uploaded one does.
 const sniffWindow = 512
 
-// TrashHome returns the trash-area directory of one asset under the
-// given data root: trash/<assetID>/. The path is keyed by the asset
-// id alone -- no other row can hold files inside it -- which is
-// what makes the expiry's removal of the moved copy unconditional,
-// with no reference counting.
-func TrashHome(dataDir, assetID string) string {
-	return filepath.Join(dataDir, "trash", assetID)
-}
+// ErrSourceOutsideRoot marks a source path that does not sit under the
+// album root it was offered against. It is a distinct value because
+// the callers legitimately try several roots (one asset may be a
+// member of overlapping directory albums) and must tell "this root is
+// not the one" apart from "the operating system refused".
+var ErrSourceOutsideRoot = errors.New("storage: the source path is outside the album root")
 
-// MoveToTrash moves one external asset's file into its trash home
-// and answers the absolute path it now sits at (the value the
-// caller records as the row's trash_path and file_path). The target
-// directory is created on demand; the move itself is rename-first
-// (atomic within one filesystem) with a copy-then-remove fallback
-// for the cross-filesystem case -- the mount root and the data root
-// legitimately live on different devices. Every failure leaves the
-// source exactly where it was: a failed rename simply never moved
-// it, and a failed copy or remove cleans the partial target before
-// returning, so the caller's error answer describes a state with
-// nothing half-moved.
-func MoveToTrash(dataDir, source, assetID string) (string, error) {
-	if assetID == "" {
-		return "", fmt.Errorf("storage: MoveToTrash: asset id is empty")
-	}
-	target := filepath.Join(TrashHome(dataDir, assetID), filepath.Base(source))
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return "", fmt.Errorf("storage: create the trash home of %s: %w", assetID, err)
-	}
-	if err := moveFile(source, target); err != nil {
-		// The home this call just created is empty (the move's own
-		// failure paths clean their partial targets), so removing it
-		// leaves the failure state exactly as it was found: no
-		// directory, no file, nothing half-moved.
-		_ = os.Remove(filepath.Dir(target))
-		return "", fmt.Errorf("storage: move %s into the trash: %w", source, err)
-	}
-	return target, nil
-}
-
-// MoveFileBack moves one external asset's file from its trash home
-// back to the recorded original location (the restore's move). The
-// destination's parent is deliberately NOT fabricated: an original
-// location that no longer exists -- the source folder unmounted,
-// the directory deleted -- fails the move, which is the honest
-// explicit failure the restore answers (the row stays trashed, the
-// file stays in the trash area, a retry after the location returns
-// completes it). Creating the missing path instead would silently
-// write into a fabricated directory at an unmounted volume's mount
-// point, a file the family would never find.
-func MoveFileBack(trashPath, originalPath string) error {
-	if err := moveFile(trashPath, originalPath); err != nil {
-		return fmt.Errorf("storage: move %s back to %s: %w", trashPath, originalPath, err)
-	}
-	return nil
-}
-
-// moveFile moves one file from source to target: an os.Rename when
-// it works (atomic, and the common same-device case), a
-// copy-then-remove otherwise. The fallback is not gated on the
-// cross-device error specifically: a rename that failed for a
-// reason copy cannot fix (the source unreadable, the target's
-// parent unwritable) fails the copy at the same step with the
-// honest error, and the remove after it never runs -- one move
-// primitive, one failure story, whichever step the operating
-// system refused.
-func moveFile(source, target string) error {
-	if err := os.Rename(source, target); err == nil {
-		return nil
-	}
-	if err := copyFile(source, target); err != nil {
+// RemoveExternalSourceFileAmong removes one external asset's source
+// file against the album roots the caller read from albums.root_path
+// (most specific first, as ListAlbumRootsOfAsset orders them): the
+// first root that contains the source is the one used, and a source
+// under none of them is refused -- the app was never given a folder
+// over that path, so it has nothing to remove and no business
+// reaching for it.
+//
+// The set may be EMPTY for two ordinary states, and both remove
+// nothing without complaint: a MISSING orphan mark whose file left
+// its folder before anyone asked (the scan's business, not the
+// delete's), and a position row whose album was removed first (the
+// un-ingest never touched the family's file, so the row's later purge
+// has no source to take). Silence is the honest answer there; only a
+// root that DOES contain the path can produce the operating system's
+// refusal, and that one is returned.
+func RemoveExternalSourceFileAmong(albumRoots []string, sourcePath string) error {
+	for _, root := range albumRoots {
+		if root == "" || !filepath.IsAbs(root) {
+			continue
+		}
+		err := RemoveExternalSourceFile(root, sourcePath)
+		if errors.Is(err, ErrSourceOutsideRoot) {
+			continue
+		}
 		return err
 	}
-	if err := os.Remove(source); err != nil {
-		// The copy succeeded but the source could not be removed:
-		// the file would exist at BOTH paths. Remove the target
-		// again -- best-effort, the copy just proved the target's
-		// directory writable -- and answer the failure so the
-		// caller's state stays "nothing moved".
-		_ = os.Remove(target)
-		return fmt.Errorf("remove the moved-from file: %w", err)
+	if len(albumRoots) == 0 {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%w: source path %q sits under none of the %d album roots",
+		ErrSourceOutsideRoot, sourcePath, len(albumRoots))
 }
 
-// copyFile copies the bytes and mode of source to target.
-func copyFile(source, target string) error {
-	in, err := os.Open(source)
-	if err != nil {
-		return fmt.Errorf("open the file to move: %w", err)
+// RemoveExternalSourceFile removes one external asset's source file
+// from the album's own root. This is the ONLY place the application
+// deletes a file the family owns, so the two invariants are both
+// enforced here and both refuse rather than guess:
+//
+//   - The ROOT comes from the album row (albums.root_path), never from
+//     the asset row: the row's file_path is what a scan wrote, and a
+//     corrupted row must not be able to widen the reach.
+//   - The source, after filepath.Clean, must sit strictly UNDER the
+//     cleaned root (the separator is appended before the prefix test,
+//     so "/a/b-extra" does not pass as "/a/b", and the cleaned form
+//     collapses ".." before the comparison).
+//
+// A file already gone is success: the expiry that owned it may race an
+// equivalent delete, and the caller's row is being destroyed either
+// way. Any other failure -- the operating system's permission above
+// all -- is returned for the caller to answer honestly: the row is
+// deleted only after this returns nil, so a refusal leaves the record
+// and the file both in place.
+func RemoveExternalSourceFile(albumRoot, sourcePath string) error {
+	if albumRoot == "" {
+		return fmt.Errorf("storage: RemoveExternalSourceFile: the album root is empty")
 	}
-	defer func() { _ = in.Close() }()
-	info, err := in.Stat()
-	if err != nil {
-		return fmt.Errorf("stat the file to move: %w", err)
+	if !filepath.IsAbs(albumRoot) || !filepath.IsAbs(sourcePath) {
+		return fmt.Errorf("storage: RemoveExternalSourceFile: album root %q and source %q must both be absolute",
+			albumRoot, sourcePath)
 	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("the path to move %q is not a regular file", source)
+	// The root handed to the filesystem functions is THE cleaned root:
+	// removing through the album's own directory never touches an
+	// ancestor, and every component of the path below it is spelled
+	// literally, so an intermediate symlink has nowhere to redirect the
+	// unlink. (The final component is the source file itself, which the
+	// walk admitted as a regular file, not a link.)
+	root := filepath.Clean(albumRoot)
+	clean := filepath.Clean(sourcePath)
+	if !underManagedRoot(clean, root) || clean == root {
+		return fmt.Errorf("%w: source path %q under album root %q", ErrSourceOutsideRoot, sourcePath, albumRoot)
 	}
-	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm())
-	if err != nil {
-		return fmt.Errorf("create the moved copy: %w", err)
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		_ = os.Remove(target)
-		return fmt.Errorf("copy the file to move: %w", err)
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(target)
-		return fmt.Errorf("close the moved copy: %w", err)
-	}
-	return nil
+	return removeFileIfPresent(clean)
 }
 
 // ReadExternalFile reads one referenced file in a single pass and

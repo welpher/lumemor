@@ -416,7 +416,7 @@ func TestCreateFaceNotFound(t *testing.T) {
 	mine := fixtureAssetID("e4")
 	env.insertOwnedAsset(t, mine, env.sessionUserID(t),
 		time.Date(2026, 7, 18, 11, 0, 0, 0, time.UTC), timelineAssetOpts{})
-	env.exec(t, "UPDATE assets SET deleted_at = now(), updated_at = now() WHERE id = $1", pgUUID(mine))
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed', updated_at = now() WHERE id = $1", pgUUID(mine))
 
 	for _, asset := range []uuid.UUID{unknown, foreign, mine} {
 		rec := postFaceRaw(t, env.router, env.cookie,

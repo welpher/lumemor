@@ -56,6 +56,49 @@ func (ns NullAlbumType) Value() (driver.Value, error) {
 	return string(ns.AlbumType), nil
 }
 
+type AssetStatus string
+
+const (
+	AssetStatusLive    AssetStatus = "live"
+	AssetStatusTrashed AssetStatus = "trashed"
+	AssetStatusMissing AssetStatus = "missing"
+)
+
+func (e *AssetStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AssetStatus(s)
+	case string:
+		*e = AssetStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AssetStatus: %T", src)
+	}
+	return nil
+}
+
+type NullAssetStatus struct {
+	AssetStatus AssetStatus `json:"asset_status"`
+	Valid       bool        `json:"valid"` // Valid is true if AssetStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAssetStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.AssetStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AssetStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAssetStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AssetStatus), nil
+}
+
 type JobState string
 
 const (
@@ -487,6 +530,7 @@ type Asset struct {
 	LocationLon      pgtype.Float8      `json:"location_lon"`
 	MotionExtracted  bool               `json:"motion_extracted"`
 	LivePhotoCid     pgtype.Text        `json:"live_photo_cid"`
+	Status           AssetStatus        `json:"status"`
 }
 
 type AssetTag struct {

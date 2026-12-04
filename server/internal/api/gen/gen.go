@@ -436,6 +436,7 @@ const (
 	ASSETNOTFOUND            ErrorCode = "ASSET_NOT_FOUND"
 	ASSETNOTREADY            ErrorCode = "ASSET_NOT_READY"
 	ASSETRESTOREMOVEFAILED   ErrorCode = "ASSET_RESTORE_MOVE_FAILED"
+	ASSETSOURCEDELETEFAILED  ErrorCode = "ASSET_SOURCE_DELETE_FAILED"
 	ASSETTOOLARGE            ErrorCode = "ASSET_TOO_LARGE"
 	ASSETTRASHMOVEFAILED     ErrorCode = "ASSET_TRASH_MOVE_FAILED"
 	AUTHFORBIDDEN            ErrorCode = "AUTH_FORBIDDEN"
@@ -491,6 +492,8 @@ func (e ErrorCode) Valid() bool {
 	case ASSETNOTREADY:
 		return true
 	case ASSETRESTOREMOVEFAILED:
+		return true
+	case ASSETSOURCEDELETEFAILED:
 		return true
 	case ASSETTOOLARGE:
 		return true
