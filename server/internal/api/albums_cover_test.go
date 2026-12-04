@@ -362,6 +362,70 @@ func TestCoverSampleIsNotRecency(t *testing.T) {
 	}
 }
 
+// TestCoverPinAndClearAnswerTheWall pins the read pair the memory
+// cover picker's story walks (m3-memories scene 15): the owner pins a
+// small memory's six frames, the wall answers those six in pick order,
+// the detail answers the same stored set, and the clear returns the
+// wall to the automatic group -- the SAME group it rendered before the
+// pin. Both faces ride one server, so a break in either direction is
+// this test's to catch; the e2e's flake was its own DOM read, not this
+// path (the trace's wall responses answered six frames on every take).
+//
+// The pin's precedence needs no ladder: six frames is exactly the
+// memory band's count, so the pinned branch answers without a pool
+// read, and the clear restores the stored automatic group unchanged.
+func TestCoverPinAndClearAnswerTheWall(t *testing.T) {
+	instant := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC)
+	env := newAssetEnvWithClock(t, testUploadLimit, func() time.Time { return instant })
+	adminID := env.sessionUserID(t)
+	album := fixtureWallAlbumID("a6")
+	members := insertCoverAlbum(t, env, album, adminID, "memory", 6)
+
+	// The pre-pin wall: the automatic group, six frames, stored.
+	before := wallCardOf(t, env, album)
+	if len(before.CoverAssetIds) != 6 {
+		t.Fatalf("pre-pin frames = %d, want 6", len(before.CoverAssetIds))
+	}
+	automatic := fmt.Sprint(before.CoverAssetIds)
+
+	// The pin, in a reversed pick order (the scene's own shape).
+	pin := []uuid.UUID{members[5], members[4], members[3], members[2], members[1], members[0]}
+	summary := env.patchAlbum(t, env.cookie, album, coverPinBody(pin...))
+	if got := fmt.Sprint(summary.CoverAssetIds); got != fmt.Sprint(pin) {
+		t.Fatalf("the write's own card = %v, want the pick order", summary.CoverAssetIds)
+	}
+
+	// The wall: the owner's stored pin, in pick order, on a FRESH read
+	// (the write response is not the wall's answer).
+	after := wallCardOf(t, env, album)
+	for index, want := range pin {
+		if len(after.CoverAssetIds) <= index || uuid.UUID(after.CoverAssetIds[index]) != want {
+			t.Fatalf("wall frame %d = %v, want the pick %s (the wall must see the pin)",
+				index, after.CoverAssetIds, want)
+		}
+	}
+
+	// The detail: the stored pin, byte for byte (the picker seeds from
+	// it, so its order is the pick order).
+	detail := env.getAlbumDetail(t, env.cookie, album, "")
+	if got := fmt.Sprint(detail.CoverAssetIds); got != fmt.Sprint(pin) {
+		t.Errorf("detail frames = %v, want the stored pick order %v", detail.CoverAssetIds, pin)
+	}
+
+	// The clear: the wall answers the SAME automatic group as before
+	// (the week row survived the pin and the delete-and-insert), and
+	// the detail is empty (the pin is gone, not merely unrendered).
+	env.patchAlbum(t, env.cookie, album, `{"coverAssetIds":[]}`)
+	cleared := wallCardOf(t, env, album)
+	if got := fmt.Sprint(cleared.CoverAssetIds); got != automatic {
+		t.Errorf("cleared wall frames = %v, want the automatic group %s", cleared.CoverAssetIds, automatic)
+	}
+	if picks := env.getAlbumDetail(t, env.cookie, album, "").CoverAssetIds; len(picks) != 0 {
+		t.Errorf("detail frames after the clear = %v, want none (the pin is gone)", picks)
+	}
+
+}
+
 // coverPinBody renders the cover write's request from a pick order.
 func coverPinBody(ids ...uuid.UUID) string {
 	body := `{"coverAssetIds":[`
