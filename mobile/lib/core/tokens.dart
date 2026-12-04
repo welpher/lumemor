@@ -48,6 +48,11 @@ abstract final class LumemorPalette {
 
   /// An explicit absence of colour (the unselected capsule tab's ground).
   static const transparent = Color(0x00000000);
+
+  /// The QR code's modules: true black, regardless of theme (§7.12's
+  /// 2026-12-03 pin -- a pairing code is black on white in both faces; a
+  /// tinted or translucent code is one a scanner may refuse).
+  static const qrInk = Color(0xFF000000);
 }
 
 /// Layer 2: the semantic roles, one instance per theme.

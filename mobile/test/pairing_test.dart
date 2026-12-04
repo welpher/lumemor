@@ -287,7 +287,7 @@ void main() {
       );
       expect(find.text('Scan again'), findsOneWidget);
       // The two slower paths are always on screen (§7.12).
-      expect(find.text('Scan a family member\'s code'), findsOneWidget);
+      expect(find.text('Scan a code from your other device'), findsOneWidget);
       expect(find.text('Enter the address manually'), findsOneWidget);
     });
 
@@ -431,7 +431,7 @@ void main() {
           required Widget unavailable,
         }) => unavailable,
       );
-      await tester.tap(find.text('Scan a family member\'s code'));
+      await tester.tap(find.text('Scan a code from your other device'));
       await tester.pumpAndSettle();
 
       expect(
@@ -449,7 +449,7 @@ void main() {
         session: const Session.none(),
         pairing: pairing,
       );
-      await tester.tap(find.text('Scan a family member\'s code'));
+      await tester.tap(find.text('Scan a code from your other device'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('fake-scan')));
       await tester.pumpAndSettle();
@@ -464,7 +464,7 @@ void main() {
         session: const Session.none(),
         pairing: FakePairingRepository(failure: const PairingCodeRejected()),
       );
-      await tester.tap(find.text('Scan a family member\'s code'));
+      await tester.tap(find.text('Scan a code from your other device'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('fake-scan')));
       await tester.pumpAndSettle();
@@ -482,7 +482,7 @@ void main() {
         session: const Session.none(),
         qrScanner: _scriptedScanner('https://example.com/not-a-code'),
       );
-      await tester.tap(find.text('Scan a family member\'s code'));
+      await tester.tap(find.text('Scan a code from your other device'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('fake-scan')));
       await tester.pumpAndSettle();

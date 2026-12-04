@@ -29,6 +29,16 @@ abstract interface class PairingRepository {
     required InstanceAddress address,
     required PairingCode code,
   });
+
+  /// `POST /auth/pairing/token`: mint the one-time secret this phone SHOWS to
+  /// a new device (§7.12, 2026-12-03 pin). The other device redeems it for a
+  /// session of the SAME account.
+  ///
+  /// A 429 (the daily budget is spent) arrives as [RateLimited]; anything the
+  /// transport cannot reach or the server gets wrong arrives as the rest of
+  /// [PairingFailure]. The token inside the answer is a credential: callers
+  /// keep it in memory and render it only into the QR image.
+  Future<PairingInvite> createInvite({required InstanceAddress address});
 }
 
 /// Why a pairing attempt failed, in the terms the screen can say out loud.
@@ -73,6 +83,7 @@ class UnexpectedFailure extends PairingFailure {
 }
 
 final pairingRepositoryProvider = Provider<PairingRepository>((ref) {
+  final session = ref.watch(sessionProvider);
   return ApiPairingRepository(
     trust: ref.watch(certificateTrustProvider),
     deviceId: ref.watch(deviceIdProvider),
@@ -80,5 +91,9 @@ final pairingRepositoryProvider = Provider<PairingRepository>((ref) {
     // platform, not the model, so the label is that fact rather than an
     // invented name (README: a device-info plugin would improve it).
     deviceName: Platform.operatingSystem,
+    // Minting a pairing token (`POST /auth/pairing/token`) is the one call on
+    // this seam that needs the phone's own credential; the first-run calls
+    // carry none (they are how a phone gets one).
+    bearerToken: session.isConfigured ? session.token : null,
   );
 });

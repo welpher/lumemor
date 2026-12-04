@@ -13,6 +13,11 @@ class FakePairingRepository implements PairingRepository {
     ),
     this.failure,
     this.delay = Duration.zero,
+    this.inviteFailure,
+    this.inviteExpiresAt,
+    this.inviteTtl = const Duration(minutes: 5),
+    this.inviteToken = 'one-time',
+    this.now,
     Session? session,
   }) : session =
            session ??
@@ -33,8 +38,29 @@ class FakePairingRepository implements PairingRepository {
   /// What a successful sign-in or redemption hands back.
   final Session session;
 
+  /// Overrides [failure] for `createInvite` alone: the mint's 429 and its
+  /// network failure are the sheet's own two faces, while the first-run calls
+  /// keep whatever [failure] says.
+  final PairingFailure? inviteFailure;
+
+  /// What the mint's `expiresAt` says; when null the answer is [now] plus
+  /// [inviteTtl] -- the shape the server's own five-minute window has, but
+  /// still a value the sheet READS rather than assumes.
+  final DateTime? inviteExpiresAt;
+
+  /// The window a mint answers with when [inviteExpiresAt] is unset.
+  final Duration inviteTtl;
+
+  /// The fake's clock, when a test scripts one; only the default expiresAt
+  /// uses it.
+  final DateTime Function()? now;
+
+  /// The secret the mint hands back. A test asserts it never reaches visible
+  /// text.
+  final String inviteToken;
+
   /// Every call in order: `probe:<origin>`, `signIn:<origin>:<email>`,
-  /// `redeem:<origin>:<token>`.
+  /// `redeem:<origin>:<token>`, `invite:<origin>`.
   final List<String> calls = [];
 
   @override
@@ -66,5 +92,17 @@ class FakePairingRepository implements PairingRepository {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (failure case final failure?) throw failure;
     return session;
+  }
+
+  @override
+  Future<PairingInvite> createInvite({required InstanceAddress address}) async {
+    calls.add('invite:${address.origin}');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (inviteFailure case final inviteFailure?) throw inviteFailure;
+    return PairingInvite(
+      token: inviteToken,
+      expiresAt:
+          inviteExpiresAt ?? (now?.call() ?? DateTime.now()).add(inviteTtl),
+    );
   }
 }

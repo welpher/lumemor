@@ -36,6 +36,8 @@ class ApiPairingRepository implements PairingRepository {
     required this.deviceId,
     required this.deviceName,
     this.trust,
+    this.bearerToken,
+    this.dio,
   });
 
   /// The stable, client-generated id `POST /auth/pairing/consume` asks for.
@@ -47,6 +49,16 @@ class ApiPairingRepository implements PairingRepository {
   /// The HTTPS pin table, when the app has one (the first contact pins by
   /// itself, so a null table means "no https support configured").
   final CertificateTrust? trust;
+
+  /// The credential the signed-in phone holds. Only [createInvite] uses it:
+  /// the first-run calls run before there is one.
+  final String? bearerToken;
+
+  /// The transport seam: production leaves it null and each call builds the
+  /// one configured Dio; a test injects its own adapter so the status-code
+  /// mappings (`createInvite`'s 429 and its transport failure) are exercised
+  /// without a socket.
+  final Dio? dio;
 
   @override
   Future<InstanceInfo> probe(InstanceAddress address) async {
@@ -125,6 +137,22 @@ class ApiPairingRepository implements PairingRepository {
     }
   }
 
+  @override
+  Future<PairingInvite> createInvite({required InstanceAddress address}) async {
+    final client = _client(address);
+    if (bearerToken case final token?) {
+      client.setBearerAuth('bearerAuth', token);
+    }
+    try {
+      final response = await client.getAuthApi().createPairingToken();
+      final data = response.data;
+      if (data == null || data.token.isEmpty) throw const UnexpectedFailure();
+      return PairingInvite(token: data.token, expiresAt: data.expiresAt);
+    } on DioException catch (error) {
+      throw _failure(error);
+    }
+  }
+
   /// `POST /auth/pairing/consume`: burn the one-time token, keep the bearer
   /// credential, and (on the login path) drop the bootstrap web session.
   Future<Session> _consume({
@@ -172,7 +200,9 @@ class ApiPairingRepository implements PairingRepository {
   }
 
   api.LumemorApi _client(InstanceAddress address) => api.LumemorApi(
-    dio: buildLumemorDio(baseUrl: '${address.origin}/api/v1', trust: trust),
+    dio:
+        dio ??
+        buildLumemorDio(baseUrl: '${address.origin}/api/v1', trust: trust),
   );
 
   /// The raw session token out of the login response's `Set-Cookie` header.

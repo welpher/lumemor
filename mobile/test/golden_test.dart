@@ -117,7 +117,7 @@ Future<void> _pumpPairingError(
     theme: theme,
     pairing: FakePairingRepository(failure: const PairingCodeRejected()),
   );
-  await tester.tap(find.text('Scan a family member\'s code'));
+  await tester.tap(find.text('Scan a code from your other device'));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('fake-scan')));
   await tester.pumpAndSettle();
@@ -154,7 +154,7 @@ Future<void> _pumpPairingCameraUnavailable(
   String theme = 'light',
 }) async {
   await _pumpPairing(tester, theme: theme, qrScanner: _cameraUnavailable);
-  await tester.tap(find.text('Scan a family member\'s code'));
+  await tester.tap(find.text('Scan a code from your other device'));
   await tester.pumpAndSettle();
 }
 
@@ -175,6 +175,57 @@ Future<void> _pumpPairingTofu(
   await tester.tap(find.text('Connect'));
   await tester.pumpAndSettle();
 }
+
+/// The pair-a-new-device sheet (§7.12's 2026-12-03 pin), reached the way a
+/// person reaches it: the me tab, then the row. The clock is scripted so the
+/// countdown reads a fixed value in the image.
+Future<void> _openPairInvite(
+  WidgetTester tester, {
+  String theme = 'light',
+  Duration left = const Duration(minutes: 5),
+  Duration ttl = const Duration(minutes: 5),
+}) async {
+  final mintedAt = DateTime.utc(2026, 12, 4, 9);
+  var now = mintedAt;
+  final pairing = FakePairingRepository(
+    now: () => now,
+    inviteExpiresAt: mintedAt.add(ttl),
+  );
+  await pumpLumemor(
+    tester,
+    theme: theme,
+    data: _finishedBackup(),
+    pairing: pairing,
+    clock: () => now,
+  );
+  await openTab(tester, 'Me');
+  await tester.scrollUntilVisible(
+    find.text('Server management lives in the web app, not here.'),
+    240,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Pair a new device'));
+  await tester.pumpAndSettle();
+  // The mint's answer and the first frame read the same instant; move the
+  // clock forward by however much of the window the golden should show already
+  // spent, so the countdown in the image is a fixed value.
+  now = mintedAt.add(ttl - left);
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump();
+}
+
+/// The expired face: the same sheet once the server's window closed. The
+/// advance happens before the last pump, and the ticker turns it over.
+Future<void> _openPairInviteExpired(
+  WidgetTester tester, {
+  String theme = 'light',
+}) => _openPairInvite(
+  tester,
+  theme: theme,
+  left: Duration.zero,
+  ttl: const Duration(minutes: 5),
+);
 
 /// The me page's sign-out confirmation sheet.
 Future<void> _openSignOutSheet(WidgetTester tester) async {
@@ -701,6 +752,34 @@ void main() {
     await expectLater(
       find.byType(LumemorApp),
       matchesGoldenFile('goldens/sign_out_dark.png'),
+    );
+  });
+
+  // The pair-a-new-device sheet (§7.12's 2026-12-03 pin): the code, its
+  // countdown and the warning -- light and dark -- plus the expired face. The
+  // code is black on white in BOTH themes by design; the dark pair differing
+  // only in the sheet's chrome is the point.
+  testWidgets('pair invite sheet, light', (tester) async {
+    await _openPairInvite(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pair_invite_light.png'),
+    );
+  });
+
+  testWidgets('pair invite sheet, dark', (tester) async {
+    await _openPairInvite(tester, theme: 'dark');
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pair_invite_dark.png'),
+    );
+  });
+
+  testWidgets('pair invite sheet, expired', (tester) async {
+    await _openPairInviteExpired(tester);
+    await expectLater(
+      find.byType(LumemorApp),
+      matchesGoldenFile('goldens/pair_invite_expired.png'),
     );
   });
 
