@@ -214,9 +214,10 @@ test.describe('the signed-in scenes', () => {
 			expect(upload.status()).toBe(200);
 		}
 
-		// The convergence: all three assets reach the ready state
-		// (the OCR and embedding pipelines included -- the search's
-		// two paths need their products) and the timeline lists them.
+		// The FIRST readiness gate: all three assets reach the ready
+		// state and the timeline lists them. This is the VISUAL fact
+		// (ready_at is stamped when the pending_jobs counter drains,
+		// owned by the metadata, thumbnail and transcode completions).
 		type TimelineBody = { items?: Array<{ id: string; isReady: boolean }> };
 		await expect
 			.poll(
@@ -225,6 +226,26 @@ test.describe('the signed-in scenes', () => {
 					expect(timeline.status()).toBe(200);
 					const body = (await timeline.json()) as TimelineBody;
 					return (body.items ?? []).filter((item) => item.isReady).length;
+				},
+				{ timeout: 180_000, intervals: [1000, 2000, 5000] }
+			)
+			.toBe(3);
+
+		// THE SECOND readiness gate. The pipelines' two kinds of
+		// readiness are not the same fact: `isReady` is visual
+		// (ready_at, stamped when pending_jobs drains), and the ML
+		// workers never join that counter -- no CLIP embedding
+		// completes through CompleteAssetJob. So an asset can be ready
+		// while its embedding has not landed, and scene 3's query is
+		// pure semantic: an asset without its embedding simply does
+		// not match. Wait for the RESULTS, not the state.
+		await expect
+			.poll(
+				async () => {
+					const res = await page.request.get(`/api/v1/search?query=${encodeURIComponent(QUERY)}`);
+					expect(res.status()).toBe(200);
+					const body = (await res.json()) as { items?: unknown[] };
+					return (body.items ?? []).length;
 				},
 				{ timeout: 180_000, intervals: [1000, 2000, 5000] }
 			)
