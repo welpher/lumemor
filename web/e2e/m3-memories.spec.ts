@@ -1305,6 +1305,11 @@ test.describe('the closing scenes', () => {
 		await dialog.getByRole('button', { name: 'Save cover', exact: true }).click();
 		expect((await cleared).postDataJSON()).toEqual({ coverAssetIds: [] });
 		await page.goto('/memories');
+		// The band is read from the DOM, so the card must have rendered
+		// before the read: a bare read right after the navigation sees an
+		// empty wall and answers [] while the server's own answer is the
+		// six frames (the race this scene used to lose).
+		await expect(card.locator('.memory-card__frame img')).toHaveCount(6);
 		expect(await bandFrames()).toEqual(automatic);
 
 		// The story's own memory is gone by now; this scene's six-frame

@@ -459,14 +459,39 @@
 	 * detail), one more reader here. The toast that follows says how
 	 * many copies the delete leaves behind (contentCopies).
 	 *
+	 * CAPABILITY AND PERMISSION ARE TWO QUESTIONS, and the button
+	 * answers them differently. `deleteCapable` asks whether this
+	 * copy can EVER be deleted: a granted membership (`deletable ===
+	 * true`) proves it, and so does a refused one whose SOURCE could
+	 * still take the write (`deletable === false` with
+	 * `sourceWritable`) -- the switch is what refuses, and the owner
+	 * can turn it back on. An ABSENT `deletable` answers nothing
+	 * (a memory membership's mixed sources, a sharee's entry), so
+	 * nothing renders for it; and a refused membership on a read-only
+	 * source is refused by the SOURCE, not the switch -- the
+	 * capability does not exist there at all. `deleteAllowed` asks
+	 * whether THIS caller may do it now -- a `deletable === true`
+	 * membership, or a trashed row (whose restore is the way back).
+	 * Only the second greys the button; a copy with no capability
+	 * renders no button -- a grey one would promise something the
+	 * application cannot do (`0054341` blurred the two and did
+	 * exactly that).
+	 *
 	 * The RESTORE arm never hides: a trashed photo's reachability is
 	 * the trash itself (the record keeps its live album rows), and
 	 * the restore is the way back out of the state the delete made.
 	 * The favorite stays for everyone -- per-user state, not a write
 	 * on the collection.
 	 */
-	const canTrash = $derived(
-		isOwner && detail !== null && (detail.isTrashed || detail.albums.some((album) => album.deletable === true))
+	const deleteCapable = $derived(
+		detail !== null &&
+			(detail.isTrashed ||
+				detail.albums.some(
+					(album) => album.deletable === true || (album.deletable === false && album.sourceWritable)
+				))
+	);
+	const deleteAllowed = $derived(
+		detail !== null && (detail.isTrashed || detail.albums.some((album) => album.deletable === true))
 	);
 
 	// The per-asset interaction reset: navigating replaces the asset,
@@ -1077,29 +1102,33 @@
 					     the tile's favorite badge already carries). -->
 						<Star size={20} fill={favorite ? 'currentColor' : 'none'} class={favorite ? 'text-star' : ''} />
 					</button>
-					{#if isOwner && detail !== null}
-						<!-- The delete needs the app's write grant. Without it
-						     the button stays visible but disabled (a grey
-						     button, not a hidden one): the capability exists,
-						     the caller may not use it. -->
+					{#if isOwner && (detail.isTrashed || deleteCapable)}
+						<!-- The delete needs the app's write grant. Two faces,
+						     two states: a copy whose source COULD take the
+						     write but whose switch is off stays visible and
+						     grey (the capability exists, the caller may not
+						     use it); a copy in a read-only source -- where
+						     the capability does not exist -- renders no
+						     button at all (a grey one would promise an
+						     action the app cannot perform). -->
 						<!-- aria-disabled, not the native attribute: the
 						     disabled state must stay focusable so the reason
 						     reaches keyboard and screen-reader users. -->
 						<button
-							class="viewer__icon inline-flex items-center justify-center w-[38px] h-[38px] rounded-control bg-transparent cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-[rgb(255_255_255/0.12)] focus-visible:[outline:2px_solid_var(--color-violet-300)] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent {canTrash
+							class="viewer__icon inline-flex items-center justify-center w-[38px] h-[38px] rounded-control bg-transparent cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-[rgb(255_255_255/0.12)] focus-visible:[outline:2px_solid_var(--color-violet-300)] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent {deleteAllowed
 								? ''
 								: 'opacity-55 cursor-not-allowed'}"
 							type="button"
 							aria-label={detail.isTrashed ? $_('action_restore') : $_('action_trash')}
-							title={canTrash
+							title={deleteAllowed
 								? detail.isTrashed
 									? $_('action_restore')
 									: $_('action_trash')
 								: $_('asset_write_unavailable_note')}
 							disabled={busy}
-							aria-disabled={!canTrash}
+							aria-disabled={!deleteAllowed}
 							onclick={() => {
-								if (!canTrash) return;
+								if (!deleteAllowed) return;
 								void onaction(detail.isTrashed ? 'restore' : 'trash');
 							}}
 						>
