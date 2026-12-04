@@ -1053,6 +1053,17 @@ NON_ERROR_KEYS = {
     "mobile_pair_tagline",
     "mobile_pair_found_badge",
     "mobile_sign_out_body",
+    # The pair-a-new-device sheet (§7.13's 2026-12-03 pin): the nine new keys
+    # and the one changed value (`mobile_pair_qr`, already above).
+    "mobile_pair_invite_body",
+    "mobile_pair_invite_warning",
+    "mobile_pair_invite_expiry",
+    "mobile_pair_invite_expired",
+    "mobile_pair_invite_refresh",
+    "mobile_pair_invite_loading",
+    "mobile_pair_invite_error",
+    "mobile_pair_invite_limited",
+    "mobile_pair_invite_qr_label",
     "mobile_backup_scope",
     "mobile_backup_cleanup",
     "mobile_backup_conflict",
