@@ -140,6 +140,22 @@
 	let sourceUnresolved = false;
 
 	/**
+	 * The coordinate key of the point the camera last framed (`lat,lon`),
+	 * '' while it framed none. The viewer's mini map re-centers only
+	 * when this changes: a refetch of the same point and a `places`
+	 * change both leave the camera alone, while a neighbor with a
+	 * different GPS point moves it. Written by the load handler for the
+	 * point it framed and by the pins effect for every later jump, so
+	 * the two never jump to the same point twice.
+	 */
+	let lastPointKey = '';
+
+	/** The point's camera key: the pair is the identity (no float drift to guard). */
+	function pointKeyOf(at: { lat: number; lon: number }): string {
+		return `${at.lat},${at.lon}`;
+	}
+
+	/**
 	 * Recompute the overlay from the map's current camera: project
 	 * every pin, group nearby ones when clustering is on, and hand the
 	 * list to the template. Runs on every camera move.
@@ -385,8 +401,16 @@
 				ready = true;
 				const bounds = placesBounds(places);
 				framedKey = '';
-				if (point !== null) {
-					instance.jumpTo({ center: [point.lon, point.lat], zoom: 12 });
+				// The load handler frames the point THE LATEST PROP
+				// carries (the props are reactive getters, so a point
+				// that changed while the library loaded is the one the
+				// first frame uses). Recording its key here is what
+				// keeps the pins effect below from jumping a second
+				// time to the same point the moment `ready` flips.
+				const at = point;
+				if (at !== null) {
+					lastPointKey = pointKeyOf(at);
+					instance.jumpTo({ center: [at.lon, at.lat], zoom: 12 });
 				} else if (bounds !== null) {
 					instance.fitBounds(
 						[
@@ -435,12 +459,33 @@
 	// The pins converge in place: an SSE refetch replaces the array
 	// and the overlay follows the fresh answer without re-creating the
 	// map (the source rows are the same places; the counts move).
+	//
+	// THE CAMERA FOLLOWS THE POINT, not the refetch (the 2026-12-03
+	// pin): the viewer's mini map is a chart of ONE asset's location,
+	// so a neighbor with another GPS point must move the camera --
+	// otherwise the map keeps showing the previous photo's city. The
+	// coordinate key is the whole test: a `places` change (the places
+	// tab's own read) never moves the camera, a refetch of the SAME
+	// point never moves it (SSE convergence would otherwise yank a
+	// reader's pin), and a null point never jumps (its row is not
+	// rendered). The jump is static, no animation: a 5:4 display
+	// chart, not a fly-to. The load handler above records the key of
+	// the point it framed, so this effect's first run after load
+	// finds the key unchanged instead of jumping twice.
 	$effect(() => {
 		void places;
-		void point;
-		if (ready) {
-			refreshMarkers();
+		const at = point;
+		if (!ready) {
+			return;
 		}
+		if (at !== null) {
+			const key = pointKeyOf(at);
+			if (key !== lastPointKey) {
+				lastPointKey = key;
+				map?.jumpTo({ center: [at.lon, at.lat], zoom: 12 });
+			}
+		}
+		refreshMarkers();
 	});
 
 	// The theme switch: a light/dark flip re-picks the source and swaps
