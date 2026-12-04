@@ -62,6 +62,53 @@ prepare_dir() {
 prepare_dir "$repo_root/lumemor"
 prepare_dir "$repo_root/web/e2e/fixtures/m3-source-rw"
 
+# Stage the two self-made constant-embedding fixture models the models
+# spec's dialog scenes need. They used to be staged by
+# scripts/acceptance_m3a.sh, which retired in b615443 (2026-11-23);
+# nothing took the staging over, so on a cold bind mount m3-models
+# scene 4 has been unrunnable since -- it only passed when someone had
+# staged the fixtures by hand.
+#
+# The source bytes are the repo's own test data (there is no upstream
+# artifact to download); the manifest shape is the one the registry
+# validates, copied from the retired script. Idempotent: an existing
+# directory with the right file is left alone.
+stage_fixture_model() {
+	local id="$1" dim="$2" source_fixture="$3"
+	local dir="$repo_root/lumemor/config/models/$id"
+	local name sha bytes
+	name="$(basename "$source_fixture")"
+	if [[ -f "$dir/$name" && -f "$dir/manifest.json" ]]; then
+		return 0
+	fi
+	mkdir -p "$dir"
+	cp "$source_fixture" "$dir/"
+	sha="$(shasum -a 256 "$source_fixture" | awk '{print $1}')"
+	bytes="$(wc -c <"$source_fixture" | tr -d ' ')"
+	cat >"$dir/manifest.json" <<EOF
+{
+  "id": "$id",
+  "slot": "clip-embed",
+  "version": "fixture",
+  "license": "none",
+  "sourceUrl": "",
+  "fallbackUrl": null,
+  "notice": "Self-made constant-embedding fixture ($name, see server/internal/ml/testdata/README.md): no upstream artifact. Staged by scripts/e2e-suite.sh for the activation dialog scenes.",
+  "inputSize": { "width": 224, "height": 224 },
+  "dim": $dim,
+  "params": {},
+  "files": [
+    { "name": "$name", "sha256": "$sha", "bytes": $bytes }
+  ]
+}
+EOF
+}
+stage_fixture_model clip-fixture-512 512 "$repo_root/server/internal/ml/testdata/const512.onnx"
+stage_fixture_model clip-fixture-768 768 "$repo_root/server/internal/ml/testdata/const768.onnx"
+# The staging wrote as the host user; the container must still own the
+# tree it reads.
+prepare_dir "$repo_root/lumemor"
+
 cleanup() {
 	docker compose down -v --remove-orphans >/dev/null 2>&1 || true
 }
