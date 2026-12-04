@@ -391,10 +391,7 @@ class _MessageFace extends StatelessWidget {
             ),
           ),
         ),
-        if (action case final action?) ...[
-          const SizedBox(height: 12),
-          action,
-        ],
+        if (action case final action?) ...[const SizedBox(height: 12), action],
       ],
     );
   }
@@ -533,7 +530,8 @@ class PairInviteQr extends StatelessWidget {
       data: payload,
       errorCorrectLevel: QrErrorCorrectLevel.M,
     );
-    final quietZone = size / (code.moduleCount + quietModules * 2) * quietModules;
+    final quietZone =
+        size / (code.moduleCount + quietModules * 2) * quietModules;
     return QrImageView.withQr(
       qr: code,
       size: size,

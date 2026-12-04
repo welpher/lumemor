@@ -405,8 +405,14 @@ void main() {
     final en = LumemorI18n('en');
     final zh = LumemorI18n('zh-Hans');
     // zh-Hans is §7.13's 2026-12-03 pin, word for word.
-    expect(zh.t('mobile_pair_invite_body'), '在你的另一台设备上打开 lumemor，扫这个码就会登录你的账户。');
-    expect(zh.t('mobile_pair_invite_warning'), '这张码等于你的登录：5 分钟内有效，只能扫一次；别发给别人。');
+    expect(
+      zh.t('mobile_pair_invite_body'),
+      '在你的另一台设备上打开 lumemor，扫这个码就会登录你的账户。',
+    );
+    expect(
+      zh.t('mobile_pair_invite_warning'),
+      '这张码等于你的登录：5 分钟内有效，只能扫一次；别发给别人。',
+    );
     expect(zh.t('mobile_pair_invite_expiry', {'time': '4:32'}), '4:32 后失效');
     expect(zh.t('mobile_pair_invite_expired'), '二维码已失效');
     expect(zh.t('mobile_pair_invite_refresh'), '刷新二维码');
@@ -429,7 +435,10 @@ void main() {
       "This code is your sign-in: valid for five minutes, single use. Don't "
       'share it.',
     );
-    expect(en.t('mobile_pair_invite_expiry', {'time': '4:32'}), 'Expires in 4:32');
+    expect(
+      en.t('mobile_pair_invite_expiry', {'time': '4:32'}),
+      'Expires in 4:32',
+    );
     expect(en.t('mobile_pair_invite_expired'), 'This code has expired');
     expect(en.t('mobile_pair_invite_refresh'), 'Refresh code');
     expect(en.t('mobile_pair_invite_loading'), 'Creating the code…');
@@ -441,7 +450,10 @@ void main() {
       en.t('mobile_pair_invite_limited'),
       "You've generated too many codes. Try again later.",
     );
-    expect(en.t('mobile_pair_invite_qr_label'), 'Pairing code for a new device');
+    expect(
+      en.t('mobile_pair_invite_qr_label'),
+      'Pairing code for a new device',
+    );
     expect(en.t('mobile_pair_qr'), 'Scan a code from your other device');
     // The warning's two facts are the pin's: a five-minute window and single
     // use. The countdown sentence itself carries no number, so a server that

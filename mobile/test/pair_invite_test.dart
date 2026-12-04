@@ -287,10 +287,7 @@ void main() {
       tester,
     ) async {
       final clock = ScriptedClock(_mintedAt);
-      final pairing = fakeAt(
-        clock,
-        inviteFailure: const UnreachableInstance(),
-      );
+      final pairing = fakeAt(clock, inviteFailure: const UnreachableInstance());
       await pumpWithClock(tester, clock: clock, pairing: pairing);
       await openPairSheet(tester);
 
@@ -356,7 +353,10 @@ void main() {
       );
       final parsed = PairingCode.parse(drawn.payload);
       expect(parsed, isNotNull);
-      expect(parsed!.address, InstanceAddress.parse('http://192.168.1.20:8244'));
+      expect(
+        parsed!.address,
+        InstanceAddress.parse('http://192.168.1.20:8244'),
+      );
       expect(parsed.token, 'redeemable');
       // Round-tripping is lossless: what `redeem` would rebuild is byte-equal.
       expect(parsed.payload, drawn.payload);

@@ -130,6 +130,7 @@ Future<TimelineRepository> pumpLumemor(
   QrScannerViewBuilder? qrScanner,
   MemorySessionStore? sessionStore,
   TrustStore? trustStore,
+
   /// The pair sheet's countdown reads this instead of the wall clock, so a
   /// test can expire a code on a known tick.
   DateTime Function()? clock,

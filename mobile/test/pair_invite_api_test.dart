@@ -52,7 +52,9 @@ ApiPairingRepository _repository(_ScriptedAdapter adapter) {
   );
 }
 
-final InstanceAddress _address = InstanceAddress.parse('http://192.168.1.8:8244')!;
+final InstanceAddress _address = InstanceAddress.parse(
+  'http://192.168.1.8:8244',
+)!;
 
 void main() {
   group('createInvite over the contract', () {
