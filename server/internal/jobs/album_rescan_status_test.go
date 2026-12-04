@@ -46,6 +46,13 @@ func TestAlbumRescanDoesNotReviveUserTrashedFile(t *testing.T) {
 	stamp := time.Date(2026, 9, 2, 8, 0, 0, 0, time.UTC)
 	photo := filepath.Join(source, "IMG_DELETED.jpg")
 	writeSourceFile(t, photo, jpegBytes(t), stamp)
+	// The anchor: a live member the scans below never touch. The gate
+	// refuses a run that matches NONE of an album's live members (the
+	// mount that did not come up), so the vanish staged here is the
+	// partial disappearance the arm serves -- one member leaves while
+	// the album plainly still has others.
+	writeSourceFile(t, filepath.Join(source, "IMG_ANCHOR.jpg"),
+		append(jpegBytes(t), []byte("anchor")...), stamp)
 
 	album := e.createDirectoryAlbum(t, "Family archive", source)
 	e.waitCreationScan(t, album)
@@ -93,8 +100,8 @@ func TestAlbumRescanDoesNotReviveUserTrashedFile(t *testing.T) {
 	if status != dbgen.AssetStatusTrashed {
 		t.Errorf("status after the scan = %q, want it still trashed", status)
 	}
-	if got := countEvents(e.bus, "asset.added"); got != 1 {
-		t.Errorf("asset.added events = %d, want 1 (the creation scan's own; the post-delete scan revives nothing)", got)
+	if got := countEvents(e.bus, "asset.added"); got != 2 {
+		t.Errorf("asset.added events = %d, want 2 (the creation scan's two ingests; the post-delete scan revives nothing)", got)
 	}
 	// And a SECOND scan is the idempotence the pin needs: no revival
 	// accumulates over runs.

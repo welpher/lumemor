@@ -773,6 +773,11 @@ func TestAlbumRescanRevivesReturningFile(t *testing.T) {
 	stamp := time.Date(2026, 6, 4, 10, 0, 0, 0, time.UTC)
 	photo := filepath.Join(source, "keeper.jpg")
 	writeSourceFile(t, photo, jpegBytes(t), stamp)
+	// An anchor the vanish below does not touch: the gate refuses a
+	// scan that matches NONE of an album's members (a mount that did
+	// not come up), so the vanish arm is staged as the partial
+	// disappearance it serves -- one member leaves, another stays.
+	writeSourceFile(t, filepath.Join(source, "anchor.jpg"), append(jpegBytes(t), []byte("anchor")...), stamp)
 
 	album := e.createDirectoryAlbum(t, "Family archive", source)
 	e.waitCreationScan(t, album)

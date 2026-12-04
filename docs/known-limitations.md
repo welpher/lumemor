@@ -48,6 +48,12 @@ belongs to. Unarchiving brings it back everywhere.
 requests; a translation platform is planned for when the community
 outgrows that.
 
+## One instance per data directory
+
+The boot sweeps (upload staging and orphaned originals) assume a single
+process owns the data directory. Two instances sharing one would clear
+each other's in-flight uploads.
+
 ## A person's avatar can stay stale across sessions
 
 If another session changes a face box, an already-open session may show the
