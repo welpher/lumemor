@@ -66,6 +66,32 @@ class InstanceInfo {
   final bool pairingEnabled;
 }
 
+/// What `POST /auth/pairing/token` answers: the one-time secret a new device
+/// scans, and the moment the server stops accepting it.
+///
+/// The token is a credential for one sign-in (security §2): it lives in this
+/// object in memory and nowhere else -- not in a store, not in a log line, not
+/// in a rendered string. Only [PairingCode.payload] may carry it, inside the
+/// QR image it is drawn into.
+@immutable
+class PairingInvite {
+  const PairingInvite({required this.token, required this.expiresAt});
+
+  final String token;
+
+  /// The server's own expiry (`expiresAt`, RFC 3339 UTC). The countdown is
+  /// derived from this every tick; the client never assumes five minutes.
+  final DateTime expiresAt;
+
+  /// Whether the server would still accept the code at [now].
+  bool isLiveAt(DateTime now) => now.isBefore(expiresAt);
+
+  /// The code the scanning device redeems, built from the instance the token
+  /// was minted for.
+  PairingCode codeFor(InstanceAddress address) =>
+      PairingCode(address: address, token: token);
+}
+
 /// The QR payload (§2: "服务器地址 + 一次性配对 token").
 ///
 /// The payload shape is not pinned by the contract -- the web page that would
@@ -85,6 +111,18 @@ class PairingCode {
 
   static const String scheme = 'lumemor';
   static const String host = 'pair';
+
+  /// The payload a renderer puts in a QR code: the exact shape [parse] reads,
+  /// built from this code's two facts.
+  ///
+  /// One constructor for both directions (§7.12, 2026-12-03 pin): the code the
+  /// signed-in phone SHOWS is the code the first-run flow already ACCEPTS, so
+  /// there is no second payload shape to drift.
+  String get payload => Uri(
+    scheme: scheme,
+    host: host,
+    queryParameters: {'url': address.origin, 'token': token},
+  ).toString();
 
   static PairingCode? parse(String raw) {
     final trimmed = raw.trim();
