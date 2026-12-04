@@ -43,9 +43,17 @@
 	//   confirming the success (favorites publish no events -- the
 	//   optimistic flag is the final state, the wall runner's
 	//   reasoning). The action bar surfaces the favorite and the
-	//   trash/restore pair; the runner stays the total mirror of the
-	//   batch API (the archive pair included), ready for any surface
-	//   that offers them.
+	//   trash arm; the runner stays the total mirror of the batch API
+	//   (the archive pair and the restore included, ready for any
+	//   surface that offers them -- the viewer's own bar no longer
+	//   does: the restore lives on the trash page).
+	// - A delete WALKS: the success removes the copy from the wall
+	//   snapshot first (so the arrows, the filmstrip and the return
+	//   walk never offer the trashed id again) and then navigates to
+	//   the snapshot's next entry, or the previous one when the last
+	//   copy was deleted, or leaves the viewer when the snapshot is
+	//   empty or never held the id (a deep link). The viewer's state
+	//   follows the asset -- the deleted one is gone from this walk.
 	// - The video's playability is decided by the play-stream probe,
 	//   not the detail's isReady (a stale detail or a missed event
 	//   cannot wedge the poster); a not-ready answer keeps the
@@ -92,7 +100,7 @@
 	import AddTagDialog from '$lib/tags/AddTagDialog.svelte';
 	import { toast } from '$lib/components/toast.svelte';
 	import { resolveErrorText } from '$lib/i18n/errors';
-	import { wallItems } from '$lib/timeline/wall-sequence.svelte';
+	import { wallItems, publishWallItems } from '$lib/timeline/wall-sequence.svelte';
 	import type { BatchAction } from '$lib/api/timeline';
 	import {
 		fetchAssetDetail,
@@ -978,6 +986,39 @@
 		goto('/timeline');
 	}
 
+	/**
+	 * The delete's walk: the viewer's state follows the asset, so a
+	 * trashed copy leaves the sequence and the walk continues on its
+	 * neighbor. The snapshot shrinks FIRST -- the arrows, the
+	 * filmstrip and the return walk then never offer the trashed id
+	 * again, and the neighbor's index is read off the SAME shrunk
+	 * array (the removed entry's slot now holds the next one).
+	 *
+	 * The landing rule: the next entry (the one that slid into the
+	 * hole); when the deleted copy was last, the previous one; when
+	 * the snapshot is empty, or never held the id (a deep link into
+	 * an asset outside the wall), leave through exitViewer -- there
+	 * is no neighbor to walk to. The neighbor navigation is the
+	 * page's replaceState path (no history stacking).
+	 */
+	function walkPastDeleted(id: string): void {
+		const before = wallItems();
+		const index = before.findIndex((entry) => entry.id === id);
+		publishWallItems(before.filter((entry) => entry.id !== id));
+		if (index === -1) {
+			// A deep link outside the snapshot: nothing to walk to.
+			exitViewer();
+			return;
+		}
+		const remaining = wallItems();
+		const next = remaining[index] ?? remaining[index - 1];
+		if (next === undefined) {
+			exitViewer();
+			return;
+		}
+		navigateTo(next.id);
+	}
+
 	function retryDetail(): void {
 		retryTick += 1;
 	}
@@ -1185,6 +1226,7 @@
 				const copies = current.contentCopies;
 				const note = copies > 0 ? ` ${$_('viewer_trashed_copies_note', { values: { n: copies } })}` : '';
 				toast(`${$_('viewer_trashed_done')}${note}`, 'success');
+				walkPastDeleted(current.id);
 			}
 			// The SSE events converge the refetch onto the same state
 			// (favorites are silent; the optimistic flag is final).
