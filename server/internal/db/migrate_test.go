@@ -30,7 +30,7 @@ var wantTables = []string{
 	"albums",
 	"album_items",
 	"album_cover_picks",
-	"album_cover_week_picks",
+	"album_cover_sample_picks",
 	"album_shares",
 	"user_album_prefs",
 	"user_favorites",

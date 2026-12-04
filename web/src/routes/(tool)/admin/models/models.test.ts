@@ -611,3 +611,270 @@ test('the sources footer edits the allowed hosts and saves the settings', async 
 
 	unmount(page);
 });
+
+// --- The download cancel (E49, the A6-A11 boundary table) ---------------
+
+/**
+ * One band-bearing page: the listing answers a live model_download run,
+ * and the cancel route answers as the test decides. The route table
+ * carries the cancel so a test never has to know its own path shape.
+ */
+function cancelRoutes(runState: string, cancelAnswer: () => Response, overrides: FetchRoute = {}): FetchRoute {
+	return {
+		'/api/v1/admin/models': () =>
+			jsonResponse(200, {
+				models: listing.models,
+				download: downloadRun({ state: runState }),
+				slots: listing.slots,
+				official: listing.official
+			}),
+		'/api/v1/admin/jobs/0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10/cancel': cancelAnswer,
+		...overrides
+	};
+}
+
+/** The cancel button on the shared progress band. */
+function cancelButton(): HTMLButtonElement {
+	const found = document.body.querySelector<HTMLButtonElement>('[data-testid="models-download-cancel"]');
+	if (found === null) {
+		throw new Error('missing the band cancel button');
+	}
+	return found;
+}
+
+test('A6: a queued run cancels in one request and the band disappears on the close', async () => {
+	const cancels: string[] = [];
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			cancelRoutes('queued', () => {
+				cancels.push('cancel');
+				// 204 is the flag's receipt; the run's own close rides
+				// the SSE event the test delivers below.
+				return new Response(null, { status: 204 });
+			})
+		)
+	);
+	const page = mountPage();
+	await settle();
+
+	await cancelButton().click();
+	await settle();
+	expect(cancels).toEqual(['cancel']);
+
+	// The server closed the queued run at once and announced it: the
+	// refetch answers no active run, so the band goes.
+	const runId = '0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10';
+	deliverJobEvent({
+		name: 'job.finished',
+		jobRunId: runId,
+		kind: 'model_download',
+		total: '400371536',
+		done: '0',
+		failed: '0',
+		state: 'cancelled'
+	});
+	await settle();
+	await settle();
+	expect(toasts().map((entry) => entry.text)).toContain(
+		'The download was cancelled. What was already downloaded stays; the next attempt resumes from there.'
+	);
+
+	unmount(page);
+});
+
+test('A7: a running run greys the button after the 204 and claims nothing yet', async () => {
+	const cancels: string[] = [];
+	let answer: () => Response = () => {
+		cancels.push('cancel');
+		return new Response(null, { status: 204 });
+	};
+	vi.stubGlobal(
+		'fetch',
+		stubFetch({
+			'/api/v1/admin/models': () =>
+				jsonResponse(200, {
+					models: listing.models,
+					download: downloadRun({ state: 'running' }),
+					slots: listing.slots,
+					official: listing.official
+				}),
+			'/api/v1/admin/jobs/0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10/cancel': () => answer()
+		})
+	);
+	const page = mountPage();
+	await settle();
+
+	await cancelButton().click();
+	await settle();
+	expect(cancels).toEqual(['cancel']);
+
+	// The receipt landed: the button says "Cancelling…" and is disabled,
+	// and NOTHING was toasted -- the run has not ended yet.
+	const pressed = cancelButton();
+	expect(pressed.disabled).toBe(true);
+	expect(pressed.textContent?.trim()).toBe('Cancelling…');
+	expect(toasts().map((entry) => entry.text)).not.toContain(
+		'The download was cancelled. What was already downloaded stays; the next attempt resumes from there.'
+	);
+
+	// A second click while the flag is out sends nothing.
+	answer = () => {
+		cancels.push('again');
+		return new Response(null, { status: 204 });
+	};
+	pressed.click();
+	await settle();
+	expect(cancels).toEqual(['cancel']);
+
+	unmount(page);
+});
+
+test("A8: the run's own cancelled event toasts, keeps the partial file", async () => {
+	vi.stubGlobal('fetch', stubFetch(cancelRoutes('running', () => new Response(null, { status: 204 }))));
+	const page = mountPage();
+	await settle();
+
+	await cancelButton().click();
+	await settle();
+
+	deliverJobEvent({
+		name: 'job.finished',
+		jobRunId: '0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10',
+		kind: 'model_download',
+		total: '400371536',
+		done: '150000000',
+		failed: '0',
+		state: 'cancelled'
+	});
+	await settle();
+
+	const texts = toasts().map((entry) => entry.text);
+	expect(texts).toContain(
+		'The download was cancelled. What was already downloaded stays; the next attempt resumes from there.'
+	);
+
+	unmount(page);
+});
+
+test('A9: a succeeded ending that wins the race never claims a cancellation', async () => {
+	let listingCount = 0;
+	vi.stubGlobal(
+		'fetch',
+		stubFetch({
+			'/api/v1/admin/models': () => {
+				listingCount += 1;
+				if (listingCount === 1) {
+					return jsonResponse(200, {
+						models: listing.models,
+						download: downloadRun({ state: 'running' }),
+						slots: listing.slots,
+						official: listing.official
+					});
+				}
+				return jsonResponse(200, {
+					models: listing.models,
+					download: downloadRun({ state: 'succeeded', done: 400371536 }),
+					slots: listing.slots,
+					official: listing.official
+				});
+			},
+			'/api/v1/admin/jobs/0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10/cancel': () => new Response(null, { status: 204 })
+		})
+	);
+	const page = mountPage();
+	await settle();
+
+	await cancelButton().click();
+	await settle();
+
+	// The download really finished: the intent clears, and no
+	// cancellation is claimed.
+	deliverJobEvent({
+		name: 'job.finished',
+		jobRunId: '0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10',
+		kind: 'model_download',
+		total: '400371536',
+		done: '400371536',
+		failed: '0',
+		state: 'succeeded'
+	});
+	await settle();
+	await settle();
+
+	expect(toasts().map((entry) => entry.text)).not.toContain(
+		'The download was cancelled. What was already downloaded stays; the next attempt resumes from there.'
+	);
+
+	unmount(page);
+});
+
+test('A10: a 409 lands inline and re-reads the listing', async () => {
+	let listingCount = 0;
+	vi.stubGlobal(
+		'fetch',
+		stubFetch({
+			'/api/v1/admin/models': () => {
+				listingCount += 1;
+				if (listingCount === 1) {
+					return jsonResponse(200, {
+						models: listing.models,
+						download: downloadRun({ state: 'running' }),
+						slots: listing.slots,
+						official: listing.official
+					});
+				}
+				return jsonResponse(200, {
+					models: listing.models,
+					download: downloadRun({ state: 'succeeded', done: 400371536 }),
+					slots: listing.slots,
+					official: listing.official
+				});
+			},
+			'/api/v1/admin/jobs/0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10/cancel': () =>
+				jsonResponse(409, { code: 'JOB_NOT_CANCELLABLE', message: 'already finished' })
+		})
+	);
+	const page = mountPage();
+	await settle();
+
+	await cancelButton().click();
+	await settle();
+	await settle();
+
+	// The refusal says what happened, in the band's own line; the
+	// refetch then retires the band (no active run any more).
+	expect(document.body.querySelector('[data-testid="models-download-cancel-error"]')?.textContent?.trim()).toBe(
+		'This download has already finished.'
+	);
+	expect(listingCount).toBeGreaterThan(1);
+
+	unmount(page);
+});
+
+test('A11: the four cards carry no cancel affordance -- the band owns the only one', async () => {
+	vi.stubGlobal('fetch', stubFetch(cancelRoutes('running', () => new Response(null, { status: 204 }))));
+	const page = mountPage();
+	await settle();
+
+	// Exactly one cancel control on the page, and it is on the band.
+	const cancelControls = Array.from(
+		document.body.querySelectorAll<HTMLElement>('[data-testid="models-download-cancel"], button')
+	).filter((element) => (element.textContent ?? '').trim() === 'Cancel download');
+	expect(cancelControls).toHaveLength(1);
+	expect(cancelControls[0].closest('.models__progress-region')).not.toBeNull();
+
+	// No card carries one: the four slot cards hold the switch/rerun/
+	// download actions only.
+	for (const slot of ['face_detect', 'face_recognize', 'clip_embed', 'ocr']) {
+		const card = slotCard(slot);
+		expect(card.querySelector('[data-testid="models-download-cancel"]')).toBeNull();
+		const cardButtons = Array.from(card.querySelectorAll('button')).map((button) =>
+			(button.textContent ?? '').trim()
+		);
+		expect(cardButtons).not.toContain('Cancel download');
+		expect(cardButtons).not.toContain('Cancelling…');
+	}
+
+	unmount(page);
+});

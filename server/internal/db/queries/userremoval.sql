@@ -157,19 +157,18 @@ WHERE uf.asset_id = sqlc.arg('from_asset')
 ON CONFLICT (user_id, asset_id) DO NOTHING;
 
 -- A folded duplicate that sits in a cover set hands its cell to the
--- surviving row: the pin's store and the week store both name asset
+-- surviving row: the pin's store and the sample store both name asset
 -- ids directly. The colliding-cell statements run FIRST and drop the
 -- duplicate's cell in every set that already holds the survivor (the
 -- two copies of one photo cannot hold two positions of the same
 -- set), so the moves that follow never trip the set's uniqueness.
 
 -- name: DropCollidingAlbumCoverPicks :exec
-DELETE FROM album_cover_week_picks drops
+DELETE FROM album_cover_sample_picks drops
 WHERE drops.asset_id = sqlc.arg('from_asset')
   AND EXISTS (
-      SELECT 1 FROM album_cover_week_picks kept
+      SELECT 1 FROM album_cover_sample_picks kept
       WHERE kept.album_id = drops.album_id
-        AND kept.iso_week = drops.iso_week
         AND kept.asset_id = sqlc.arg('to_asset')
   );
 
@@ -187,8 +186,8 @@ UPDATE album_cover_picks
 SET asset_id = sqlc.arg('to_asset')
 WHERE asset_id = sqlc.arg('from_asset');
 
--- name: MoveAlbumCoverWeekPicks :exec
-UPDATE album_cover_week_picks
+-- name: MoveAlbumCoverSamplePicks :exec
+UPDATE album_cover_sample_picks
 SET asset_id = sqlc.arg('to_asset')
 WHERE asset_id = sqlc.arg('from_asset');
 

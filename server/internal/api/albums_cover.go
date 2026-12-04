@@ -10,12 +10,16 @@
 // collection, so "otherwise the newest" would have made every album's
 // cover the last event it holds. The sampling hashes (album, ISO
 // week) over the live member ids, so the same week answers the same
-// group on every device and under every member, and the weekly row is
-// frozen the first time it is computed -- a mid-week upload cannot
+// group on every device and under every member, and the album's group
+// is frozen the first time it is computed -- a mid-week upload cannot
 // move a frame (the freeze), while the next ISO week re-samples
-// whole. An album smaller than twice the frame count never rotates
-// (there is nothing to rotate through); it keeps one stable sample
-// seeded by the album alone.
+// whole. ONE ALBUM HOLDS ONE GROUP (E49): the store keeps the current
+// sample and nothing else, so the week turn REPLACES the group
+// instead of adding one, and no past week is kept, read or swept --
+// `sampled_week` records which week the group came from, and a row
+// from an earlier week reads as no row at all. An album smaller than
+// twice the frame count never rotates (there is nothing to rotate
+// through); it keeps one stable sample seeded by the album alone.
 //
 // Dead cells fill silently from the caller's visible pool: a pinned
 // frame that left the album, was trashed or archived is replaced in its
@@ -170,7 +174,7 @@ type coverType struct {
 
 // coverGroups resolves the rendered cover of every given album: the
 // pinned set (filled where a frame died), or the automatic group --
-// the frozen weekly sample for an album holding at least twice the
+// the current week's sample for an album holding at least twice the
 // frame count, the stable album-seeded sample below that, and the
 // empty group for an album with no live members. The answer maps an
 // album id to its ordered frame ids; the callers write those ids into
@@ -194,7 +198,7 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 
 	week := isoWeekOf(s.now())
 
-	// The owner flag per album: the week store is the owner's truth
+	// The owner flag per album: the sample store is the owner's truth
 	// alone -- a member's read never rewrites the group the owner
 	// froze (a member's narrower pool would otherwise re-fill a dead
 	// cell with a frame the owner cannot see).
@@ -203,10 +207,12 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 		isOwner[id] = byID[id].OwnerID == callerID
 	}
 
-	// The live pinned cells and the frozen week's live cells: two
-	// bounded reads whose rows already carry the liveness verdict, so
-	// the steady state (a live pin, a full week row) never loads an
-	// album's whole pool.
+	// The live pinned cells and the live sampled cells of THIS week:
+	// two bounded reads whose rows already carry the liveness verdict,
+	// so the steady state (a live pin, a full current-week group)
+	// never loads an album's whole pool. The sample read's week
+	// predicate also is the staleness test: a group sampled in an
+	// earlier week simply answers no rows.
 	pinnedRows, err := s.queries.ListAlbumLiveCoverPicks(ctx, dbgen.ListAlbumLiveCoverPicksParams{
 		AlbumIds: pgUUIDs(ids),
 		UserID:   pgUUID(callerID),
@@ -214,13 +220,13 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 	if err != nil {
 		return nil, fmt.Errorf("load cover picks: %w", err)
 	}
-	weekRows, err := s.queries.ListAlbumLiveCoverWeekPicks(ctx, dbgen.ListAlbumLiveCoverWeekPicksParams{
-		AlbumIds: pgUUIDs(ids),
-		IsoWeek:  week,
-		UserID:   pgUUID(callerID),
+	sampleRows, err := s.queries.ListAlbumLiveCoverSamplePicks(ctx, dbgen.ListAlbumLiveCoverSamplePicksParams{
+		AlbumIds:    pgUUIDs(ids),
+		SampledWeek: week,
+		UserID:      pgUUID(callerID),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load cover week picks: %w", err)
+		return nil, fmt.Errorf("load cover sample picks: %w", err)
 	}
 
 	type slotRows map[int16]uuid.UUID
@@ -232,21 +238,22 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 		}
 		pins[albumID][row.Position] = uuid.UUID(row.AssetID.Bytes)
 	}
-	weeks := make(map[uuid.UUID]slotRows, len(ids))
-	for _, row := range weekRows {
+	samples := make(map[uuid.UUID]slotRows, len(ids))
+	for _, row := range sampleRows {
 		albumID := uuid.UUID(row.AlbumID.Bytes)
-		if weeks[albumID] == nil {
-			weeks[albumID] = slotRows{}
+		if samples[albumID] == nil {
+			samples[albumID] = slotRows{}
 		}
-		weeks[albumID][row.Position] = uuid.UUID(row.AssetID.Bytes)
+		samples[albumID][row.Position] = uuid.UUID(row.AssetID.Bytes)
 	}
 
 	// Which albums still need their pool: a partial pin (a dead cell
-	// to fill), a rotating album (a missing or short week row), and
-	// the small collection (no rotation, a fresh stable sample).
+	// to fill), a rotating album (a missing or short current-week
+	// group), and the small collection (no rotation, a fresh stable
+	// sample).
 	//
-	// A rotating album whose week row is complete needs nothing more
-	// -- the freeze's whole point.
+	// A rotating album whose current-week group is complete needs
+	// nothing more -- the freeze's whole point.
 	poolNeeded := make([]uuid.UUID, 0, len(ids))
 	for _, id := range ids {
 		album := byID[id]
@@ -262,7 +269,7 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 			poolNeeded = append(poolNeeded, id)
 			continue
 		}
-		if len(weeks[id]) < frames {
+		if len(samples[id]) < frames {
 			poolNeeded = append(poolNeeded, id)
 		}
 	}
@@ -281,17 +288,15 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 		}
 	}
 
-	// The weekly rows to rewrite: a missing or short one is sampled
-	// now and stored, so the week's group is frozen from its first
-	// resolution on. A dead cell rewrites the row with the same live
-	// frames in their positions plus the fill -- the fill is the
-	// group's new truth, and the rest of the week's uploads cannot
-	// move it either.
-	type weekWrite struct {
-		isoWeek string
-		ids     []uuid.UUID
-	}
-	weekWrites := make(map[uuid.UUID]weekWrite)
+	// The groups to rewrite: a missing, short or stale one is sampled
+	// now and stored, so the current week's group is frozen from its
+	// first resolution on. A dead cell rewrites the group with the
+	// same live frames in their positions plus the fill -- the fill is
+	// the group's new truth, and the rest of the week's uploads cannot
+	// move it either. The write REPLACES the album's own group: one
+	// album holds one sample, so there is never a second week's rows
+	// to leave behind.
+	sampleWrites := make(map[uuid.UUID][]uuid.UUID)
 
 	for _, id := range ids {
 		album := byID[id]
@@ -313,13 +318,13 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 			continue
 		}
 
-		if len(weeks[id]) >= frames {
-			// A full stored week answers BEFORE any size test: the
+		if len(samples[id]) >= frames {
+			// A full stored group answers BEFORE any size test: the
 			// freeze belongs to every album, and an album that grew
 			// across the rotation floor mid-week keeps the group it
 			// froze (the crossing picks up the rotation NEXT week).
 			slots := make([]uuid.UUID, frames)
-			for position, assetID := range weeks[id] {
+			for position, assetID := range samples[id] {
 				if position < int16(frames) {
 					slots[position] = assetID
 				}
@@ -337,9 +342,9 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 			// stored row's survivors keep their positions and the
 			// dead cells fill -- the fill becomes the stored truth.
 			var group []uuid.UUID
-			if len(weeks[id]) > 0 {
+			if len(samples[id]) > 0 {
 				slots := make([]uuid.UUID, frames)
-				for position, assetID := range weeks[id] {
+				for position, assetID := range samples[id] {
 					if position < int16(frames) {
 						slots[position] = assetID
 					}
@@ -350,52 +355,47 @@ func (s *server) coverGroups(ctx context.Context, callerID uuid.UUID, albums []c
 			}
 			groups[id] = group
 			if isOwner[id] {
-				weekWrites[id] = weekWrite{isoWeek: week, ids: group}
+				sampleWrites[id] = group
 			}
 			continue
 		}
 
 		slots := make([]uuid.UUID, frames)
-		for position, assetID := range weeks[id] {
+		for position, assetID := range samples[id] {
 			if position < int16(frames) {
 				slots[position] = assetID
 			}
 		}
-		if len(weeks[id]) != frames && isOwner[id] {
-			weekWrites[id] = weekWrite{isoWeek: week}
-		}
 		group := coverSlots(weekSeed(id, week), slots, pools[id])
 		groups[id] = group
-		if len(weeks[id]) != frames && isOwner[id] {
-			entry := weekWrites[id]
-			entry.ids = group
-			weekWrites[id] = entry
+		// Only a group that is missing, short or stale earns a write:
+		// a complete current-week group is the freeze doing its job,
+		// and rewriting it on every read would be pure churn.
+		if len(samples[id]) != frames && isOwner[id] {
+			sampleWrites[id] = group
 		}
 	}
 
-	// Persisting the week's sampling is best-effort on the read path:
-	// a write that loses to a concurrent resolution costs the next
-	// read one resample, never the answer (both computed the same
+	// Persisting the current week's sampling is best-effort on the read
+	// path: a write that loses to a concurrent resolution costs the
+	// next read one resample, never the answer (both computed the same
 	// deterministic group). A SHORT group is never stored -- it would
-	// be re-derived on every read anyway (the row could never satisfy
+	// be re-derived on every read anyway (the group could never satisfy
 	// the freeze's full-set check), so the write would only churn.
-	for id, write := range weekWrites {
-		if len(write.ids) != coverFramesFor(byID[id].Type) {
+	for id, group := range sampleWrites {
+		if len(group) != coverFramesFor(byID[id].Type) {
 			continue
 		}
-		if err := s.queries.DeleteAlbumCoverWeek(ctx, dbgen.DeleteAlbumCoverWeekParams{
-			AlbumID: pgUUID(id),
-			IsoWeek: write.isoWeek,
-		}); err != nil {
-			s.logger.Warn("cover week reset failed", "error", err)
+		if err := s.queries.DeleteAlbumCoverSample(ctx, pgUUID(id)); err != nil {
+			s.logger.Warn("cover sample reset failed", "error", err)
 			continue
 		}
-		if err := s.queries.InsertAlbumCoverWeekPicks(ctx, dbgen.InsertAlbumCoverWeekPicksParams{
-			AlbumID:  pgUUID(id),
-			IsoWeek:  write.isoWeek,
-			AssetIds: pgUUIDs(write.ids),
+		if err := s.queries.InsertAlbumCoverSamplePicks(ctx, dbgen.InsertAlbumCoverSamplePicksParams{
+			AlbumID:     pgUUID(id),
+			SampledWeek: week,
+			AssetIds:    pgUUIDs(group),
 		}); err != nil {
-			s.logger.Warn("cover week store failed", "error", err)
+			s.logger.Warn("cover sample store failed", "error", err)
 		}
 	}
 

@@ -9,6 +9,9 @@ package api
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +63,90 @@ func idSet(ids ...uuid.UUID) map[uuid.UUID]bool {
 		set[id] = true
 	}
 	return set
+}
+
+// TestCoverAbandonedAlbumKeepsOneGroup pins A4: an album nobody reads
+// again keeps exactly the group it last sampled -- bounded at the frame
+// count, untouched by time passing. Nothing in the codebase sweeps a
+// sample by week (the only week-scoped delete ever written is the
+// migration's one-time fold), so the rows simply sit there until an
+// owner read of a later week replaces them whole.
+func TestCoverAbandonedAlbumKeepsOneGroup(t *testing.T) {
+	instant := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC) // 2026-W46
+	env := newAssetEnvWithClock(t, testUploadLimit, func() time.Time { return instant })
+	adminID := env.sessionUserID(t)
+	album := fixtureWallAlbumID("a8")
+	insertCoverAlbum(t, env, album, adminID, "memory", 12)
+
+	wallCardOf(t, env, album)
+	// Three weeks drift past with no read at all.
+	instant = instant.AddDate(0, 0, 21)
+
+	if got := env.queryInt(t,
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
+		t.Errorf("abandoned album rows = %d, want 6 (one group of six, never accumulating)", got)
+	}
+	if got := env.queryText(t,
+		"SELECT max(sampled_week) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != "2026-W46" {
+		t.Errorf("abandoned album sampled_week = %s, want 2026-W46 (nothing rewrites it behind the reader)", got)
+	}
+
+	// The next owner read replaces the group whole rather than adding a
+	// second week's rows.
+	later := isoWeekOf(instant)
+	wallCardOf(t, env, album)
+	if got := env.queryInt(t,
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
+		t.Errorf("rows after the late read = %d, want 6 (replaced, not appended)", got)
+	}
+	if got := env.queryText(t,
+		"SELECT max(sampled_week) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != later {
+		t.Errorf("sampled_week after the late read = %s, want %s", got, later)
+	}
+}
+
+// TestCoverSampleHasNoWeekSweep pins the structural half of A4: no SQL
+// in the query set deletes a sample by week. One album holds one group,
+// so a week-scoped delete would be the history sweep this block
+// retired -- it must not come back through a query file.
+func TestCoverSampleHasNoWeekSweep(t *testing.T) {
+	files, err := filepath.Glob("../db/queries/*.sql")
+	if err != nil {
+		t.Fatalf("glob the query files: %v", err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no query files found; the glob is wrong and this test proves nothing")
+	}
+	for _, path := range files {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		// The retired shape: a week predicate anywhere near the sample
+		// store. `sampled_week = $n` alone is the READ's staleness
+		// test and is fine; `<>`, `<`, `max(` or a second week term in
+		// a delete is the sweep.
+		for index, line := range strings.Split(string(body), "\n") {
+			lower := strings.ToLower(line)
+			if !strings.Contains(lower, "album_cover_sample_picks") && !strings.Contains(lower, "sampled_week") {
+				continue
+			}
+			if strings.Contains(lower, "<>") || strings.Contains(lower, "max(") {
+				t.Errorf("%s:%d carries a week comparison against the sample store: %q", path, index+1, line)
+			}
+		}
+		// A DELETE touching the sample store may only be keyed on the
+		// album.
+		statements := strings.Split(strings.ToLower(string(body)), ";")
+		for _, statement := range statements {
+			if !strings.Contains(statement, "delete from album_cover_sample_picks") {
+				continue
+			}
+			if strings.Contains(statement, "sampled_week") {
+				t.Errorf("%s deletes the sample by week: %q", path, strings.TrimSpace(statement))
+			}
+		}
+	}
 }
 
 // TestIsoWeekOf pins the week identifier's boundaries: the instance
@@ -117,10 +204,11 @@ func TestIsoWeekOf(t *testing.T) {
 	}
 }
 
-// TestCoverRotationFreezesAndTurns walks the weekly rotation's whole
-// story on one album: the same week answers the same group (two
-// reads, then a brand-new upload mid-week), the next week samples a
-// different group, and the stored rows are one group per week.
+// TestCoverRotationFreezesAndTurns walks the whole story on one album:
+// the same week answers the same group (two reads, then a brand-new
+// upload mid-week), the next week samples a different group, and the
+// store holds ONE group per album -- never one per week (E49: the past
+// week's rows do not exist, so nothing has to be swept later).
 func TestCoverRotationFreezesAndTurns(t *testing.T) {
 	instant := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC) // a Wednesday, 2026-W46
 	env := newAssetEnvWithClock(t, testUploadLimit, func() time.Time { return instant })
@@ -139,8 +227,18 @@ func TestCoverRotationFreezesAndTurns(t *testing.T) {
 			t.Errorf("cover frame %s is not a live member", raw)
 		}
 	}
+	// The one group is stored, stamped with the week it was sampled in.
+	if got := env.queryInt(t,
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
+		t.Fatalf("stored rows = %d, want 6 (one group of six frames)", got)
+	}
+	if got := env.queryText(t,
+		"SELECT max(sampled_week) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != "2026-W46" {
+		t.Errorf("sampled_week = %s, want 2026-W46 (the week of the first resolution)", got)
+	}
 
-	// The same week, a second read: the frozen group, id for id.
+	// The same week, a second read: the frozen group, id for id, and no
+	// extra rows (an unchanged group earns no write).
 	second := wallCardOf(t, env, album)
 	if fmt.Sprint(second.CoverAssetIds) != fmt.Sprint(first.CoverAssetIds) {
 		t.Errorf("the group moved inside one week: %v then %v", first.CoverAssetIds, second.CoverAssetIds)
@@ -156,7 +254,8 @@ func TestCoverRotationFreezesAndTurns(t *testing.T) {
 		t.Errorf("a mid-week upload moved the group: %v then %v", first.CoverAssetIds, third.CoverAssetIds)
 	}
 
-	// The next ISO week re-samples whole.
+	// The next ISO week replaces the group WHOLE: one album holds one
+	// sample, so the six turned rows overwrite the six frozen ones.
 	instant = instant.AddDate(0, 0, 7) // the following Wednesday, 2026-W47
 	turned := wallCardOf(t, env, album)
 	if len(turned.CoverAssetIds) != 6 {
@@ -165,12 +264,51 @@ func TestCoverRotationFreezesAndTurns(t *testing.T) {
 	if fmt.Sprint(turned.CoverAssetIds) == fmt.Sprint(first.CoverAssetIds) {
 		t.Errorf("the turn kept the previous week's group: %v", turned.CoverAssetIds)
 	}
-
-	// The store holds one frozen group per week (the first week's six
-	// rows and the second's).
 	if got := env.queryInt(t,
-		"SELECT count(DISTINCT iso_week) FROM album_cover_week_picks WHERE album_id = $1", pgUUID(album)); got != 2 {
-		t.Errorf("stored weeks = %d, want 2 (the frozen groups of both reads)", got)
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
+		t.Errorf("stored rows after the turn = %d, want 6 (the group replaced, never accumulated)", got)
+	}
+	if got := env.queryInt(t,
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1 AND sampled_week <> $2",
+		pgUUID(album), "2026-W47"); got != 0 {
+		t.Errorf("rows of another week = %d, want 0 (a past week is never kept)", got)
+	}
+}
+
+// TestCoverStaleSampleIsReplaced pins A3 explicitly: a stored group
+// whose sampled_week is a past week reads as NO group, so the first
+// read of the new week re-samples and replaces the whole set -- the
+// count stays at the frame count, never the two weeks' sum.
+func TestCoverStaleSampleIsReplaced(t *testing.T) {
+	instant := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC) // 2026-W47
+	env := newAssetEnvWithClock(t, testUploadLimit, func() time.Time { return instant })
+	adminID := env.sessionUserID(t)
+	album := fixtureWallAlbumID("a7")
+	members := insertCoverAlbum(t, env, album, adminID, "memory", 12)
+
+	// A group sampled in the PREVIOUS week: six rows that a current
+	// week read must treat as absent.
+	stale := []uuid.UUID{members[0], members[1], members[2], members[3], members[4], members[5]}
+	for position, id := range stale {
+		env.exec(t,
+			"INSERT INTO album_cover_sample_picks (album_id, sampled_week, position, asset_id) VALUES ($1, $2, $3, $4)",
+			pgUUID(album), "2026-W46", position, pgUUID(id))
+	}
+
+	card := wallCardOf(t, env, album)
+	if len(card.CoverAssetIds) != 6 {
+		t.Fatalf("frames over the stale group = %d, want 6", len(card.CoverAssetIds))
+	}
+	if fmt.Sprint(card.CoverAssetIds) == fmt.Sprint(stale) {
+		t.Errorf("the stale group answered as if current: %v", card.CoverAssetIds)
+	}
+	if got := env.queryInt(t,
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
+		t.Errorf("rows after the resample = %d, want 6 (the stale set replaced, not joined)", got)
+	}
+	if got := env.queryText(t,
+		"SELECT max(sampled_week) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != "2026-W47" {
+		t.Errorf("sampled_week = %s, want 2026-W47 (the read's own week)", got)
 	}
 }
 
@@ -191,9 +329,9 @@ func TestCoverSmallCollectionNeverRotates(t *testing.T) {
 		t.Fatalf("small-collection frames = %d, want 6 (a sample of the eleven)", len(first.CoverAssetIds))
 	}
 	// The freeze below the floor: a mid-week upload cannot move the
-	// stored group (the week row answers before any size test). The
-	// store is one row per frame, so the frozen group of six answers
-	// as six rows.
+	// stored group (the current-week group answers before any size
+	// test). The store is one row per frame, so the frozen group of
+	// six answers as six rows.
 	extra := uuid.MustParse("0192f5b3-6c7d-8e9f-a0b1-2c3d4e5f6f99")
 	env.insertTimelineAsset(t, extra, adminID, time.Date(2026, 5, 2, 9, 0, 0, 0, time.UTC), timelineAssetOpts{})
 	env.addTimelineItem(t, album, extra, adminID)
@@ -202,8 +340,8 @@ func TestCoverSmallCollectionNeverRotates(t *testing.T) {
 		t.Errorf("a mid-week upload moved the small group: %v then %v", first.CoverAssetIds, midWeek.CoverAssetIds)
 	}
 	if got := env.queryInt(t,
-		"SELECT count(*) FROM album_cover_week_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
-		t.Errorf("small-collection week rows = %d, want 6 (one stored group of six frames)", got)
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 6 {
+		t.Errorf("small-collection sample rows = %d, want 6 (one stored group of six frames)", got)
 	}
 	// The next week re-samples over the grown pool: the collection's
 	// own truth (the new member earns its chance at the boundary),
@@ -243,8 +381,8 @@ func TestCoverPinStopsRotation(t *testing.T) {
 		t.Errorf("the pin rotated: %v then %v", summary.CoverAssetIds, later.CoverAssetIds)
 	}
 	if got := env.queryInt(t,
-		"SELECT count(*) FROM album_cover_week_picks WHERE album_id = $1", pgUUID(album)); got != 0 {
-		t.Errorf("pinned-album week rows = %d, want 0 (a pin stops the rotation)", got)
+		"SELECT count(*) FROM album_cover_sample_picks WHERE album_id = $1", pgUUID(album)); got != 0 {
+		t.Errorf("pinned-album sample rows = %d, want 0 (a pin stops the rotation)", got)
 	}
 
 	// Restoring the automatic group clears the pin and resumes the
