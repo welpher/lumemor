@@ -181,10 +181,11 @@ func TestLibraryRepresentativeDeadTarget(t *testing.T) {
 			INSERT INTO assets (
 				id, owner_id, storage_kind, file_path, checksum, original_filename,
 				file_size, mime_type, media_kind, width, height, taken_at,
-				taken_at_source, pending_jobs, deleted_at
+				taken_at_source, pending_jobs, deleted_at, status
 			) VALUES (gen_random_uuid(), $1, 'external', $2, $3, 'a.jpg', 10,
 				'image/jpeg', 'image', 0, 0, now(), 'import', 0,
-				CASE WHEN $4 THEN now() - interval '1 day' ELSE NULL END)
+				CASE WHEN $4 THEN now() - interval '1 day' ELSE NULL END,
+				CASE WHEN $4 THEN 'trashed'::asset_status ELSE 'live'::asset_status END)
 			RETURNING id::text`, owner, path, checksum, dead).Scan(&id)
 		if err != nil {
 			t.Fatalf("insert the source row %s: %v", path, err)

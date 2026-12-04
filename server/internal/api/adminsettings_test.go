@@ -459,9 +459,9 @@ func TestTrashSettingsZeroIsImmediateDelete(t *testing.T) {
 	owner := uuid.UUID(info.UserId)
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO assets (id, owner_id, storage_kind, file_path, checksum, original_filename,
-			file_size, mime_type, media_kind, width, height, taken_at, taken_at_source, deleted_at)
+			file_size, mime_type, media_kind, width, height, taken_at, taken_at_source, deleted_at, status)
 		VALUES ($1, $2, 'blob', $3, 'trash-settings-checksum', 'IMG_0001.jpg', 32, 'image/jpeg',
-			'image', 0, 0, now() - interval '2 hours', 'import', now() - interval '1 hour')`,
+			'image', 0, 0, now() - interval '2 hours', 'import', now() - interval '1 hour', 'trashed')`,
 		pgUUID(owner), owner, rel); err != nil {
 		t.Fatalf("insert the trashed fixture asset: %v", err)
 	}

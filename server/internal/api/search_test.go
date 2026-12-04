@@ -219,11 +219,13 @@ func (e *assetEnv) insertSearchAsset(t *testing.T, id, owner uuid.UUID, taken ti
 		INSERT INTO assets (
 			id, owner_id, storage_kind, file_path, checksum, original_filename,
 			file_size, mime_type, media_kind, width, height, taken_at,
-			taken_at_source, is_component, is_hidden, deleted_at, place_id,
+			taken_at_source, is_component, is_hidden, deleted_at, status, place_id,
 			ready_at, pending_jobs, description
 		) VALUES (
 			$1, $2, 'blob', $3, $4, $5, 1024, 'image/jpeg', $6, 100, 100, $7,
-			'import', $8, $9, $10, $11, now(), 0, $12
+			'import', $8, $9, $10,
+			CASE WHEN $10::timestamptz IS NULL THEN 'live'::asset_status ELSE 'trashed'::asset_status END,
+			$11, now(), 0, $12
 		)`,
 		pgUUID(id), pgUUID(owner), "originals/fixtures/"+id.String(),
 		"fixture-checksum-"+id.String(), filename, kind, taken,

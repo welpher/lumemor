@@ -15,14 +15,17 @@
 // the original going only when no other row references it -- see
 // CountAssetFileReferences -- while template-era rows are
 // per-owner and unique; the derived copies are keyed by the asset
-// id alone and always go), while an external row's file MOVES --
-// into data/trash/<assetId>/ when the owner trashes it (the move
-// runs in the batch handler, before the row's write, and its
-// failure fails the whole batch explicitly), back to the recorded
-// original location on restore, and away entirely at expiry or
-// permanent delete. The trash listing stays honest for both kinds;
-// the rescan's orphan marks (deleted externals with no trash file)
-// never appear in it.
+// id alone and always go), and an external row's file does not move
+// either -- the user's delete writes the record, the restore clears
+// it, and only the PERMANENT delete removes the source from the
+// family's folder. That last step is one of the only two places the
+// application ever deletes a family file (the expiry job is the
+// other), and both go through storage.RemoveExternalSourceFile's
+// containment.
+//
+// A MISSING row -- the rescan's orphan mark, whose file left its
+// folder on its own -- never lists in the trash and is not restorable;
+// the next scan's position-key revival is its return path.
 package api
 
 import (
@@ -97,15 +100,12 @@ func (s *server) GetTrash(w http.ResponseWriter, r *http.Request) {
 // stays the 204 success, because the row is already in the desired
 // state. Only an unknown or foreign id answers 404.
 //
-// The external row splits from the blob (the restore row's own
-// semantics): its file was MOVED into the server's trash area
-// when the owner trashed it, so the restore moves it back to the
-// row's recorded original location FIRST -- a location that can no
-// longer receive the file (the source folder unmounted, the
-// directory gone) fails the restore explicitly with 500
-// ASSET_RESTORE_MOVE_FAILED, the row staying trashed and the file
-// staying in the trash area exactly where a retry after remounting
-// finds it.
+// The external row is one arm with the blob now: no file ever left
+// its place, so the restore is the record clear alone. A row already
+// live, and a MISSING orphan mark (whose return is the next scan's
+// business), both answer the same zero-row no-op; the trash listing
+// never offers the second case, so a caller meets it only by
+// guessing an id it could only have learned outside the view.
 func (s *server) RestoreAsset(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	requester, ok := authFrom(r.Context())
 	if !ok {
@@ -130,52 +130,19 @@ func (s *server) RestoreAsset(w http.ResponseWriter, r *http.Request, id openapi
 		return
 	}
 
-	// The external arm: the file moves back to the recorded original
-	// location before the row's mark clears, so the row going live
-	// and the file's return land together. The move failure answers
-	// its own code -- the pin's explicit failure, never a silent
-	// half-restore. A row that never sat in the move semantics (an
-	// orphan the rescan marked, trash_path NULL) skips the move: its
-	// file was never ours, there is nothing to move back.
-	if row.StorageKind == dbgen.StorageKindExternal && row.DeletedAt.Valid && row.TrashPath.Valid {
-		if err := storage.MoveFileBack(row.TrashPath.String, row.OriginalPath.String); err != nil {
-			s.logger.Error("move the external file back for restore", "error", err,
-				"asset_id", id, "method", r.Method, "path", r.URL.Path)
-			s.writeError(w, http.StatusInternalServerError, apigen.ASSETRESTOREMOVEFAILED,
-				"the file could not be moved back to its original location", nil)
-			return
-		}
+	// The external arm's write: the record clear. The WHERE guard
+	// (status = 'trashed') makes a live row, a MISSING orphan mark and
+	// a racing restore all converge to zero rows, never an error.
+	if row.StorageKind == dbgen.StorageKindExternal {
 		restored, err := s.queries.RestoreExternalAsset(r.Context(), dbgen.RestoreExternalAssetParams{
 			ID:      pgUUID(id),
 			OwnerID: pgUUID(requester.userID),
 		})
 		if err != nil {
-			// The row write failed after the move: put the file back
-			// where the trash kept it, so the row (still trashed) and
-			// the file stay consistent and the retry starts clean.
-			if _, moveBackErr := storage.MoveToTrash(s.dataDir, row.OriginalPath.String, id.String()); moveBackErr != nil {
-				// The compensation failed too: the row still names
-				// the trash path it no longer sits at. The expiry's
-				// removal treats a missing trash file as success, so
-				// the lifecycle stays honest; the operator log line
-				// carries the inconsistency.
-				s.logger.Error("compensate the failed external restore", "error", moveBackErr,
-					"asset_id", id, "method", r.Method, "path", r.URL.Path)
-			}
 			s.internalError(w, r, "restore external asset", err)
 			return
 		}
-		if restored > 0 {
-			// Only a state change announces itself; the idempotent
-			// no-op stays silent.
-			s.publishAssetEvent("asset.restored", row)
-			// The album walls' convergence signal rides the same state
-			// change: the restored member rejoined every holding
-			// album's live membership, and the album-narrowed wall
-			// restarts its walk on this event (the deletability
-			// chain -- the batch arm publishes the same signal).
-			s.publishAlbumMembershipEvents(r.Context(), requester.userID, []uuid.UUID{uuid.UUID(id)})
-		}
+		s.announceRestore(r, row, restored)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -192,15 +159,22 @@ func (s *server) RestoreAsset(w http.ResponseWriter, r *http.Request, id openapi
 		s.internalError(w, r, "restore asset", err)
 		return
 	}
-	if restored > 0 {
-		// Only a state change announces itself; the idempotent no-op
-		// stays silent.
-		s.publishAssetEvent("asset.restored", row)
-		// The same album signal as the external arm: a blob member's
-		// restore rejoins its albums' live membership identically.
-		s.publishAlbumMembershipEvents(r.Context(), requester.userID, []uuid.UUID{uuid.UUID(id)})
-	}
+	s.announceRestore(r, row, restored)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// announceRestore publishes one restored row's events: only a state
+// change announces itself (the idempotent no-op stays silent), and
+// the album walls' convergence signal rides the same change -- the
+// restored member rejoined every holding album's live membership and
+// the album-narrowed wall restarts its walk on it (the deletability
+// chain; the batch arm publishes the same signal).
+func (s *server) announceRestore(r *http.Request, row dbgen.Asset, restored int64) {
+	if restored == 0 {
+		return
+	}
+	s.publishAssetEvent("asset.restored", row)
+	s.publishAlbumMembershipEvents(r.Context(), uuid.UUID(row.OwnerID.Bytes), []uuid.UUID{uuid.UUID(row.ID.Bytes)})
 }
 
 // trashSweepChunk bounds one chunk of the whole-trash sweeps (the
@@ -214,44 +188,22 @@ const trashSweepChunk = 500
 
 // restoreTrashedRow restores one trashed row under the semantics the
 // single-asset restore pins, for the whole-trash arms that apply the
-// same rules to many rows: the external arm's file moves back to the
-// recorded original location first (a refusal fails the row with the
-// shared move-failure class -- the sweep answers it explicitly like
-// the single restore), the blob arm's guarded write makes a row
-// already gone from the trash a zero-row no-op, and a row write that
-// failed after the move is compensated (the file returns to the
-// trash area, the retry starts clean). It reports whether the row's
-// state actually changed -- the signal the event discipline needs.
+// same rules to many rows: either arm's guarded write makes a row
+// already gone from the trash a zero-row no-op, and nothing on disk
+// is involved (no file moved on delete, so none moves back). It
+// reports whether the row's state actually changed -- the signal the
+// event discipline needs.
 //
-// The row arrives from the sweep's listing (the full row shape the
-// move semantics need), so the guards below re-check nothing the
-// listing already proved: the row is the caller's and it is trashed.
+// The row arrives from the sweep's listing, so the guards below
+// re-check nothing the listing already proved: the row is the
+// caller's and it is trashed.
 func (s *server) restoreTrashedRow(ctx context.Context, row dbgen.Asset) (bool, error) {
-	if row.StorageKind == dbgen.StorageKindExternal && row.TrashPath.Valid {
-		if err := storage.MoveFileBack(row.TrashPath.String, row.OriginalPath.String); err != nil {
-			return false, fmt.Errorf("%w: %v", errExternalRestoreMove, err)
-		}
+	if row.StorageKind == dbgen.StorageKindExternal {
 		restored, err := s.queries.RestoreExternalAsset(ctx, dbgen.RestoreExternalAssetParams{
 			ID:      row.ID,
 			OwnerID: row.OwnerID,
 		})
-		if err != nil {
-			// The row write failed after the move: put the file back
-			// where the trash kept it, so the row (still trashed) and
-			// the file stay consistent and the retry starts clean --
-			// the single restore's compensation, row for row.
-			if _, moveBackErr := storage.MoveToTrash(s.dataDir, row.OriginalPath.String, uuid.UUID(row.ID.Bytes).String()); moveBackErr != nil {
-				// The compensation failed too: the row still names the
-				// trash path it no longer sits at. The expiry's removal
-				// treats a missing trash file as success, so the
-				// lifecycle stays honest; the operator log line
-				// carries the inconsistency.
-				s.logger.Error("compensate the failed external restore", "error", moveBackErr,
-					"asset_id", uuid.UUID(row.ID.Bytes))
-			}
-			return false, err
-		}
-		return restored > 0, nil
+		return restored > 0, err
 	}
 
 	// The blob arm's guarded write: the pair predicate carries a Live
@@ -304,18 +256,6 @@ func (s *server) RestoreAllTrash(w http.ResponseWriter, r *http.Request) {
 		for _, row := range rows {
 			transitioned, err := s.restoreTrashedRow(ctx, row)
 			if err != nil {
-				if errors.Is(err, errExternalRestoreMove) {
-					// The explicit failure of the single restore's
-					// external arm: the row stays trashed, the file
-					// stays in the trash area, and the rows restored
-					// before it stay restored -- a retry after the
-					// source location returns finds the rest.
-					s.logger.Error("move the external file back for restore-all", "error", err,
-						"asset_id", uuid.UUID(row.ID.Bytes), "method", r.Method, "path", r.URL.Path)
-					s.writeError(w, http.StatusInternalServerError, apigen.ASSETRESTOREMOVEFAILED,
-						"the file could not be moved back to its original location", nil)
-					return
-				}
 				s.internalError(w, r, "restore asset in restore-all", err)
 				return
 			}
@@ -376,6 +316,10 @@ func (s *server) EmptyTrash(w http.ResponseWriter, r *http.Request) {
 			// matches nothing and keeps its row and its file.
 			deleted, err := s.purgeAssetWithPair(r, row, true)
 			if err != nil {
+				if errors.Is(err, errExternalSourceDelete) {
+					s.writeSourceDeleteFailed(w, r, "empty the trash", err)
+					return
+				}
 				s.internalError(w, r, "empty the trash", err)
 				return
 			}
@@ -500,13 +444,6 @@ func (s *server) BatchTrash(w http.ResponseWriter, r *http.Request) {
 		case apigen.TrashBatchRequestActionRestore:
 			transitioned, err := s.restoreTrashedRow(ctx, row)
 			if err != nil {
-				if errors.Is(err, errExternalRestoreMove) {
-					s.logger.Error("move the external file back for the trash batch restore", "error", err,
-						"asset_id", id, "method", r.Method, "path", r.URL.Path)
-					s.writeError(w, http.StatusInternalServerError, apigen.ASSETRESTOREMOVEFAILED,
-						"the file could not be moved back to its original location", nil)
-					return
-				}
 				s.internalError(w, r, "restore asset in trash batch", err)
 				return
 			}
@@ -520,6 +457,10 @@ func (s *server) BatchTrash(w http.ResponseWriter, r *http.Request) {
 			// resolution and this purge must survive it.
 			deleted, err := s.purgeAssetWithPair(r, row, true)
 			if err != nil {
+				if errors.Is(err, errExternalSourceDelete) {
+					s.writeSourceDeleteFailed(w, r, "delete asset in trash batch", err)
+					return
+				}
 				s.internalError(w, r, "delete asset in trash batch", err)
 				return
 			}
@@ -603,6 +544,10 @@ func (s *server) DeleteAsset(w http.ResponseWriter, r *http.Request, id openapi_
 	// is false: this contract destroys the asset whatever its state.
 	deleted, err := s.purgeAssetWithPair(r, row, false)
 	if err != nil {
+		if errors.Is(err, errExternalSourceDelete) {
+			s.writeSourceDeleteFailed(w, r, "delete asset permanently", err)
+			return
+		}
 		s.internalError(w, r, "delete asset permanently", err)
 		return
 	}
@@ -617,6 +562,45 @@ func (s *server) DeleteAsset(w http.ResponseWriter, r *http.Request, id openapi_
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// removeExternalSource removes one external row's source file before
+// its row goes, against the roots the album rows name. The refusal is
+// the honest delete failure the design pins (无权 → 删除明确失败): the
+// caller answers its own error code and the row survives, so the
+// family keeps both the record and the file and can fix the
+// permission.
+func (s *server) removeExternalSource(r *http.Request, row dbgen.Asset) error {
+	ctx := r.Context()
+	roots, err := s.queries.ListAlbumRootsOfAsset(ctx, dbgen.ListAlbumRootsOfAssetParams{
+		AssetID:  row.ID,
+		FilePath: row.FilePath,
+	})
+	if err != nil {
+		return fmt.Errorf("read the album roots of asset %s: %w", uuid.UUID(row.ID.Bytes), err)
+	}
+	if err := storage.RemoveExternalSourceFileAmong(roots, row.FilePath); err != nil {
+		return fmt.Errorf("%w: %v", errExternalSourceDelete, err)
+	}
+	return nil
+}
+
+// errExternalSourceDelete marks a refused source-file deletion: the
+// operating system said no (or the path sat outside every album root
+// the app was given), so the permanent delete fails explicitly and
+// the record stands. It is the one failure class the delete surfaces
+// answer with their own code instead of the generic 500.
+var errExternalSourceDelete = errors.New("the external source file could not be deleted")
+
+// writeSourceDeleteFailed answers the refused source deletion: the
+// design's explicit failure (无权 → 删除明确失败), the row and the file
+// both intact. The log line carries the operating system's own error
+// for the operator; the client reads the stable code.
+func (s *server) writeSourceDeleteFailed(w http.ResponseWriter, r *http.Request, op string, err error) {
+	s.logger.Error("the external source file could not be deleted", "op", op, "error", err,
+		"method", r.Method, "path", r.URL.Path)
+	s.writeError(w, http.StatusInternalServerError, apigen.ASSETSOURCEDELETEFAILED,
+		"the source file could not be deleted", nil)
+}
+
 // purgeAssetWithPair removes one asset row under the permanent
 // delete's rules and, when the row is a Live Photo still, the
 // component video row the delete leaves unreferenced. It reports
@@ -624,7 +608,6 @@ func (s *server) DeleteAsset(w http.ResponseWriter, r *http.Request, id openapi_
 // won the race and the row is already gone -- or, on the sweep arms,
 // that the row left the trash (a restore) before the guarded delete
 // landed, in which case nothing at all was destroyed.
-//
 // trashedOnly selects the deleting statement: true is the sweep arms'
 // "still in the trash" guard (the trash empty and batch delete), false
 // the explicit delete's "whatever its state". The caller owns that
@@ -705,14 +688,13 @@ func (s *server) purgeAssetWithPair(r *http.Request, row dbgen.Asset, trashedOnl
 }
 
 // purgeAssetRow removes one asset row and its on-disk artifacts: the
-// shared-blob reference count is taken first, the row delete runs,
-// and the file removal follows the commit -- a failure in between is
-// a storage leak, never data loss, so file errors are logged and
-// swallowed while the row's delete stands. It reports whether THIS
-// call deleted the row; false means a concurrent delete won the race
-// (or, with trashedOnly, the row is no longer in the trash) and the
-// row's file is left exactly where it is -- a zero-row delete must
-// never reach the file half.
+// shared-blob reference count is taken first, the SOURCE file of an
+// external row is removed before the row goes, the row delete runs,
+// and the remaining file cleanup follows the commit. It reports
+// whether THIS call deleted the row; false means a concurrent delete
+// won the race (or, with trashedOnly, the row is no longer in the
+// trash) and the row's file is left exactly where it is -- a zero-row
+// delete must never reach the file half.
 //
 // trashedOnly picks the deleting statement: true is
 // DeleteTrashedAssetPermanently (the sweep arms' restore guard: the
@@ -723,20 +705,30 @@ func (s *server) purgeAssetWithPair(r *http.Request, row dbgen.Asset, trashedOnl
 // coexist on purpose; unifying them reintroduces the
 // restore-vs-sweep race that deletes a live row and its only file.
 //
-// The row delete and the face cluster sweep land in one transaction:
-// the cascade removes the asset's faces, and a face that is a
-// cluster's representative must re-home or dissolve BEFORE the
-// cascade touches it (the schema's foreign key holds every
-// representative to a live face -- see faces.sql's sweep queries).
+// THE ORDER ON THE EXTERNAL ARM IS THE OPPOSITE OF THE BLOB'S, on
+// purpose. A blob row's file follows the commit because a failure
+// there is a leak, never data loss (the bytes are ours; nobody else
+// wanted them). A SOURCE file is the family's, and it must be removed
+// FIRST: if the file removal fails -- the operating system refuses,
+// the mount is read-only -- the honest answer is a failed delete that
+// leaves BOTH the record and the file standing. Deleting the row first
+// would lose the family's last record of a photo that is still on
+// disk, with nothing left to retry from.
 //
-// The file half splits on the storage kind (the expiry row's own
-// semantics): a blob row's original goes under the shared-file
-// rule (the referencing rows decide -- another row on the same
-// file_path keeps it, only the row goes), while an external row's
-// only file of ours is the TRASH COPY a user-initiated trash landed
-// in data/trash/<assetID>/ -- a live external's source file is the
-// family's own and is never touched, whatever the caller asked the
-// server to delete.
+// A MISSING row removes NO source. Its mark means the app observed the
+// file gone from its folder; anything at that path now is either a
+// file that returned (the next scan revives the row by position) or
+// new bytes entirely -- and deleting those would be the one thing this
+// block must never do. The row goes alone, exactly as the rescan's
+// orphan arm always did.
+//
+// The order is safe because the row is locked: LockAssetForPurge takes
+// the row FOR UPDATE before the file step, so a restore racing the
+// delete waits and then finds nothing instead of flipping a row live
+// whose file is already gone. The transaction also means a committed
+// file removal always ends in a committed row delete or a rollback
+// that leaves the row (and the file already removed) as the failed
+// attempt -- the caller's retry reports the missing row honestly.
 func (s *server) purgeAssetRow(r *http.Request, row dbgen.Asset, trashedOnly bool) (bool, error) {
 	ctx := r.Context()
 	assetID := uuid.UUID(row.ID.Bytes)
@@ -745,8 +737,9 @@ func (s *server) purgeAssetRow(r *http.Request, row dbgen.Asset, trashedOnly boo
 	// itself by id, so it stays meaningful whichever side of the row
 	// delete it runs on, and the task's pinned flow -- check, delete
 	// the row, then decide the file -- reads in exactly that order.
-	// The external arm counts nothing: its only file of ours is the
-	// trash copy, keyed by the asset id alone.
+	// The external arm counts nothing: its file is the family's one
+	// source, and the reference rule does not apply to bytes the app
+	// does not own.
 	var refs int64
 	if row.StorageKind != dbgen.StorageKindExternal {
 		var err error
@@ -766,6 +759,39 @@ func (s *server) purgeAssetRow(r *http.Request, row dbgen.Asset, trashedOnly boo
 	// captured while the request context is still live.
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := dbgen.New(tx)
+
+	if row.StorageKind == dbgen.StorageKindExternal {
+		// The state lock, then the source removal: a restore between
+		// them would otherwise go live while its file is being
+		// removed. The sweep arms still prove their own guard inside
+		// the delete; what the lock adds is the file's safety, not the
+		// row's.
+		locked, err := queries.LockAssetForPurge(ctx, row.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A concurrent delete won the race: the row is gone and
+			// its file is that delete's business.
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("lock the asset for its source removal: %w", err)
+		}
+		if trashedOnly && locked.Status == dbgen.AssetStatusLive {
+			// The sweep's row came back to life between the listing
+			// and this call (a restore won): nothing to destroy, and
+			// the file stays. The guard mirrors
+			// DeleteTrashedAssetPermanently's own deleted_at arm --
+			// "still dead", whichever dead state it is.
+			return false, nil
+		}
+		if locked.Status != dbgen.AssetStatusMissing {
+			// The source removal, but never for a MISSING row: its
+			// mark says the app saw the file leave, so whatever sits at
+			// the path now is not the file this row described.
+			if err := s.removeExternalSource(r, row); err != nil {
+				return false, err
+			}
+		}
+	}
 
 	// The sweep over the asset's faces (every model): the
 	// representative re-homes to a surviving member, a cluster left
@@ -800,19 +826,15 @@ func (s *server) purgeAssetRow(r *http.Request, row dbgen.Asset, trashedOnly boo
 		return false, nil
 	}
 
-	// The row is committed gone; the files follow best-effort. The
-	// context is captured while the request is still live.
+	// The row is committed gone; the derived files follow best-effort.
+	// The context is captured while the request is still live.
 	if row.StorageKind == dbgen.StorageKindExternal {
-		// The trash copy alone is ours: a live external's source
-		// file is the family's, and the derived trees are keyed by
-		// the asset id. An orphaned row (trash_path NULL, the
-		// rescan's vanish arm) has no file of ours at all.
 		var trashPath string
 		if row.TrashPath.Valid {
 			trashPath = row.TrashPath.String
 		}
 		if err := storage.RemoveExternalAssetFiles(s.dataDir, trashPath, assetID.String()); err != nil {
-			s.logger.Error("remove files of permanently deleted external asset",
+			s.logger.Error("remove the derived files of the permanently deleted external asset",
 				"error", err, "asset_id", assetID, "method", r.Method, "path", r.URL.Path)
 		}
 		return true, nil

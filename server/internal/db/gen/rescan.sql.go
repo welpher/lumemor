@@ -28,8 +28,7 @@ WHERE ai.album_id = $1
       member.storage_kind = 'blob'
       OR (
           member.storage_kind = 'external'
-          AND member.deleted_at IS NOT NULL
-          AND member.trash_path IS NULL
+          AND member.status = 'missing'
       )
   )
 `
@@ -48,8 +47,11 @@ type ConvergeAlbumMembersToPositionRowsParams struct {
 // every LIVE external member of the album is by then a position row
 // at a walked path; a same-content folder genuinely holding two
 // identical files keeps both (each is its own position). Dead
-// external members whose trash copy the server holds are left alone:
-// their restore returns them to this album. Idempotent by
+// external members a walk can bring back are left alone: a MISSING
+// member's file may return to this very path and revive the row, and
+// its membership is what puts it back on this album -- while a
+// TRASHED member is the user's own delete, whose membership is what
+// makes the restore return it to this album. Idempotent by
 // construction -- after one pass no non-position member with a
 // position twin remains, so a re-run deletes nothing.
 func (q *Queries) ConvergeAlbumMembersToPositionRows(ctx context.Context, arg ConvergeAlbumMembersToPositionRowsParams) (int64, error) {
@@ -113,7 +115,7 @@ INSERT INTO assets (
     $1, $2, 'external', $3, $4, $5, $6, $7, $8, false,
     0, 0, $9, 'file', $10, $11
 )
-RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid
+RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status
 `
 
 type CreateExternalAssetParams struct {
@@ -195,12 +197,13 @@ func (q *Queries) CreateExternalAsset(ctx context.Context, arg CreateExternalAss
 		&i.LocationLon,
 		&i.MotionExtracted,
 		&i.LivePhotoCid,
+		&i.Status,
 	)
 	return i, err
 }
 
 const getExternalAssetByOwnerFilePath = `-- name: GetExternalAssetByOwnerFilePath :one
-SELECT id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid FROM assets
+SELECT id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status FROM assets
 WHERE owner_id = $1
   AND file_path = $2
   AND storage_kind = 'external'
@@ -216,13 +219,12 @@ type GetExternalAssetByOwnerFilePathParams struct {
 // assets_owner_file_path_external_uq -- a walked file whose position
 // already holds a row -- and the row's state decides the resolution:
 // LIVE, the row is another album's reference to the same file (or a
-// racing scan's), and the album links it; DEAD with a trash_path, the
-// row's bytes sit in the server's trash area (the position the walk
-// saw cannot be that row -- its file_path names the trash copy), so
-// the scan leaves it alone; DEAD without a trash_path, the row is the
-// vanish arm's orphan mark of this very file, and the walk's return
-// revives it (the position model's own three-state shape, the
-// upload's restore-or-replace read from the source side).
+// racing scan's), and the album links it; TRASHED, the user deleted
+// this position and the app never moved the file, so the walk finding
+// it again is NOT an invitation to bring it back (the delete would
+// silently undo itself on every scan) -- the row and the folder are
+// left alone; MISSING, the row is the vanish arm's orphan mark of
+// this very file, and the walk's return revives it.
 func (q *Queries) GetExternalAssetByOwnerFilePath(ctx context.Context, arg GetExternalAssetByOwnerFilePathParams) (Asset, error) {
 	row := q.db.QueryRow(ctx, getExternalAssetByOwnerFilePath, arg.OwnerID, arg.FilePath)
 	var i Asset
@@ -262,6 +264,7 @@ func (q *Queries) GetExternalAssetByOwnerFilePath(ctx context.Context, arg GetEx
 		&i.LocationLon,
 		&i.MotionExtracted,
 		&i.LivePhotoCid,
+		&i.Status,
 	)
 	return i, err
 }
@@ -416,6 +419,7 @@ func (q *Queries) ListDirectoryAlbums(ctx context.Context) ([]ListDirectoryAlbum
 const markExternalAssetVanished = `-- name: MarkExternalAssetVanished :execrows
 UPDATE assets SET
     deleted_at = now(),
+    status = 'missing',
     updated_at = now()
 WHERE id = $1
   AND owner_id = $2
@@ -430,16 +434,20 @@ type MarkExternalAssetVanishedParams struct {
 
 // The orphan arm (the pinned decision, 2026-11-08): the file is
 // gone from disk, so the row is marked deleted_at directly -- the
-// file is not the server's and the trash has no meaning for it.
-// The guards make the arm idempotent: only a LIVE external row of
-// this owner matches (a row already marked, or restored by a
-// racing restore, matches nothing and the re-run of a driver retry
-// counts no second transition), and the album_items row is
-// deliberately NOT touched -- soft delete never removed membership
-// rows (the trash queries' own discipline) and the live views filter
-// on deleted_at, so a file that returns to this very path revives
-// this row through the add arm's position-key resolution
-// (ReviveExternalAsset) with its membership already in place.
+// file is not the server's and the trash has no meaning for it. The
+// state is 'missing', which is what tells this row apart from a
+// USER delete of the same file under the record-only semantics
+// (both carry a deletion mark and no trash_path; the user's delete
+// is 'trashed' and belongs in the trash view). The guards make the
+// arm idempotent: only a LIVE external row of this owner matches (a
+// row already marked, or restored by a racing restore, matches
+// nothing and the re-run of a driver retry counts no second
+// transition), and the album_items row is deliberately NOT touched
+// -- soft delete never removed membership rows (the trash queries'
+// own discipline) and the live views filter on deleted_at, so a file
+// that returns to this very path revives this row through the add
+// arm's position-key resolution (ReviveExternalAsset) with its
+// membership already in place.
 func (q *Queries) MarkExternalAssetVanished(ctx context.Context, arg MarkExternalAssetVanishedParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markExternalAssetVanished, arg.ID, arg.OwnerID)
 	if err != nil {
@@ -505,12 +513,12 @@ UPDATE assets SET
     media_kind = $5,
     file_mtime = $6,
     deleted_at = NULL,
+    status = 'live',
     updated_at = now()
 WHERE id = $7
   AND owner_id = $8
   AND storage_kind = 'external'
-  AND deleted_at IS NOT NULL
-  AND trash_path IS NULL
+  AND status = 'missing'
 `
 
 type ReviveExternalAssetParams struct {
@@ -529,12 +537,14 @@ type ReviveExternalAssetParams struct {
 // carrying the file's CURRENT identity -- the checksum and size the
 // walk just read (the file may have changed while it was away), the
 // stat's mtime snapshot, and the name/mime/kind the walk resolved.
-// Only an orphan mark matches (external, deleted, no trash_path): a
-// row whose bytes the trash holds never revives from a source path,
-// and a live row is not the arm's to rewrite. taken_at is left alone:
-// the metadata job refunds it from the file's own EXIF on the re-run
-// this arm dispatches, so the walk never overwrites a refined capture
-// time with a filesystem stamp.
+// Only a MISSING row matches: the orphan mark is the one dead state a
+// returning file answers. A TRASHED row is the user's own delete --
+// the file never left its position, so finding it there undoes
+// nothing, and the WHERE arm is what keeps the scan from resurrecting
+// a photo the owner asked to lose. taken_at is left alone: the
+// metadata job refunds it from the file's own EXIF on the re-run this
+// arm dispatches, so the walk never overwrites a refined capture time
+// with a filesystem stamp.
 func (q *Queries) ReviveExternalAsset(ctx context.Context, arg ReviveExternalAssetParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reviveExternalAsset,
 		arg.Checksum,

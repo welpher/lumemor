@@ -79,7 +79,7 @@ func (e *assetEnv) softDeleteAsset(t *testing.T, id, owner uuid.UUID) int64 {
 // computation, never a sleep.
 func (e *assetEnv) backdateTrash(t *testing.T, id uuid.UUID, days int) {
 	t.Helper()
-	e.exec(t, `UPDATE assets SET deleted_at = now() - make_interval(days => $2) WHERE id = $1`,
+	e.exec(t, `UPDATE assets SET deleted_at = now() - make_interval(days => $2), status = 'trashed' WHERE id = $1`,
 		pgUUID(id), days)
 }
 
@@ -917,7 +917,7 @@ func (e *assetEnv) insertBulkTrashed(t *testing.T, owner uuid.UUID, n int, taken
 	for i := 0; i < n; i++ {
 		base := len(args)
 		values = append(values, fmt.Sprintf(
-			"($%d, $%d, $%d, $%d, 'blob', 'originals/trash/bulk.jpg', 'trash-bulk', 1024, 'image/jpeg', 'image', 0, 0, 'import', false, false, now())",
+			"($%d, $%d, $%d, $%d, 'blob', 'originals/trash/bulk.jpg', 'trash-bulk', 1024, 'image/jpeg', 'image', 0, 0, 'import', false, false, now(), 'trashed')",
 			base+1, base+2, base+3, base+4))
 		args = append(args,
 			pgUUID(bulkAssetID(i)), pgUUID(owner), fmt.Sprintf("trash-bulk-checksum-%d", i), taken)
@@ -925,7 +925,7 @@ func (e *assetEnv) insertBulkTrashed(t *testing.T, owner uuid.UUID, n int, taken
 	e.exec(t, `INSERT INTO assets (
 			id, owner_id, checksum, taken_at, storage_kind, file_path, original_filename,
 			file_size, mime_type, media_kind, width, height, taken_at_source,
-			is_hidden, is_component, deleted_at
+			is_hidden, is_component, deleted_at, status
 		) VALUES `+strings.Join(values, ", "), args...)
 }
 

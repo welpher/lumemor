@@ -93,7 +93,7 @@ func TestRetentionWorkerJobRunsExpiry(t *testing.T) {
 	// The deadline is a computation, never a sleep.
 	e.softDeleteAsset(t, id)
 	if _, err := e.pool.Exec(context.Background(),
-		`UPDATE assets SET deleted_at = now() - make_interval(days => 31) WHERE id = $1`, id); err != nil {
+		`UPDATE assets SET deleted_at = now() - make_interval(days => 31), status = 'trashed' WHERE id = $1`, id); err != nil {
 		t.Fatalf("backdate the trashed asset: %v", err)
 	}
 

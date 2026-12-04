@@ -55,7 +55,7 @@ INSERT INTO assets (
     $1, $2, 'blob', $3, $4, $5, $6, 'video/mp4', 'video', true, true,
     0, 0, $7, $8, $9, 1
 )
-RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid
+RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status
 `
 
 type CreateMotionAssetParams struct {
@@ -127,6 +127,7 @@ func (q *Queries) CreateMotionAsset(ctx context.Context, arg CreateMotionAssetPa
 		&i.LocationLon,
 		&i.MotionExtracted,
 		&i.LivePhotoCid,
+		&i.Status,
 	)
 	return i, err
 }

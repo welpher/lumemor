@@ -260,7 +260,7 @@ func TestGetAssetDetail(t *testing.T) {
 	}
 
 	// The trashed state stays readable, flagged.
-	env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", created.Id)
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", created.Id)
 	rec = env.serveGet(t, "/api/v1/assets/"+created.Id.String(), env.cookie, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("trashed detail status = %d, want %d", rec.Code, http.StatusOK)

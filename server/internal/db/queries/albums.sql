@@ -638,10 +638,16 @@ WHERE id = sqlc.arg('album_id')
 -- cascade below would take the membership rows with it): every
 -- member asset with the columns the purge and its file half need --
 -- the shared-blob count and original for a blob row, the trash copy
--- for an external row (the trash interplay: a member already in the
--- trash loses the row and the trash copy together), the kind and
--- the component flag for the events. No live predicate: a trashed
--- member's row is as much a member for the removal as a live one.
+-- for an external row (the trash interplay: a member whose bytes an
+-- OLDER version moved into the server's trash area loses the row and
+-- that copy together), the kind and the component flag for the
+-- events. No live predicate: a trashed member's row is as much a
+-- member for the removal as a live one.
+--
+-- The SOURCE file of an external member is deliberately not part of
+-- the file half: removing a directory album is the un-ingest, and the
+-- family's folder survives it (the app only ever referenced the
+-- files). Only a permanent delete of an asset removes a source.
 SELECT a.id, a.owner_id, a.file_path, a.trash_path,
        a.storage_kind, a.media_kind, a.is_component
 FROM album_items ai
@@ -660,6 +666,26 @@ WHERE ai.album_id = sqlc.arg('album_id');
 -- whole truth of who still references it.
 SELECT count(*) FROM album_items
 WHERE asset_id = sqlc.arg('asset_id');
+
+-- name: ListAlbumRootsOfAsset :many
+-- The source roots a permanent delete may remove the file against:
+-- every directory album's root_path whose album holds a membership
+-- row for this asset AND whose root actually contains the row's
+-- file_path (the SQL prefix test is the first filter; the Go half
+-- re-proves it with the component-boundary rule before deleting).
+-- The root comes from albums, never from the asset row, which is the
+-- whole point: an asset row names where a scan found a file, and the
+-- album row names the folder the owner put under the app's care.
+-- Ordered longest-first so the most specific folder wins when albums
+-- overlap (a source inside a source resolves to the tighter one).
+SELECT al.root_path::text AS root_path
+FROM albums al
+JOIN album_items ai ON ai.album_id = al.id
+WHERE ai.asset_id = sqlc.arg('asset_id')
+  AND al.type = 'directory'
+  AND al.root_path IS NOT NULL
+  AND left(sqlc.arg('file_path'), length(al.root_path) + 1) = al.root_path || '/'
+ORDER BY length(al.root_path) DESC;
 
 -- name: RemoveAlbumItems :execrows
 -- The membership remove: the rows that exist leave, and the ids that

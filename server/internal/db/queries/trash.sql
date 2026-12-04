@@ -33,9 +33,16 @@
 -- trashed asset that finishes its pipeline is harmless; its
 -- readiness just never surfaces anywhere). BLOB rows only -- the
 -- external rows' own entry point is SoftDeleteExternalAsset (the
--- move semantics; the storage kind is the discriminator).
+-- record-only semantics; the storage kind is the discriminator).
+--
+-- status rides deleted_at in every lifecycle write: the explicit
+-- state is what the readers branch on (the trash view, the sweep
+-- listing, the rescan's revival), and a row whose mark moved without
+-- its state would answer the wrong question -- the exact field
+-- combination this column retired.
 UPDATE assets SET
     deleted_at = now(),
+    status = 'trashed',
     updated_at = now()
 WHERE (assets.id = $1
        OR assets.live_photo_video_id = $1
@@ -45,23 +52,30 @@ WHERE (assets.id = $1
   AND assets.storage_kind = 'blob';
 
 -- name: SoftDeleteExternalAsset :execrows
--- The external row's trash entry point (the move
--- semantics): the caller moved the file into the server's
--- trash area BEFORE this statement ran (the move needs the
--- operating system's permission; a failure there failed the whole
--- batch and nothing was written), and the write records the truth
--- of that move -- original_path keeps where the file came from,
--- trash_path and file_path name where it now is (the row always
--- names where the bytes are: the original download and the expiry
--- read it, the restore moves it back). No pair predicate: external
--- rows are standalone by construction (the rescan ingests one row
--- per file, no Live Photo pairing), and the deleted_at IS NULL arm
--- keeps the repeat trash a zero-row no-op like the blob arm's.
+-- The external row's trash entry point, the RECORD-ONLY semantics:
+-- the row's state becomes trashed and the deletion mark lands, but
+-- the family's file does not move. An external row references a file
+-- where the family keeps it (a directory album's source, typically a
+-- NAS), so the app does not own those bytes and has no business
+-- relocating them: the move this statement used to require failed
+-- outright on a read-only mount (the wall's whole multi-select delete
+-- with it), and its restore could overwrite a newer file at the
+-- original path. Whatever a delete means to the user, it does not
+-- mean "reorganize my folder".
+--
+-- original_path keeps the source location the permanent delete needs
+-- (the row's own file_path already names it, but the column is the
+-- historical record of where the file came from and the delete path
+-- reads it). trash_path stays untouched here -- the column survives
+-- for historical rows whose bytes the server does hold, never
+-- written by this arm. No pair predicate: external rows are
+-- standalone by construction (the rescan ingests one row per file, no
+-- Live Photo pairing), and the deleted_at IS NULL arm keeps the
+-- repeat trash a zero-row no-op like the blob arm's.
 UPDATE assets SET
     deleted_at = now(),
-    original_path = file_path,
-    trash_path = sqlc.arg('trash_path'),
-    file_path = sqlc.arg('trash_path'),
+    status = 'trashed',
+    original_path = COALESCE(original_path, file_path),
     updated_at = now()
 WHERE id = sqlc.arg('id')
   AND owner_id = sqlc.arg('owner_id')
@@ -86,13 +100,14 @@ WHERE id = sqlc.arg('id')
 -- through expiry on their own), and the ordering is what the
 -- client's trash page renders.
 --
--- The external arm: an EXTERNAL row with no trash_path
--- never appears. Those are the rescan's orphan marks -- the file
--- vanished from the source, the row is deleted, and the trash has
--- no meaning for it (the file was never the server's, there is
--- nothing of ours to restore or expire away). Every other trashed
--- row lists honestly whatever its storage kind: a blob in place,
--- an external whose file the server holds in its trash area.
+-- The state arm: a MISSING row never appears. Those are the
+-- rescan's orphan marks -- the file vanished from the source, the
+-- row is dead, and the trash has no meaning for it (the file was
+-- never the server's, there is nothing of ours to restore or expire
+-- away). Every TRASHED row lists honestly whatever its storage
+-- kind: a blob in place, and an external row the user deleted --
+-- which, since the delete stopped moving files, still sits in the
+-- family's folder exactly where it always did.
 SELECT a.*,
        GREATEST(
            CEIL(EXTRACT(epoch FROM (a.deleted_at + make_interval(days => sqlc.arg('retention_days')::int) - now())) / 86400),
@@ -102,7 +117,7 @@ FROM assets a
 WHERE a.owner_id = $1
   AND a.deleted_at IS NOT NULL
   AND a.is_component = false
-  AND NOT (a.storage_kind = 'external' AND a.trash_path IS NULL)
+  AND a.status <> 'missing'
 ORDER BY a.deleted_at DESC
 LIMIT sqlc.arg('limit_count');
 
@@ -116,18 +131,18 @@ LIMIT sqlc.arg('limit_count');
 -- anti-enumeration discipline -- the caller cannot probe an id's
 -- state apart). The view's own exclusions ride along: component
 -- video rows never surface in the trash (the pair is represented by
--- its photo, which carries the restore and the delete), and an
--- external row with no trash_path is the rescan's orphan mark the
--- trash view never listed -- an id the caller could only know from
--- outside the view. media_kind rides along for the per-row events,
--- the same (id, kind) pair every asset event carries.
+-- its photo, which carries the restore and the delete), and a
+-- MISSING row is the rescan's orphan mark the trash view never
+-- listed -- an id the caller could only know from outside the view.
+-- media_kind rides along for the per-row events, the same (id, kind)
+-- pair every asset event carries.
 SELECT id, media_kind
 FROM assets
 WHERE id = ANY(sqlc.arg('ids')::uuid[])
   AND owner_id = sqlc.arg('owner_id')
   AND deleted_at IS NOT NULL
   AND is_component = false
-  AND NOT (storage_kind = 'external' AND trash_path IS NULL);
+  AND status <> 'missing';
 
 -- name: ListTrashedForSweep :many
 -- The whole-trash sweeps' candidate listing (restore-all, empty):
@@ -137,16 +152,17 @@ WHERE id = ANY(sqlc.arg('ids')::uuid[])
 -- it comes back empty (a purge removes the rows, so each chunk
 -- advances the sweep). The predicate is the trash view's own: the
 -- component rows never sweep alone (their purge rides their photo's
--- through the pair semantics), an external orphan mark (trash_path
--- NULL) is not the trash's business, and the full row shape is what
--- the per-row restore and delete semantics need (the external move's
--- paths, the media kinds, the storage eras).
+-- through the pair semantics), a MISSING row (the rescan's orphan
+-- mark) is not the trash's business, and the full row shape is what
+-- the per-row restore and delete semantics need (the historical
+-- trash copies the retire-able rows still carry, the media kinds,
+-- the storage eras).
 SELECT a.*
 FROM assets a
 WHERE a.owner_id = $1
   AND a.deleted_at IS NOT NULL
   AND a.is_component = false
-  AND NOT (a.storage_kind = 'external' AND a.trash_path IS NULL)
+  AND a.status <> 'missing'
 ORDER BY a.deleted_at
 LIMIT sqlc.arg('limit_count');
 
@@ -163,10 +179,11 @@ LIMIT sqlc.arg('limit_count');
 -- anywhere: soft delete never removed the album_items rows, and the
 -- timeline's deleted_at filter is what hid the asset, so clearing
 -- the mark is the whole restore. BLOB rows only -- the external
--- rows' own restore is RestoreExternalAsset (the move-back
+-- rows' own restore is RestoreExternalAsset (the record-only
 -- semantics; the storage kind is the discriminator).
 UPDATE assets SET
     deleted_at = NULL,
+    status = 'live',
     updated_at = now()
 WHERE (assets.id = $1
        OR assets.live_photo_video_id = $1
@@ -176,28 +193,31 @@ WHERE (assets.id = $1
   AND assets.storage_kind = 'blob';
 
 -- name: RestoreExternalAsset :execrows
--- The external row's restore (the move semantics): the caller
--- moved the file back to the row's recorded original location
--- BEFORE this statement ran (a location that can no longer receive
--- the file failed the request explicitly -- the row stays trashed,
--- the file stays in the trash area), and the write lands the truth
--- of that move: file_path names where the bytes are again, the
--- original_path and trash_path record clears (the move is undone,
--- no record of it stays), and the live views' deleted_at filter
--- lifting is the whole timeline return -- the membership rows were
--- never removed. The guards mirror the blob restore's: only a
--- trashed external row of this owner matches, so the idempotent
--- repeat and a racing trash converge to zero rows, never errors.
+-- The external row's restore, the RECORD-ONLY semantics: the state
+-- goes back to live and the deletion record clears. Because the
+-- delete never moved the file, there is nothing to put back -- the
+-- family's file has sat at its own path the whole time (file_path is
+-- COALESCE'd so a historical row, whose file_path names the trash
+-- copy the old move landed, returns to the source the record kept).
+--
+-- The status = 'trashed' arm is the discriminator, exactly as the
+-- trash view's own predicate: a MISSING row (the rescan's orphan
+-- mark -- the file left its folder) is not restorable, and clearing
+-- its mark would claim a file the app never had. Its return is the
+-- next scan's business (the position-key revival). A live row
+-- matches nothing, so the idempotent repeat converges to zero rows,
+-- never an error.
 UPDATE assets SET
     deleted_at = NULL,
-    file_path = original_path,
+    status = 'live',
+    file_path = COALESCE(original_path, file_path),
     original_path = NULL,
     trash_path = NULL,
     updated_at = now()
 WHERE id = sqlc.arg('id')
   AND owner_id = sqlc.arg('owner_id')
   AND storage_kind = 'external'
-  AND deleted_at IS NOT NULL;
+  AND status = 'trashed';
 
 -- name: ListExpiredAssets :many
 -- The expiry job's candidates: trashed rows whose retention window
@@ -217,14 +237,17 @@ WHERE id = sqlc.arg('id')
 -- rides along so the run can keep the component rows' purges
 -- SILENT -- the trash view never lists components (the pair is
 -- represented by its photo), so their expiry events would be noise.
--- storage_kind and trash_path ride along: an external row's
--- file to remove is the TRASH COPY the move semantics landed
--- (data/trash/<assetId>/, the server's own tree) -- never the
--- source file_path the row carried before the move, which is the
--- family's own file wherever it now sits. An orphaned external row
--- (the rescan's vanish arm: trash_path NULL, the source file
--- already gone) purges its row alone, nothing to remove.
-SELECT id, file_path, media_kind, is_component, storage_kind, trash_path
+-- storage_kind, status, original_path and trash_path ride along: an
+-- external row's expired purge is what finally removes the family's
+-- source file (the permanent delete's own order -- file first, row
+-- second), while a MISSING row -- the rescan's orphan mark, whose
+-- source file already left its folder -- has nothing to remove and
+-- purges its row alone. The candidate set is deliberately the
+-- deletion mark alone (not the state): a missing row ages out on the
+-- same retention window the trash does, which is the pre-existing
+-- rule the block keeps -- no new sweep for orphan marks.
+SELECT id, file_path, media_kind, is_component, storage_kind, status,
+       original_path, trash_path
 FROM assets
 WHERE deleted_at IS NOT NULL
   AND deleted_at < now() - make_interval(days => sqlc.arg('retention_days')::int)
@@ -303,3 +326,16 @@ WHERE id = $1
 -- the read, shapes the response.
 SELECT * FROM assets
 WHERE id = $1;
+
+-- name: LockAssetForPurge :one
+-- The permanent delete's state lock, taken before the source file
+-- removal: the file goes first (a refusal must leave the record
+-- standing), so the row's state must be frozen while that happens --
+-- otherwise a restore landing in that window would flip the row live
+-- and the delete would take the family's file from under it. The
+-- restore waits on this lock and then finds no row. status alone is
+-- enough: it is the guard's own column (the sweep arms destroy only
+-- 'trashed' rows) and the pair's file answer needs nothing else.
+SELECT id, status FROM assets
+WHERE id = $1
+FOR UPDATE;

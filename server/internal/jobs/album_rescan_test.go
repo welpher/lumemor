@@ -575,7 +575,7 @@ func TestAlbumRescanDuplicates(t *testing.T) {
 		t.Fatalf("decode the trashed upload body: %v", err)
 	}
 	if _, err := e.pool.Exec(context.Background(),
-		"UPDATE assets SET deleted_at = now() WHERE id = $1", pgUUID(trashedUpload.Id)); err != nil {
+		"UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", pgUUID(trashedUpload.Id)); err != nil {
 		t.Fatalf("trash the seeded upload: %v", err)
 	}
 

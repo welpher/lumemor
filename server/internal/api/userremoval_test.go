@@ -103,11 +103,13 @@ func (e *assetEnv) insertRemovalAsset(t *testing.T, id, owner uuid.UUID, opts re
 		INSERT INTO assets (
 			id, owner_id, storage_kind, file_path, checksum, original_filename,
 			file_size, mime_type, media_kind, width, height, taken_at,
-			taken_at_source, is_component, deleted_at, ready_at, pending_jobs,
+			taken_at_source, is_component, deleted_at, status, ready_at, pending_jobs,
 			device_asset_id, live_photo_video_id
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, 1024, $7, $8, 40, 30,
-			now() - interval '1 hour', 'import', $9, $10, $11, 0, $12, $13
+			now() - interval '1 hour', 'import', $9, $10,
+			CASE WHEN $10::timestamptz IS NULL THEN 'live'::asset_status ELSE 'trashed'::asset_status END,
+			$11, 0, $12, $13
 		)`,
 		pgUUID(id), pgUUID(owner), storageKind, path, opts.checksum, name,
 		mime, mediaKind, opts.component, deletedAt, readyAt, deviceID, livePhoto); err != nil {
@@ -817,17 +819,15 @@ func TestDeleteUserTrashArmMovesPhotosIntoCallersTrash(t *testing.T) {
 		}
 	}
 
-	// The external file followed the row into the trash area; the
-	// family's source location is empty.
-	if _, err := os.Stat(sourceFile); !os.IsNotExist(err) {
-		t.Errorf("the source file survived the trash move (stat err %v)", err)
+	// The record-only pin: the external row is trashed and the
+	// family's source file is exactly where it was -- the disposal
+	// moved nothing.
+	requireSourceFileIntact(t, sourceFile, []byte("grace external bytes"))
+	if got := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1 AND trash_path IS NULL", pgUUID(externalID)); got != 1 {
+		t.Errorf("the disposed external row carries a trash_path, want NULL (nothing moved)")
 	}
-	trashPath := env.queryText(t, "SELECT trash_path FROM assets WHERE id = $1", pgUUID(externalID))
-	if !strings.Contains(trashPath, filepath.Join("trash", externalID.String())) {
-		t.Errorf("trash path %q does not sit in the asset's trash home", trashPath)
-	}
-	if _, err := os.Stat(trashPath); err != nil {
-		t.Errorf("the trashed file is missing: %v", err)
+	if _, err := os.Stat(filepath.Join(env.dataDir, "trash", externalID.String())); !os.IsNotExist(err) {
+		t.Errorf("a trash home exists for the disposed row (stat err %v), want none", err)
 	}
 
 	// The caller's trash view holds them under the instance's window,
@@ -943,7 +943,13 @@ func TestDeleteUserReleasesCollidingDeviceIdentity(t *testing.T) {
 // and the same failure on the transfer arm (every write before it
 // rolls back).
 func TestDeleteUserIsAtomic(t *testing.T) {
-	t.Run("TrashMoveFailure", func(t *testing.T) {
+	t.Run("TrashArmRecordsWithoutTouchingFiles", func(t *testing.T) {
+		// The disposal's external arm is record-only: the departing
+		// account's rows re-own with their deletion marks and the
+		// family's files stay exactly where they lie -- including the
+		// one whose source has already left the host (a vanished file
+		// is not a reason to fail a disposal any more; the retired
+		// move failed the whole thing on it).
 		env := newAssetEnv(t, testUploadLimit)
 		graceID, _ := env.newMember(t, "grace@example.com")
 		graceSync := env.syncAlbumIDOf(t, graceID)
@@ -955,10 +961,8 @@ func TestDeleteUserIsAtomic(t *testing.T) {
 		sourceDir := t.TempDir()
 		directoryID := uuid.MustParse("43000000-0000-0000-0000-000000000002")
 		env.insertRemovalDirectory(t, directoryID, graceID, sourceDir)
-		movedID := env.insertRemovalMember(t, directoryID, graceID, sourceDir, "grace-0003.jpg",
+		keptID := env.insertRemovalMember(t, directoryID, graceID, sourceDir, "grace-0003.jpg",
 			[]byte("grace external bytes"), time.Now().Add(-time.Hour))
-		// The second external's source is gone from the host, so its
-		// move fails after the first one already ran.
 		vanishedID := env.insertRemovalMember(t, directoryID, graceID, sourceDir, "grace-0004.jpg",
 			[]byte("vanished bytes"), time.Now().Add(-time.Hour))
 		if err := os.Remove(filepath.Join(sourceDir, "grace-0004.jpg")); err != nil {
@@ -966,36 +970,36 @@ func TestDeleteUserIsAtomic(t *testing.T) {
 		}
 
 		rec := env.deleteUser(t, env.cookie, graceID, trashBody())
-		requireStatus(t, rec, http.StatusInternalServerError, apigen.ASSETTRASHMOVEFAILED)
+		requireStatus(t, rec, http.StatusNoContent, "")
 
-		// Nothing changed: the account, its containers and its photos
-		// are exactly where they were, and the file the first move
-		// took is back at its source.
-		if got := env.queryInt(t, "SELECT count(*) FROM users WHERE id = $1", pgUUID(graceID)); got != 1 {
-			t.Errorf("the account row went despite the refused move")
+		// The account is gone and its content was handed to the caller
+		// in the trash, AS A RECORD.
+		if got := env.queryInt(t, "SELECT count(*) FROM users WHERE id = $1", pgUUID(graceID)); got != 0 {
+			t.Errorf("the account row survived the disposal")
 		}
-		if got := env.queryInt(t, "SELECT count(*) FROM albums WHERE id = $1", pgUUID(graceSync)); got != 1 {
-			t.Errorf("the departed stream went despite the refused move")
-		}
-		for _, id := range []uuid.UUID{liveID, movedID, vanishedID} {
-			if owner := env.queryText(t, "SELECT owner_id::text FROM assets WHERE id = $1", pgUUID(id)); owner != graceID.String() {
-				t.Errorf("asset %s owner = %s, want the departing account %s", id, owner, graceID)
+		adminID := env.sessionUserID(t)
+		for _, id := range []uuid.UUID{liveID, keptID, vanishedID} {
+			if owner := env.queryText(t, "SELECT owner_id::text FROM assets WHERE id = $1", pgUUID(id)); owner != adminID.String() {
+				t.Errorf("asset %s owner = %s, want the receiving caller %s", id, owner, adminID)
 			}
-			if deleted := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1 AND deleted_at IS NOT NULL", pgUUID(id)); deleted != 0 {
-				t.Errorf("asset %s carries a trash mark despite the refusal", id)
+			if deleted := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1 AND deleted_at IS NOT NULL", pgUUID(id)); deleted != 1 {
+				t.Errorf("asset %s carries no trash mark, want the disposal's", id)
 			}
 		}
-		if _, err := os.Stat(filepath.Join(sourceDir, "grace-0003.jpg")); err != nil {
-			t.Errorf("the compensated file is not back at its source: %v", err)
+		// The record-only pin: the surviving source is in place, and
+		// no trash home exists for either row.
+		requireSourceFileIntact(t, filepath.Join(sourceDir, "grace-0003.jpg"), []byte("grace external bytes"))
+		for _, id := range []uuid.UUID{keptID, vanishedID} {
+			if _, err := os.Stat(filepath.Join(env.dataDir, "trash", id.String())); !os.IsNotExist(err) {
+				t.Errorf("a trash home exists for %s (stat err %v), want none", id, err)
+			}
 		}
 	})
 
-	t.Run("TrashArmDatabaseFailureReturnsTheFiles", func(t *testing.T) {
-		// The trash arm's move runs ahead of its own writes, so the
-		// compensation must also cover the failures AFTER the arm: here
-		// the account row's delete is blocked, and the file the arm
-		// already moved into the trash area has to come back to its
-		// source.
+	t.Run("TrashArmDatabaseFailureLeavesTheFilesAlone", func(t *testing.T) {
+		// The arm touches no file, so a blocked account delete is a
+		// plain rollback: the rows return to their pre-disposal state
+		// and the source file was never a participant.
 		env := newAssetEnv(t, testUploadLimit)
 		graceID, _ := env.newMember(t, "grace@example.com")
 
@@ -1018,18 +1022,12 @@ func TestDeleteUserIsAtomic(t *testing.T) {
 		rec := env.deleteUser(t, env.cookie, graceID, trashBody())
 		requireStatus(t, rec, http.StatusInternalServerError, apigen.INTERNAL)
 
-		// The file is back where it was, byte for byte, and the row still
-		// names that path: nothing moved into the trash area, not even an
-		// empty home.
 		requireSourceFileIntact(t, sourceFile, []byte("grace external bytes"))
 		if got := env.queryText(t, "SELECT file_path FROM assets WHERE id = $1", pgUUID(externalID)); got != sourceFile {
 			t.Errorf("the row's file_path = %q, want its source %q", got, sourceFile)
 		}
-		if got := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1 AND trash_path IS NULL AND deleted_at IS NULL", pgUUID(externalID)); got != 1 {
-			t.Errorf("the row lost its live, un-trashed state despite the rollback")
-		}
-		if _, err := os.Stat(filepath.Join(env.dataDir, "trash", externalID.String())); !os.IsNotExist(err) {
-			t.Errorf("the trash home survived the compensation (stat err %v)", err)
+		if got := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL", pgUUID(externalID), pgUUID(graceID)); got != 1 {
+			t.Errorf("the row did not return to its owner's live state despite the rollback")
 		}
 
 		// And the account is still there with its container.

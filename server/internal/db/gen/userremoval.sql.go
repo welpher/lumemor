@@ -289,10 +289,11 @@ type ListLiveExternalAssetsRow struct {
 	FilePath string      `json:"file_path"`
 }
 
-// The departing account's live external rows: the ones whose SOURCE
-// file the trash arm moves into the server's trash area ahead of the
-// row write (the move needs the operating system's permission, so it
-// is the one step the transaction cannot do itself).
+// The departing account's live external rows: the ones the trash arm
+// hands to the caller with their own record-only delete. The file
+// does not move -- an external row references a family folder the app
+// does not own -- so this listing is a selection, never a file
+// operation.
 func (q *Queries) ListLiveExternalAssets(ctx context.Context, ownerID pgtype.UUID) ([]ListLiveExternalAssetsRow, error) {
 	rows, err := q.db.Query(ctx, listLiveExternalAssets, ownerID)
 	if err != nil {
@@ -749,35 +750,31 @@ const trashExternalAssetForOwner = `-- name: TrashExternalAssetForOwner :execrow
 UPDATE assets
 SET owner_id = $1,
     deleted_at = now(),
-    original_path = file_path,
-    trash_path = $2,
-    file_path = $2,
+    status = 'trashed',
+    original_path = COALESCE(original_path, file_path),
     updated_at = now()
-WHERE id = $3
-  AND owner_id = $4
+WHERE id = $2
+  AND owner_id = $3
   AND storage_kind = 'external'
   AND deleted_at IS NULL
 `
 
 type TrashExternalAssetForOwnerParams struct {
 	ToOwner   pgtype.UUID `json:"to_owner"`
-	TrashPath pgtype.Text `json:"trash_path"`
 	ID        pgtype.UUID `json:"id"`
 	FromOwner pgtype.UUID `json:"from_owner"`
 }
 
-// The trash arm's external row, whose file the caller moved into the
-// server's trash area BEFORE this write (the move needs the operating
-// system's permission; a failure there failed the whole disposal and
-// nothing was written). The write records the truth of that move and
-// hands the row to the caller in one statement.
+// The trash arm's external row, the RECORD-ONLY semantics: the row
+// becomes the caller's and trashed, and the family's source file does
+// not move. The disposal is not a reason to reorganize a folder the
+// app only references -- and the move this arm used to require is
+// exactly what failed the whole disposal on a read-only mount.
+// original_path keeps the source location the receiving owner's
+// permanent delete reads; trash_path stays untouched (historical rows
+// keep theirs).
 func (q *Queries) TrashExternalAssetForOwner(ctx context.Context, arg TrashExternalAssetForOwnerParams) (int64, error) {
-	result, err := q.db.Exec(ctx, trashExternalAssetForOwner,
-		arg.ToOwner,
-		arg.TrashPath,
-		arg.ID,
-		arg.FromOwner,
-	)
+	result, err := q.db.Exec(ctx, trashExternalAssetForOwner, arg.ToOwner, arg.ID, arg.FromOwner)
 	if err != nil {
 		return 0, err
 	}
@@ -788,6 +785,7 @@ const trashOwnedAssets = `-- name: TrashOwnedAssets :exec
 UPDATE assets
 SET owner_id = $1,
     deleted_at = COALESCE(deleted_at, now()),
+    status = CASE WHEN deleted_at IS NULL THEN 'trashed'::asset_status ELSE status END,
     updated_at = now()
 WHERE owner_id = $2
 `
@@ -797,17 +795,22 @@ type TrashOwnedAssetsParams struct {
 	FromOwner pgtype.UUID `json:"from_owner"`
 }
 
-// The trash arm's photo disposal, the rows the per-file move does not
-// address (blob rows of both states, already-trashed external rows):
-// every remaining row becomes the caller's and carries a deletion
-// mark. The COALESCE keeps an existing mark: a photo that was already
-// in the departing account's trash keeps its own countdown. The
-// collision set is settled first over EVERY state pair (the total
-// (owner, checksum) index covers trashed rows too, so a caller who
-// already holds the same content -- in any state -- would otherwise
-// trip it), and the partial device index needs no pass here: this
-// statement moves every row it writes into the trashed state in the
-// same update, and that index covers live rows alone.
+// The trash arm's bulk disposal, the rows TrashExternalAssetForOwner
+// does not address (blob rows of both states, already-trashed
+// external rows): every remaining row becomes the caller's and
+// carries a deletion mark. The COALESCE keeps an existing mark: a
+// photo that was already in the departing account's trash keeps its
+// own countdown. status follows the mark in the same write -- the
+// rows this statement newly trashes become 'trashed', and a row that
+// was already dead keeps the state it carried (a MISSING orphan mark
+// stays missing: nothing about an account handover makes a vanished
+// file's row restorable). The collision set is settled first over
+// EVERY state pair (the total (owner, checksum) index covers trashed
+// rows too, so a caller who already holds the same content -- in any
+// state -- would otherwise trip it), and the partial device index
+// needs no pass here: this statement moves every row it writes into
+// the trashed state in the same update, and that index covers live
+// rows alone.
 func (q *Queries) TrashOwnedAssets(ctx context.Context, arg TrashOwnedAssetsParams) error {
 	_, err := q.db.Exec(ctx, trashOwnedAssets, arg.ToOwner, arg.FromOwner)
 	return err

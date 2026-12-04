@@ -798,25 +798,43 @@ export interface paths {
          * @description The explicit permanent deletion -- the destructive surface
          *     beside the trash. It removes the asset row whatever its state
          *     (live or trashed: this endpoint does not route through the
-         *     trash), and with it the asset's on-disk artifacts under the
-         *     shared-blob rule: content addressing means another owner's row
-         *     (or any other row) with the same checksum references the SAME
-         *     physical file, so the original file is removed only when no
-         *     other asset row references it; otherwise the row goes and the
-         *     file stays. The derived serving copies (the per-asset
-         *     thumbnail directory) belong to this asset id alone and are
-         *     always removed. The component video row of a Live Photo is
-         *     deleted with its photo (it is never an asset of its own).
+         *     trash), and with it the asset's on-disk artifacts.
+         *
+         *     The file half splits on the storage kind. A `blob` row's
+         *     original is removed under the shared-blob rule: content
+         *     addressing means another owner's row (or any other row) with
+         *     the same checksum references the SAME physical file, so the
+         *     file is removed only when no other asset row references it;
+         *     otherwise the row goes and the file stays. An `external`
+         *     row's file is the family's own -- a photo in a directory
+         *     album's source folder -- and this endpoint REMOVES IT. That
+         *     is the only way a user deletes a photo from their folder
+         *     through the app, and it is deliberately the explicit one:
+         *     the trash (soft delete) never touches a source file. The
+         *     derived serving copies (the per-asset thumbnail directory)
+         *     belong to this asset id alone and are always removed. The
+         *     component video row of a Live Photo is deleted with its
+         *     photo (it is never an asset of its own).
          *
          *     The application-layer permission gate of the two-layer delete
          *     discipline: the owner of the asset, or an administrator. An
          *     id of another user's asset answers the same 404
          *     `ASSET_NOT_FOUND` as an id that does not exist, byte for
-         *     byte, so asset ids cannot be enumerated. (The file-system
-         *     layer of the gate matters for directory albums, whose files
-         *     move on delete; it arrives with the album domain later --
-         *     blob originals live inside the server's own data
-         *     directory.)
+         *     byte, so asset ids cannot be enumerated. The file-system
+         *     layer of the gate is the operating system's own: an external
+         *     source outside every album root the app was given, or one the
+         *     process may not remove, is REFUSED and the row survives --
+         *     the design's "无权 → 删除明确失败" (a refused delete is an
+         *     explicit failure, never a silent skip).
+         *
+         *     THE SOURCE FILE IS REMOVED BEFORE THE ROW, on the external
+         *     arm -- the reverse of the blob arm's post-commit cleanup. The
+         *     blob order tolerates a file failure because it would be a
+         *     leak of bytes nobody else wanted; a source file is the
+         *     family's, so a refused removal must leave the record standing
+         *     or they lose the last trace of a photo still on disk. The row
+         *     is locked across the two steps, so a restore racing the delete
+         *     waits and then finds nothing.
          *
          *     The ordinary client "delete" is the trash (soft delete
          *     through the batch endpoint); this endpoint is the explicit
@@ -824,12 +842,6 @@ export interface paths {
          *     forever, and the empty-trash surface. Repeating the request
          *     after a successful deletion answers 404 -- the asset no
          *     longer exists, exactly like an unknown id.
-         *
-         *     The deletion is committed before the files are removed: a
-         *     failure between the two (a full disk, a failing mount) leaves
-         *     the row gone and the file orphaned, which is a storage leak,
-         *     never data loss; it is logged server-side and the response
-         *     still reports the deletion.
          */
         delete: operations["deleteAsset"];
         options?: never;
@@ -1168,6 +1180,13 @@ export interface paths {
          *     photo. `retentionDays` carries the instance setting the
          *     countdowns were computed against -- the note the trash page
          *     renders its number from.
+         *
+         *     Both storage kinds list here, and for an `external` row (a
+         *     directory album's referenced photo) the listed file is still
+         *     in the family's folder: the delete wrote the record only. A
+         *     third state, `missing`, never appears -- those rows are the
+         *     rescan's orphan marks, whose file left its folder on its own
+         *     and which no restore can reach.
          */
         get: operations["getTrash"];
         put?: never;
@@ -1195,16 +1214,18 @@ export interface paths {
          *     views, not evicted from its albums). The component video row
          *     of a Live Photo is restored with its photo.
          *
-         *     The restore splits on the row's storage kind, its
-         *     two semantics: a `blob` row's file never moved (the
-         *     mark was the whole trash), while an `external` row's file
-         *     was moved into the server's trash area -- the restore moves
-         *     it back to the `original_path` the row recorded. A location
-         *     that can no longer receive the file (the source folder
-         *     unmounted, the directory gone) fails the restore explicitly
-         *     with 500 `ASSET_RESTORE_MOVE_FAILED`: the row stays trashed
-         *     and the file stays in the trash area, exactly where a retry
-         *     after remounting finds it.
+         *     The restore splits on the row's storage kind, but the two
+         *     arms are now the same record clear: a `blob` row's file never
+         *     moved (the mark was the whole trash), and an `external` row's
+         *     file never moved either -- it is a photo in a folder the
+         *     family owns, and deleting it writes the record only. So the
+         *     restore clears the mark and nothing else, and the file has
+         *     been exactly where it always was.
+         *
+         *     A `missing` row (the rescan marked the file gone from its
+         *     folder) is not restorable: clearing its mark would claim a
+         *     file the app does not have. Its return path is the next scan,
+         *     which revives the row if the file reappears at its position.
          *
          *     The operation follows set semantics: restoring an asset that
          *     is already live succeeds (204, nothing to do) -- a client
@@ -1244,9 +1265,9 @@ export interface paths {
          *     right now returns to the live views, the newest deletion
          *     last. The Live Photo pair restores as one asset (its
          *     component video row rides the photo's restore), an external
-         *     row's file moves back to its recorded original location, and
-         *     the rows that actually left the trash announce one
-         *     `asset.restored` each on the activity stream.
+         *     row's record clears like a blob's (no file ever moved, so
+         *     none moves back), and the rows that actually left the trash
+         *     announce one `asset.restored` each on the activity stream.
          *
          *     The endpoint is idempotent: an empty trash answers 200 with
          *     `affected` 0 -- there is no not-found surface, the sweep
@@ -1281,11 +1302,20 @@ export interface paths {
          * @description The whole-trash delete: every row of the caller's trash right
          *     now goes for good, under the same rules the single-row
          *     permanent delete pins (the shared-blob reference rule keeps a
-         *     file another row still uses; the derived trees go with the
-         *     rows; the Live Photo pair goes together). Each purged row
+         *     file another row still uses; an external row's SOURCE FILE is
+         *     removed from the family's folder; the derived trees go with
+         *     the rows; the Live Photo pair goes together). Each purged row
          *     announces one `asset.deleted` on the activity stream, so the
          *     connected surfaces converge the way they follow the expiry
          *     job's purges.
+         *
+         *     THIS IS ONE OF THE TWO PLACES THE APP DELETES A FAMILY FILE.
+         *     An external row's photo leaves the disk here (the expiry job
+         *     is the other path). A file the operating system refuses to
+         *     remove answers 500 `ASSET_SOURCE_DELETE_FAILED` and its row
+         *     survives; the sweep stops so the operator can see the
+         *     refusal, and a retry after the permission is fixed finds the
+         *     rest.
          *
          *     The endpoint is idempotent: an empty trash answers 200 with
          *     `affected` 0 -- the sweep scans what is in the caller's trash
@@ -1327,11 +1357,12 @@ export interface paths {
          *     the expiry job already purged land in the response's
          *     `missing` list instead, and the batch never fails over an
          *     individual id. The resolved ids' actions run under the same
-         *     semantics the single-row endpoints pin: the restore moves a
-         *     Live Photo pair and an external row's file as the single-row
-         *     restore does, the delete runs the permanent-delete rules (the
-         *     shared-blob rule included) row by row, and the rows whose
-         *     state actually changed announce the same events per row
+         *     semantics the single-row endpoints pin: the restore clears a
+         *     Live Photo pair's marks and an external row's record as the
+         *     single-row restore does (no file moves), the delete runs the
+         *     permanent-delete rules row by row (the shared-blob rule for a
+         *     blob, the source removal for an external row), and the rows
+         *     whose state actually changed announce the same events per row
          *     (`asset.restored` / `asset.deleted`).
          *
          *     `delete` is the destructive arm: the caller's client confirms
@@ -1777,8 +1808,9 @@ export interface paths {
          *     data is gone, not trashed. The member's SOURCE file is NEVER
          *     touched -- the album only ever referenced it where it lies,
          *     and the file remains the family's own. An external member
-         *     currently in the trash (its file in the server's trash area)
-         *     loses the row and the trash copy together. The file removals
+         *     whose bytes an OLDER version moved into the server's trash
+         *     area loses the row and that copy together (nothing written
+         *     today puts bytes there). The file removals
          *     run after the transaction commits and are best-effort: a
          *     file the operating system refuses is left behind as inert
          *     garbage, never as a row that names it. Every purged member
@@ -9538,7 +9570,7 @@ export interface components {
              *     form of this value.
              * @enum {string}
              */
-            code: "SETUP_ALREADY_COMPLETED" | "VALIDATION_FAILED" | "INTERNAL" | "AUTH_FORBIDDEN" | "AUTH_INVALID_CREDENTIALS" | "AUTH_RATE_LIMITED" | "PAIRING_TOKEN_INVALID" | "ASSET_TOO_LARGE" | "ASSET_NOT_FOUND" | "ASSET_NOT_READY" | "ASSET_METADATA_READONLY" | "ASSET_METADATA_UNSUPPORTED" | "ASSET_METADATA_WRITE_FAILED" | "USER_EMAIL_TAKEN" | "USER_NOT_FOUND" | "USER_LAST_ADMIN" | "USER_TRANSFER_TO_SELF" | "MODEL_DOWNLOAD_FAILED" | "MODEL_NOT_FOUND" | "MODEL_INVALID" | "MODEL_SLOT_UNKNOWN" | "MODEL_PROBE_NOT_FOUND" | "MODEL_PROBE_REQUIRED" | "MODEL_CONFIRM_REQUIRED" | "MODEL_SLOT_LOCKED" | "PERSON_NOT_FOUND" | "ALBUM_NOT_FOUND" | "ALBUM_PATH_NOT_FOUND" | "ALBUM_PATH_NOT_DIRECTORY" | "ALBUM_PATH_NOT_READABLE" | "ALBUM_PATH_IN_MANAGED_TREE" | "TAG_NOT_FOUND" | "TAG_NAME_TAKEN" | "ASSET_TRASH_MOVE_FAILED" | "ASSET_RESTORE_MOVE_FAILED" | "ASSET_COMPONENT_CONFLICT" | "REBUILD_NOT_RUNNING" | "JOB_NOT_CANCELLABLE" | "JOB_RUN_NOT_FOUND";
+            code: "SETUP_ALREADY_COMPLETED" | "VALIDATION_FAILED" | "INTERNAL" | "AUTH_FORBIDDEN" | "AUTH_INVALID_CREDENTIALS" | "AUTH_RATE_LIMITED" | "PAIRING_TOKEN_INVALID" | "ASSET_TOO_LARGE" | "ASSET_NOT_FOUND" | "ASSET_NOT_READY" | "ASSET_METADATA_READONLY" | "ASSET_METADATA_UNSUPPORTED" | "ASSET_METADATA_WRITE_FAILED" | "USER_EMAIL_TAKEN" | "USER_NOT_FOUND" | "USER_LAST_ADMIN" | "USER_TRANSFER_TO_SELF" | "MODEL_DOWNLOAD_FAILED" | "MODEL_NOT_FOUND" | "MODEL_INVALID" | "MODEL_SLOT_UNKNOWN" | "MODEL_PROBE_NOT_FOUND" | "MODEL_PROBE_REQUIRED" | "MODEL_CONFIRM_REQUIRED" | "MODEL_SLOT_LOCKED" | "PERSON_NOT_FOUND" | "ALBUM_NOT_FOUND" | "ALBUM_PATH_NOT_FOUND" | "ALBUM_PATH_NOT_DIRECTORY" | "ALBUM_PATH_NOT_READABLE" | "ALBUM_PATH_IN_MANAGED_TREE" | "TAG_NOT_FOUND" | "TAG_NAME_TAKEN" | "ASSET_TRASH_MOVE_FAILED" | "ASSET_RESTORE_MOVE_FAILED" | "ASSET_SOURCE_DELETE_FAILED" | "ASSET_COMPONENT_CONFLICT" | "REBUILD_NOT_RUNNING" | "JOB_NOT_CANCELLABLE" | "JOB_RUN_NOT_FOUND";
             /** @description English technical description for debugging. */
             message?: string;
             /**
@@ -10452,13 +10484,16 @@ export interface operations {
                 };
             };
             /**
-             * @description Unexpected server failure, or the external-move failure
-             *     of the trash arm: a `trash` (or `restore`) action over a
-             *     directory album's external asset whose file the server
-             *     could not move -- the operating system denied the
-             *     permission, or the recorded original location can no
-             *     longer receive the file. The whole batch rolled back:
-             *     nothing was written and every moved file was moved back.
+             * @description Unexpected server failure. The batch's trash and restore
+             *     arms no longer have a file step to fail: an external row
+             *     (a directory album's referenced photo) is deleted and
+             *     restored by RECORD ONLY -- the family's file never moves
+             *     -- so no operating-system permission is involved and the
+             *     whole batch cannot fail on one. (The codes
+             *     `ASSET_TRASH_MOVE_FAILED` / `ASSET_RESTORE_MOVE_FAILED`
+             *     stay in the registry for clients built against older
+             *     servers, which did move the file; nothing here produces
+             *     them.)
              */
             500: {
                 headers: {
@@ -10717,8 +10752,10 @@ export interface operations {
         responses: {
             /**
              * @description The asset is permanently deleted: the row is gone, the
-             *     derived files are removed, and the original file is
-             *     removed unless another asset row still references it.
+             *     derived files are removed, and the original is removed
+             *     (a blob's unless another asset row still references it;
+             *     an external row's unconditionally, from its album's
+             *     source folder).
              */
             204: {
                 headers: {
@@ -10752,7 +10789,13 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Unexpected server failure. */
+            /**
+             * @description Unexpected server failure, or a source file the operating
+             *     system refused to remove. The latter leaves BOTH the
+             *     record and the file standing -- the design's explicit
+             *     delete failure -- so the client can name the permission
+             *     problem and retry once it is fixed.
+             */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11380,11 +11423,11 @@ export interface operations {
                 };
             };
             /**
-             * @description Unexpected server failure, or the external restore's
-             *     move failure: the file could not be moved back to its
-             *     recorded original location. The row stayed trashed and
-             *     the file stayed in the trash area -- a retry after the
-             *     source location returns is the recovery.
+             * @description Unexpected server failure. No file step remains on this
+             *     path: an external row's delete never moved its file, so
+             *     the restore has nothing to move back. (The registry keeps
+             *     `ASSET_RESTORE_MOVE_FAILED` for clients built against
+             *     older servers; nothing here produces it.)
              */
             500: {
                 headers: {
@@ -11431,12 +11474,9 @@ export interface operations {
                 };
             };
             /**
-             * @description Unexpected server failure, or the external restore's move
-             *     failure: the file could not be moved back to its recorded
-             *     original location. The rows restored before the failure
-             *     stay restored and the row in question stays trashed --
-             *     the sweep answers like the single-row restore's move
-             *     failure, and a retry after remounting finds the rest.
+             * @description Unexpected server failure. The sweep has no file step to
+             *     fail: restoring an external row clears its record and
+             *     nothing on disk is involved.
              */
             500: {
                 headers: {
@@ -11482,7 +11522,12 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Unexpected server failure. */
+            /**
+             * @description Unexpected server failure, or a source file the operating
+             *     system refused to remove. The row survives that refusal
+             *     (the file is deleted before the record), and the sweep
+             *     stops so the operator sees it.
+             */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11544,9 +11589,12 @@ export interface operations {
                 };
             };
             /**
-             * @description Unexpected server failure, or the external restore's move
-             *     failure (the same explicit answer the single-row restore
-             *     gives).
+             * @description Unexpected server failure, or -- on the `delete` arm -- a
+             *     source file the operating system refused to remove. The
+             *     record stands in that case (the delete is not silent about
+             *     a file it could not delete), and the batch answers with
+             *     its own code so the client can name the permission
+             *     problem instead of guessing at a generic failure.
              */
             500: {
                 headers: {

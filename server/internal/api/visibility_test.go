@@ -276,7 +276,7 @@ func TestPersonCardBestVisibleFace(t *testing.T) {
 		// 404s trashed assets, so a card pointing at a face on the
 		// trashed asset would render a skeleton). The cluster is
 		// labeled by now, so the named cards carry the assertion.
-		env.exec(t, "UPDATE assets SET deleted_at = now() WHERE id = $1", pgUUID(a1))
+		env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1", pgUUID(a1))
 
 		people := env.getPeopleList(t, env.cookie)
 		if len(people) != 1 {

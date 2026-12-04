@@ -72,10 +72,10 @@ func (e *env) insertAsset(t *testing.T, owner uuid.UUID, i int, backdate string)
 		INSERT INTO assets (
 			id, owner_id, storage_kind, file_path, checksum, original_filename,
 			file_size, mime_type, media_kind, width, height, taken_at,
-			taken_at_source, deleted_at
+			taken_at_source, deleted_at, status
 		) VALUES (
 			$1, $2, 'blob', $3, $4, $5, 1024, 'image/jpeg', 'image', 0, 0,
-			now(), 'import', now() - `+backdate+`
+			now(), 'import', now() - `+backdate+`, 'trashed'
 		)`,
 		id, owner, rel, "expiry-checksum-"+fixedHex12(i), "fixture-"+fixedHex12(i)+".jpg"); err != nil {
 		t.Fatalf("insert fixture asset %d: %v", i, err)
@@ -151,10 +151,10 @@ func (e *env) insertLivePhotoPair(t *testing.T, owner uuid.UUID, i int, backdate
 			INSERT INTO assets (
 				id, owner_id, storage_kind, file_path, checksum, original_filename,
 				file_size, mime_type, media_kind, live_photo_video_id, is_component,
-				width, height, taken_at, taken_at_source, deleted_at
+				width, height, taken_at, taken_at_source, deleted_at, status
 			) VALUES (
 				$1, $2, 'blob', $3, $4, $5, 1024, $6, $7::media_kind, $8, $9,
-				0, 0, now(), 'import', now() - `+backdate+`
+				0, 0, now(), 'import', now() - `+backdate+`, 'trashed'
 			)`,
 			row.id, owner, row.rel, "pair-checksum-"+fixedHex12(i)+row.rel, row.rel, row.mime, row.kind,
 			row.link, row.isComp); err != nil {
@@ -328,10 +328,10 @@ func TestExpirySharedBlobReference(t *testing.T) {
 			INSERT INTO assets (
 				id, owner_id, storage_kind, file_path, checksum, original_filename,
 				file_size, mime_type, media_kind, width, height, taken_at,
-				taken_at_source, deleted_at
+				taken_at_source, deleted_at, status
 			) VALUES (
 				$1, $2, 'blob', $3, 'shared-checksum', $4, 1024, 'image/jpeg', 'image', 0, 0,
-				now(), 'import', now() - make_interval(days => 31)
+				now(), 'import', now() - make_interval(days => 31), 'trashed'
 			)`,
 			row.id, row.owner, shared, "shared.jpg"); err != nil {
 			t.Fatalf("insert shared row %s: %v", row.id, err)
@@ -381,7 +381,7 @@ func TestExpiryRestoredRowSurvives(t *testing.T) {
 
 	// The restore: the mark clears between the backdating and the run.
 	if _, err := e.pool.Exec(context.Background(),
-		"UPDATE assets SET deleted_at = NULL WHERE id = $1", id); err != nil {
+		"UPDATE assets SET deleted_at = NULL, status = 'live' WHERE id = $1", id); err != nil {
 		t.Fatalf("restore the fixture row: %v", err)
 	}
 
@@ -413,7 +413,7 @@ func TestExpiryBatchLimit(t *testing.T) {
 	values := make([]string, 0, 501)
 	args := make([]any, 0, 501*2)
 	for i := 0; i < 501; i++ {
-		values = append(values, fmt.Sprintf("($%d, $%d, 'blob', 'originals/expiry/bulk.jpg', $%d, 'bulk.jpg', 1024, 'image/jpeg', 'image', 0, 0, now(), 'import', now() - make_interval(days => 31))",
+		values = append(values, fmt.Sprintf("($%d, $%d, 'blob', 'originals/expiry/bulk.jpg', $%d, 'bulk.jpg', 1024, 'image/jpeg', 'image', 0, 0, now(), 'import', now() - make_interval(days => 31), 'trashed')",
 			len(args)+1, len(args)+2, len(args)+3))
 		args = append(args, uuid.MustParse("00000000-0000-0000-0004-"+fixedHex12(i)), owner, "bulk-checksum-"+fixedHex12(i))
 	}
@@ -421,7 +421,7 @@ func TestExpiryBatchLimit(t *testing.T) {
 		INSERT INTO assets (
 			id, owner_id, storage_kind, file_path, checksum, original_filename,
 			file_size, mime_type, media_kind, width, height, taken_at,
-			taken_at_source, deleted_at
+			taken_at_source, deleted_at, status
 		) VALUES `+strings.Join(values, ", "), args...); err != nil {
 		t.Fatalf("insert bulk expired rows: %v", err)
 	}
@@ -495,7 +495,7 @@ func TestExpiryCleanDatabaseIsNoop(t *testing.T) {
 	owner := e.insertUser(t, 1)
 	live := e.insertAsset(t, owner, 1, "make_interval(mins => 0)")
 	if _, err := e.pool.Exec(context.Background(),
-		"UPDATE assets SET deleted_at = NULL WHERE id = $1", live); err != nil {
+		"UPDATE assets SET deleted_at = NULL, status = 'live' WHERE id = $1", live); err != nil {
 		t.Fatalf("un-trash the fixture row: %v", err)
 	}
 

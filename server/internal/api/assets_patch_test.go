@@ -169,7 +169,7 @@ func TestPatchAssetDescription(t *testing.T) {
 
 	// A trashed asset stays editable like it stays readable: the edit
 	// lands on the row and resurfaces with the restore.
-	env.exec(t, "UPDATE assets SET deleted_at = now(), updated_at = now() WHERE id = $1", pgUUID(id))
+	env.exec(t, "UPDATE assets SET deleted_at = now(), status = 'trashed', updated_at = now() WHERE id = $1", pgUUID(id))
 	detail = env.patchAsset(t, env.cookie, id, map[string]any{"description": "kept over the trash"})
 	if detail.Description != "kept over the trash" {
 		t.Errorf("trashed detail description = %q, want the patched value", detail.Description)

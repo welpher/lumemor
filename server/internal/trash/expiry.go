@@ -18,10 +18,12 @@ package trash
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/welpher/lumemor/server/internal/db"
@@ -49,7 +51,7 @@ type ExpiryCounts struct {
 	FilesRemoved int
 }
 
-// RunExpiry purges the expired trash rows: rows whose deleted_at
+// RunExpiry purges the expired trash rows: rows whose deletion_at
 // fell past the instance's retention window (instance settings key
 // trash_retention_days, default 30). The retention window is read
 // once per run and parameterizes both the candidate listing and the
@@ -82,6 +84,14 @@ type ExpiryCounts struct {
 // is represented by its photo), so an announcement for one would be
 // noise no client can act on -- the row still goes, only the event
 // is suppressed. A nil bus publishes nothing.
+//
+// THE EXTERNAL ARM REMOVES THE SOURCE, and it does so BEFORE the row
+// delete (the same order the explicit delete pins): a file the
+// operating system refuses to remove must leave the record standing,
+// so the retry finds the row. A refusal therefore keeps the row and
+// the file, and the run logs it and moves on -- it does not fail the
+// whole sweep over one unmounted folder. A MISSING row (the rescan's
+// orphan mark) has no source to remove and purges its row alone.
 func RunExpiry(ctx context.Context, pool *pgxpool.Pool, dataDir string, bus *events.Bus) (ExpiryCounts, error) {
 	queries := dbgen.New(pool)
 
@@ -106,20 +116,23 @@ func RunExpiry(ctx context.Context, pool *pgxpool.Pool, dataDir string, bus *eve
 	for _, row := range rows {
 		assetID := uuid.UUID(row.ID.Bytes)
 
-		// The external arm: the
-		// only file of ours is the TRASH COPY the move semantics
-		// landed -- keyed by the asset id alone, so no reference
-		// count exists to take and the removal is unconditional. The
-		// source file the row carried before the move is the
-		// family's own and is never touched (the containment check
-		// inside the removal enforces that even against a corrupted
-		// row); an orphaned external (the rescan's vanish arm,
-		// trash_path NULL, its source file already gone) purges the
-		// row alone.
+		// The external arm: its own transaction first (the state lock,
+		// then the source removal, then the guarded delete), so the
+		// file goes only while the row is frozen. The row's stored
+		// trash_path is the HISTORICAL copy an older version moved
+		// into data/trash/<assetID>/; it is cleaned up after the
+		// commit like the derived trees, because it was the server's
+		// own file.
 		if row.StorageKind == dbgen.StorageKindExternal {
-			deleted, err := expireAsset(ctx, pool, row, int32(retention))
+			deleted, removedSource, err := expireExternalAsset(ctx, pool, row, int32(retention))
 			if err != nil {
-				return counts, fmt.Errorf("trash expiry: expire asset %s: %w", assetID, err)
+				// A refused source removal keeps the row and the file:
+				// the row retries next run, once the operator has
+				// fixed the permission. One folder must not stall the
+				// whole sweep.
+				slog.Error("trash expiry: an external source file could not be removed, the row stays",
+					"error", err, "asset_id", assetID, "path", row.FilePath)
+				continue
 			}
 			if deleted == 0 {
 				continue
@@ -135,9 +148,10 @@ func RunExpiry(ctx context.Context, pool *pgxpool.Pool, dataDir string, bus *eve
 				// failing the run here would only retry a no-op.
 				slog.Error("trash expiry: remove files of expired external asset", "error", err, "asset_id", assetID)
 			}
-			if trashPath != "" {
-				// The trash copy was this row's one file of ours; an
-				// orphan's purge removed none.
+			if removedSource || trashPath != "" {
+				// The source file this run removed, or the historical
+				// trash copy it cleaned: either way one file of the
+				// purge's left the disk.
 				counts.FilesRemoved++
 			}
 			if bus != nil && !row.IsComponent {
@@ -222,6 +236,91 @@ func RunExpiry(ctx context.Context, pool *pgxpool.Pool, dataDir string, bus *eve
 		}
 	}
 	return counts, nil
+}
+
+// expireExternalAsset purges one expired external row. The order is
+// the explicit delete's, and it is the opposite of the blob arm's on
+// purpose: the SOURCE file is the family's, so it goes before the row
+// -- a removal the operating system refuses must leave the record
+// standing, or the family loses its last trace of a photo that is
+// still on disk. So one transaction holds the state lock (a restore
+// racing the run waits, then finds nothing), the source removal, the
+// face cluster sweep and the guarded row delete; a refusal rolls the
+// whole thing back and the caller keeps the row for the next run.
+//
+// removedSource reports whether a file actually left the disk: false
+// for a MISSING orphan mark (its source went on its own, nothing to
+// remove) and for a row with no album root covering its path.
+func expireExternalAsset(ctx context.Context, pool *pgxpool.Pool, row dbgen.ListExpiredAssetsRow, retentionDays int32) (deleted int64, removedSource bool, err error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, false, fmt.Errorf("begin the external expiry transaction: %w", err)
+	}
+	// The rollback is a no-op after a successful commit.
+	defer func() { _ = tx.Rollback(ctx) }()
+	queries := dbgen.New(tx)
+
+	// The state lock first: the file removal below must not race a
+	// restore that would put the row back in the library.
+	_, err = queries.LockAssetForPurge(ctx, row.ID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// The row left (a purge or a restore raced the listing).
+			return 0, false, nil
+		}
+		return 0, false, fmt.Errorf("lock the expired external asset: %w", err)
+	}
+
+	// The source, against the roots the album rows name. A row inside
+	// the retention window's listing but with no root covering its
+	// path removes nothing -- the app was never given that folder --
+	// and a MISSING row removes nothing either: its mark says the app
+	// saw the file leave, so anything at that path now belongs to
+	// someone else (a returned file the next scan revives, or new
+	// bytes). Both purge their row alone.
+	roots, err := queries.ListAlbumRootsOfAsset(ctx, dbgen.ListAlbumRootsOfAssetParams{
+		AssetID:  row.ID,
+		FilePath: row.FilePath,
+	})
+	if err != nil {
+		return 0, false, fmt.Errorf("read the album roots of the expired asset: %w", err)
+	}
+	if row.Status != dbgen.AssetStatusMissing {
+		if err := storage.RemoveExternalSourceFileAmong(roots, row.FilePath); err != nil {
+			return 0, false, fmt.Errorf("remove the source file: %w", err)
+		}
+		removedSource = len(roots) > 0
+	}
+
+	if err := queries.RehomeClusterRepresentatives(ctx, dbgen.RehomeClusterRepresentativesParams{
+		AssetID: row.ID,
+	}); err != nil {
+		return 0, false, fmt.Errorf("rehome the clusters of the asset's faces: %w", err)
+	}
+	if err := queries.DissolveVacatedClusters(ctx, dbgen.DissolveVacatedClustersParams{
+		AssetID: row.ID,
+	}); err != nil {
+		return 0, false, fmt.Errorf("dissolve the clusters the asset's faces held: %w", err)
+	}
+
+	deleted, err = queries.ExpireAsset(ctx, dbgen.ExpireAssetParams{
+		ID:            row.ID,
+		RetentionDays: retentionDays,
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	if deleted == 0 {
+		// Restored or already purged concurrently: nothing happened,
+		// and the rollback undoes the sweep. The source was already
+		// removed, which the caller's counts deliberately do not
+		// claim (they count purged rows).
+		return 0, false, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, false, fmt.Errorf("commit the asset expiry: %w", err)
+	}
+	return deleted, removedSource, nil
 }
 
 // expireAsset purges one expired row inside a transaction that also

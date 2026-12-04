@@ -68,6 +68,7 @@
   "asset_metadata_write_failed": "The file could not be updated; nothing changed.",
   "asset_write_unavailable_note": "The app may not modify this file.",
   "asset_restore_move_failed": "The file could not be moved back to its original location.",
+  "asset_source_delete_failed": "The file could not be deleted. Check the app's permission for that folder.",
   "asset_component_conflict": "This Live Photo's motion video is in the trash. Restore or remove it, then upload the Live Photo again.",
   "rebuild_not_running": "No derivative rebuild is in flight to stop.",
   "job_not_cancellable": "This run has already finished and cannot be cancelled.",

@@ -70,7 +70,7 @@ func (e *env) riverJobTotal(t *testing.T, id uuid.UUID) int {
 func (e *env) softDeleteAsset(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	if _, err := e.pool.Exec(context.Background(),
-		`UPDATE assets SET deleted_at = now() WHERE id = $1`, id); err != nil {
+		`UPDATE assets SET deleted_at = now(), status = 'trashed' WHERE id = $1`, id); err != nil {
 		t.Fatalf("soft delete asset %s: %v", id, err)
 	}
 }
