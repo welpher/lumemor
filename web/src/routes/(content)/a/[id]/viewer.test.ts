@@ -927,13 +927,151 @@ test("a viewer's bar keeps the per-user favorite, never the owner-only trash; th
 	flushSync();
 });
 
+/** A membership as the asset detail serves it (the AssetAlbumRef shape). */
+function membership(overrides: Record<string, unknown>): Record<string, unknown> {
+	return {
+		id: 'al-src',
+		title: 'Album al-src',
+		type: 'directory',
+		callerRole: 'owner',
+		sourceWritable: true,
+		allowAppWrites: true,
+		...overrides
+	};
+}
+
+/**
+ * Mounts the viewer for a2 with one album answer and returns the bar's
+ * trash-or-restore button (or throws when neither renders).
+ */
+async function barForMemberships(albums: Record<string, unknown>[], detail: Record<string, unknown> = {}) {
+	const { app } = mountViewer('a2', [
+		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!, { albums, ...detail }))),
+		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
+	]);
+	await settle();
+	return {
+		app,
+		trashButton: () => barButton('Trash'),
+		restoreButton: () => barButton('Restore')
+	};
+}
+
+test('A1: a read-only source renders no delete button at all', async () => {
+	// The capability does not exist: the source cannot take the
+	// application's write, so a grey button would promise an action
+	// the app can never perform. The server's answer for the
+	// membership is `deletable: false` -- the "no capability" arm,
+	// distinct from the switch-off arm below.
+	const { app, trashButton, restoreButton } = await barForMemberships([
+		membership({ id: 'ro-1', title: 'Family vault', sourceWritable: false, deletable: false })
+	]);
+	expect(() => barButton('Favorite')).not.toThrow();
+	expect(trashButton).toThrow();
+	expect(restoreButton).toThrow();
+	unmount(app);
+	flushSync();
+});
+
+test('A1: a read-only source renders no delete button even when its switch reads on', async () => {
+	// The probe fact alone refuses: `allowAppWrites` may be stored
+	// true on a read-only source, but the derived `deletable` stays
+	// false -- the deletion chain folds them, and the client reads
+	// only the fold.
+	const { app, trashButton } = await barForMemberships([
+		membership({ id: 'ro-1', sourceWritable: false, allowAppWrites: true, deletable: false })
+	]);
+	expect(trashButton).toThrow();
+	unmount(app);
+	flushSync();
+});
+
+test('A2: a writable source with the switch off keeps the button grey and names the reason', async () => {
+	// The capability exists, this caller may not use it: the button
+	// stays visible and disabled. aria-disabled (not the native
+	// attribute) keeps it focusable so the reason reaches keyboard
+	// and screen-reader users.
+	const { app, trashButton } = await barForMemberships([
+		membership({ id: 'rw-off', sourceWritable: true, allowAppWrites: false, deletable: false })
+	]);
+	const trash = trashButton();
+	expect(trash.getAttribute('aria-disabled')).toBe('true');
+	expect(trash.getAttribute('title')).toBe('The app may not modify this file.');
+	// The grey pair is the disabled arm's whole class addition (the
+	// base class carries `disabled:opacity-55`, so the bare token is
+	// no evidence).
+	expect(trash.className).toContain('opacity-55 cursor-not-allowed');
+	unmount(app);
+	flushSync();
+});
+
+test('A3: a writable source with the switch on renders a working delete button', async () => {
+	const { app, trashButton, restoreButton } = await barForMemberships([
+		membership({ id: 'rw-on', sourceWritable: true, allowAppWrites: true, deletable: true })
+	]);
+	const trash = trashButton();
+	expect(trash.getAttribute('aria-disabled')).toBe('false');
+	expect(trash.getAttribute('title')).toBe('Trash');
+	expect(trash.className).not.toContain('opacity-55 cursor-not-allowed');
+	expect(restoreButton).toThrow();
+	unmount(app);
+	flushSync();
+});
+
+test('A4: a trashed photo always renders Restore, whatever the membership says', async () => {
+	// The restore is the only way back out of the trash: it does not
+	// read the delete grant at all (the album's verdict governs the
+	// delete, never the way back).
+	const { app, trashButton, restoreButton } = await barForMemberships(
+		[membership({ id: 'ro-1', sourceWritable: false, deletable: false })],
+		{ isTrashed: true }
+	);
+	const restore = restoreButton();
+	expect(restore.getAttribute('aria-disabled')).toBe('false');
+	expect(trashButton).toThrow();
+	unmount(app);
+	flushSync();
+});
+
+test('A4: a trashed photo with no album rows at all still renders Restore', async () => {
+	// The trash record keeps its live album rows; a hairier case is a
+	// trashed row whose memberships answer nothing. The restore arm
+	// alone must survive `deleteCapable` being false.
+	const { app, trashButton, restoreButton } = await barForMemberships([], { isTrashed: true });
+	expect(() => restoreButton()).not.toThrow();
+	expect(trashButton).toThrow();
+	unmount(app);
+	flushSync();
+});
+
+test('A5: a non-owner never sees the delete button, in any membership shape', async () => {
+	// The viewer's memberships carry no `deletable` at all (the
+	// contract omits the field on a sharee's entry), and the owner
+	// gate refuses independently.
+	const { app, trashButton, restoreButton } = await barForMemberships(
+		[
+			membership({
+				id: 'sh-1',
+				callerRole: 'viewer',
+				sourceWritable: true,
+				allowAppWrites: false,
+				deletable: undefined
+			})
+		],
+		{ ownerId: '0192f4a1-5b6c-7d8e-9f0a-2b3c4d5e6f70' }
+	);
+	expect(() => barButton('Favorite')).not.toThrow();
+	expect(trashButton).toThrow();
+	expect(restoreButton).toThrow();
+	unmount(app);
+	flushSync();
+});
+
 test("the sync album's own photos ARE deletable; only the read-only directory's are not", async () => {
-	// The owner's settled semantics (2026-11-16): the sync card's
-	// blobs are the application's own -- its photos ARE deletable
-	// (the card itself is not, and never was). The read-only
-	// directory source is the one arm with no delete: its photo is
-	// the scan's verdict alone, the source cannot take the
-	// application's writes.
+	// The sync card's blobs are the application's own -- its photos
+	// ARE deletable (the card itself is not, and never was). The
+	// read-only directory source is the one arm with no affordance:
+	// its photo is the scan's verdict alone.
 	const syncOnly = [
 		{
 			id: 'sync-1',
@@ -978,13 +1116,7 @@ test("the sync album's own photos ARE deletable; only the read-only directory's 
 	]);
 	await settle();
 	expect(() => barButton('Favorite')).not.toThrow();
-	// The delete stays visible but disabled (a grey button): the
-	// capability exists, this source cannot take it.
-	const readOnlyTrash = barButton('Trash');
-	expect(readOnlyTrash.getAttribute('aria-disabled')).toBe('true');
-	// The reason rides the title (focusable, not a native disabled
-	// button): the mouse and the keyboard both learn why.
-	expect(readOnlyTrash.getAttribute('title')).toBe('The app may not modify this file.');
+	expect(() => barButton('Trash')).toThrow();
 	unmount(vault);
 	flushSync();
 
