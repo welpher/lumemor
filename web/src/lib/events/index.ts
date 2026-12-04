@@ -255,7 +255,11 @@ const ASSET_EVENT_NAMES: readonly AssetEventName[] = [
 
 const JOB_EVENT_NAMES: readonly JobEventName[] = ['job.started', 'job.progress', 'job.finished'];
 
-const JOB_RUN_STATES: readonly JobRunState[] = ['queued', 'running', 'succeeded', 'failed'];
+// The run lifecycle states a job event may announce. `cancelled` is
+// on the list because the run's own close publishes it (E41's state,
+// E49's cancel receipt): a parser that dropped it would silently
+// swallow the one event the models band's cancel waits for.
+const JOB_RUN_STATES: readonly JobRunState[] = ['queued', 'running', 'succeeded', 'failed', 'cancelled'];
 
 const PERSON_EVENT_NAMES: readonly PersonEventName[] = [
 	'person.labeled',

@@ -48,6 +48,7 @@
 	} from '$lib/api/models';
 	import { getModelSettings, saveModelSettings, type ModelSettings } from '$lib/api/adminSettings';
 	import type { JobRun } from '$lib/api/jobruns';
+	import { cancelJobRun } from '$lib/api/jobruns';
 	import { formatMegabytes } from '$lib/format';
 	import { subscribeJobEvents } from '$lib/events';
 	import { resolveErrorText } from '$lib/i18n/errors';
@@ -122,6 +123,15 @@
 	let downloading = $state(false);
 	/** The download trigger's failure (the POST, not the run). */
 	let downloadErrorKey = $state('');
+	/** The cancel's local intent (E49): the button's pressed state and
+	 * its disabled label. It does NOT survive a refresh -- the contract
+	 * exposes no `stopRequested`, so the server cannot tell the page it
+	 * was already asked; the band's own run state is the truth after a
+	 * reload. */
+	let cancelling = $state(false);
+	/** The cancel's refusal (a 409: the run finished between the
+	 * listing and the click). Rendered inline on the band. */
+	let cancelErrorKey = $state('');
 
 	// The switch dialog's state: the slot it is open for, the
 	// selection (the select's value: an official entry id or a
@@ -192,6 +202,15 @@
 			models = outcome.models;
 			slots = outcome.slots;
 			official = outcome.official;
+			// A new run (or none) drops the old run's cancel intent: the
+			// "cancelling…" label belongs to the run it was pressed on. The
+			// refusal line is NOT cleared here -- a 409 is exactly the case
+			// where the refetch retires the run, so clearing it would erase
+			// the message before it could be read. It clears on the next
+			// cancel attempt or the next download.
+			if (outcome.download?.id !== download?.id) {
+				cancelling = false;
+			}
 			download = outcome.download;
 			if (sources.ok) {
 				// The sources footer's summary renders from the read;
@@ -212,6 +231,15 @@
 
 	// The SSE convergence of the download run: progress events update
 	// the run in place, any start/finish converges through a refetch.
+	//
+	// THE FINISHED EVENT CARRIES THE ENDING (E49, web-ia §7.45's model
+	// download ruling): the 204 a cancel returns is only the flag's
+	// receipt, so a cancellation is CLAIMED here or nowhere. A
+	// `cancelled` for this run that the page asked for toasts and
+	// clears the intent; a `succeeded` winning the race clears the
+	// intent silently (the download really finished -- saying
+	// "cancelled" would be a lie), and a cancelled run the page did not
+	// ask for (another tab, a restart) still clears the local label.
 	$effect(() => {
 		return subscribeJobEvents((event) => {
 			if (event.kind !== 'model_download') {
@@ -229,6 +257,19 @@
 					};
 				}
 				return;
+			}
+			if (event.name === 'job.finished') {
+				const mine = download !== null && download.id === event.jobRunId;
+				const askedToCancel = cancelling;
+				// The intent never outlives the run it named: whatever
+				// the ending, the button's label is no longer honest.
+				cancelling = false;
+				if (mine && event.state === 'cancelled' && askedToCancel) {
+					// The partial file stays: the download service's
+					// verified skip picks the retry up where this left
+					// off, which is what the string promises.
+					toast($_('admin_models_download_cancelled'));
+				}
 			}
 			retryTick += 1;
 		});
@@ -294,6 +335,9 @@
 		}
 		downloading = true;
 		downloadErrorKey = '';
+		// A fresh download starts with no refusal standing from the
+		// previous run's cancel.
+		cancelErrorKey = '';
 		const outcome = await startModelDownload();
 		downloading = false;
 		if (outcome.ok) {
@@ -301,6 +345,38 @@
 			return;
 		}
 		downloadErrorKey = outcome.errorKey;
+	}
+
+	/**
+	 * The band's cancel (E49): one button for the GROUP, because the
+	 * four cards' downloads are one run with one id -- four bundled
+	 * cancels would be four buttons aiming at the same run, which is
+	 * the misleading shape the pin rejects.
+	 *
+	 * The 204 is the flag's RECEIPT, not the ending: the button greys
+	 * into "cancelling…" and nothing is claimed until the run's own
+	 * `job.finished` arrives (the SSE handler above). A 409 means the
+	 * run finished between the listing and the click -- it lands inline
+	 * and the listing is re-read, so the band stops offering an action
+	 * on a run that is over.
+	 */
+	async function cancelDownload(): Promise<void> {
+		const run = download;
+		if (run === null || cancelling) {
+			return;
+		}
+		cancelling = true;
+		cancelErrorKey = '';
+		const outcome = await cancelJobRun(run.id);
+		if (outcome.ok) {
+			return;
+		}
+		cancelling = false;
+		cancelErrorKey =
+			outcome.errorKey === 'job_not_cancellable' ? 'admin_models_download_cancel_finished' : outcome.errorKey;
+		if (outcome.errorKey === 'job_not_cancellable') {
+			retryTick += 1;
+		}
 	}
 
 	/** The slot's state row, or a synthesized unfilled row. */
@@ -871,18 +947,33 @@
 				aria-live="polite"
 			>
 				{#if downloadActive}
-					<p
-						class="models__progress-state font-body font-medium text-[14px] leading-[1.4] text-text tabular-nums"
-					>
-						{download?.state === 'queued'
-							? $_('admin_models_download_queued')
-							: $_('admin_models_download_progress', {
-									values: {
-										done: formatMegabytes(download?.done ?? 0),
-										total: formatMegabytes(download?.total ?? 0)
-									}
-								})}
-					</p>
+					<div class="models__progress-head flex flex-wrap items-baseline justify-between gap-2">
+						<p
+							class="models__progress-state m-0 font-body font-medium text-[14px] leading-[1.4] text-text tabular-nums"
+						>
+							{download?.state === 'queued'
+								? $_('admin_models_download_queued')
+								: $_('admin_models_download_progress', {
+										values: {
+											done: formatMegabytes(download?.done ?? 0),
+											total: formatMegabytes(download?.total ?? 0)
+										}
+									})}
+						</p>
+						<!-- The group's ONE cancel (E49): the four cards are one
+						     run, so the affordance lives on the band and nowhere
+						     else. The 204 only greys the button; the toast waits
+						     for the run's own cancelled event. -->
+						<Button
+							variant="ghost"
+							disabled={cancelling}
+							onclick={() => void cancelDownload()}
+							data-testid="models-download-cancel"
+						>
+							<X size={18} aria-hidden="true" />
+							{cancelling ? $_('admin_models_download_cancelling') : $_('admin_models_download_cancel')}
+						</Button>
+					</div>
 					<div
 						class="models__progress w-full h-2 bg-accent-soft rounded-control overflow-hidden animate-progress-in"
 						role="progressbar"
@@ -910,6 +1001,19 @@
 					</Button>
 				{/if}
 			</section>
+		{/if}
+
+		<!-- The cancel's refusal lives OUTSIDE the band: a 409 means the
+		     run just ended, so the band retires on the refetch while the
+		     line that says why must survive it. -->
+		{#if cancelErrorKey !== ''}
+			<p
+				class="models__cancel-error m-0 font-body font-medium text-[13px] leading-[1.4] text-danger-text"
+				role="alert"
+				data-testid="models-download-cancel-error"
+			>
+				{errorText(cancelErrorKey)}
+			</p>
 		{/if}
 
 		<!-- The four switchable cards, one per pipeline slot. -->

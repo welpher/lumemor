@@ -269,6 +269,30 @@ test('malformed job blocks are ignored, not dispatched', () => {
 	unsubscribe();
 });
 
+test('a cancelled finish reaches its listener: the state is in the run lifecycle', () => {
+	// The one event the download band's cancel waits for. A parser that
+	// dropped `cancelled` would make the cancel receipt unobservable --
+	// the button would grey out and never resolve.
+	const seen: unknown[] = [];
+	const unsubscribe = subscribeJobEvents((event) => seen.push(event));
+
+	MockEventSource.instances[0]?.emit('job.finished', jobPayload({ state: 'cancelled', done: '150000000' }), 9);
+
+	expect(seen).toEqual([
+		{
+			id: 9,
+			name: 'job.finished',
+			jobRunId: '0192f8a1-0b1c-2d3e-4f5a-6b7c8d9e0f10',
+			kind: 'model_download',
+			total: 400371536,
+			done: 150000000,
+			failed: 0,
+			state: 'cancelled'
+		}
+	]);
+	unsubscribe();
+});
+
 /** One well-formed job payload with per-test overrides. */
 function jobPayload(overrides: Record<string, unknown> = {}): Record<string, string> {
 	return {
