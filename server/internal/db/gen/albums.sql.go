@@ -286,23 +286,17 @@ func (q *Queries) DeleteAlbumCoverPicks(ctx context.Context, albumID pgtype.UUID
 	return err
 }
 
-const deleteAlbumCoverWeek = `-- name: DeleteAlbumCoverWeek :exec
-DELETE FROM album_cover_week_picks
+const deleteAlbumCoverSample = `-- name: DeleteAlbumCoverSample :exec
+DELETE FROM album_cover_sample_picks
 WHERE album_id = $1
-  AND iso_week = $2
 `
 
-type DeleteAlbumCoverWeekParams struct {
-	AlbumID pgtype.UUID `json:"album_id"`
-	IsoWeek string      `json:"iso_week"`
-}
-
-// The frozen group's reset: used when the album's sampling can no
-// longer be filled from its pool (the group is shorter than the
-// frame count and no candidate remains), so the next read samples
-// afresh instead of rendering a stale short group forever.
-func (q *Queries) DeleteAlbumCoverWeek(ctx context.Context, arg DeleteAlbumCoverWeekParams) error {
-	_, err := q.db.Exec(ctx, deleteAlbumCoverWeek, arg.AlbumID, arg.IsoWeek)
+// The sample group's replacement: the album's whole group goes before
+// a new one lands, so a shorter group never leaves a stale trailing
+// position. One album holds one group, so this is the group's own
+// reset -- not a history sweep by week.
+func (q *Queries) DeleteAlbumCoverSample(ctx context.Context, albumID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAlbumCoverSample, albumID)
 	return err
 }
 
@@ -734,25 +728,25 @@ func (q *Queries) InsertAlbumCoverPicks(ctx context.Context, arg InsertAlbumCove
 	return err
 }
 
-const insertAlbumCoverWeekPicks = `-- name: InsertAlbumCoverWeekPicks :exec
-INSERT INTO album_cover_week_picks (album_id, iso_week, position, asset_id)
+const insertAlbumCoverSamplePicks = `-- name: InsertAlbumCoverSamplePicks :exec
+INSERT INTO album_cover_sample_picks (album_id, sampled_week, position, asset_id)
 SELECT $1, $2, (picked.ord - 1)::smallint, picked.asset_id
 FROM unnest($3::uuid[]) WITH ORDINALITY AS picked (asset_id, ord)
 ON CONFLICT DO NOTHING
 `
 
-type InsertAlbumCoverWeekPicksParams struct {
-	AlbumID  pgtype.UUID   `json:"album_id"`
-	IsoWeek  string        `json:"iso_week"`
-	AssetIds []pgtype.UUID `json:"asset_ids"`
+type InsertAlbumCoverSamplePicksParams struct {
+	AlbumID     pgtype.UUID   `json:"album_id"`
+	SampledWeek string        `json:"sampled_week"`
+	AssetIds    []pgtype.UUID `json:"asset_ids"`
 }
 
-// The automatic group's frozen rows: the resolver's sampling lands at
-// the week's positions. ON CONFLICT keeps two concurrent resolutions
-// of the same week convergent -- both computed the same deterministic
-// sampling, so the first write wins without an error.
-func (q *Queries) InsertAlbumCoverWeekPicks(ctx context.Context, arg InsertAlbumCoverWeekPicksParams) error {
-	_, err := q.db.Exec(ctx, insertAlbumCoverWeekPicks, arg.AlbumID, arg.IsoWeek, arg.AssetIds)
+// The sample group's rows: the resolver's sampling lands at the week's
+// positions. ON CONFLICT keeps two concurrent resolutions of the same
+// album convergent -- both computed the same deterministic sampling,
+// so the first write wins without an error.
+func (q *Queries) InsertAlbumCoverSamplePicks(ctx context.Context, arg InsertAlbumCoverSamplePicksParams) error {
+	_, err := q.db.Exec(ctx, insertAlbumCoverSamplePicks, arg.AlbumID, arg.SampledWeek, arg.AssetIds)
 	return err
 }
 
@@ -765,10 +759,16 @@ ORDER BY album_id, position
 `
 
 // Cover stores (the cover-picker rework): the owner's ordered picks
-// and the automatic group's per-week frozen sampling. A cover is a
-// set of frames (four on the album card, six on the memory band),
-// so both stores are row-per-frame keyed by position -- the order is
-// the render order and never re-sorted by the reads.
+// and the automatic group's sampling. A cover is a set of frames
+// (four on the album card, six on the memory band), so both stores
+// are row-per-frame keyed by position -- the order is the render
+// order and never re-sorted by the reads.
+//
+// The sample store is ONE GROUP PER ALBUM (E49): `sampled_week` says
+// which week the group was sampled in, never which group to read --
+// the reader asks for the current week and a stale row reads as no
+// row. There is no past-week history to page through and nothing to
+// sweep.
 // The pinned cover sets of the given albums, in pick order. A picked
 // frame the caller cannot see (trashed, archived, moved out of the
 // album) is not filtered here: the caller needs the stored list to
@@ -783,48 +783,6 @@ func (q *Queries) ListAlbumCoverPicks(ctx context.Context, albumIds []pgtype.UUI
 	var items []AlbumCoverPick
 	for rows.Next() {
 		var i AlbumCoverPick
-		if err := rows.Scan(&i.AlbumID, &i.Position, &i.AssetID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAlbumCoverWeekPicks = `-- name: ListAlbumCoverWeekPicks :many
-SELECT album_id, position, asset_id
-FROM album_cover_week_picks
-WHERE album_id = ANY($1::uuid[])
-  AND iso_week = $2
-ORDER BY album_id, position
-`
-
-type ListAlbumCoverWeekPicksParams struct {
-	AlbumIds []pgtype.UUID `json:"album_ids"`
-	IsoWeek  string        `json:"iso_week"`
-}
-
-type ListAlbumCoverWeekPicksRow struct {
-	AlbumID  pgtype.UUID `json:"album_id"`
-	Position int16       `json:"position"`
-	AssetID  pgtype.UUID `json:"asset_id"`
-}
-
-// The frozen automatic groups of the given albums for one ISO week,
-// in the order the sampling stored. A missing album has no row for
-// the week yet (the resolver samples and stores one).
-func (q *Queries) ListAlbumCoverWeekPicks(ctx context.Context, arg ListAlbumCoverWeekPicksParams) ([]ListAlbumCoverWeekPicksRow, error) {
-	rows, err := q.db.Query(ctx, listAlbumCoverWeekPicks, arg.AlbumIds, arg.IsoWeek)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListAlbumCoverWeekPicksRow
-	for rows.Next() {
-		var i ListAlbumCoverWeekPicksRow
 		if err := rows.Scan(&i.AlbumID, &i.Position, &i.AssetID); err != nil {
 			return nil, err
 		}
@@ -1032,14 +990,14 @@ func (q *Queries) ListAlbumLiveCoverPool(ctx context.Context, arg ListAlbumLiveC
 	return items, nil
 }
 
-const listAlbumLiveCoverWeekPicks = `-- name: ListAlbumLiveCoverWeekPicks :many
+const listAlbumLiveCoverSamplePicks = `-- name: ListAlbumLiveCoverSamplePicks :many
 SELECT picks.album_id, picks.position, picks.asset_id
-FROM album_cover_week_picks picks
+FROM album_cover_sample_picks picks
 JOIN albums al ON al.id = picks.album_id
 JOIN album_items ai ON ai.album_id = picks.album_id AND ai.asset_id = picks.asset_id
 JOIN assets a ON a.id = picks.asset_id
 WHERE picks.album_id = ANY($1::uuid[])
-  AND picks.iso_week = $2
+  AND picks.sampled_week = $2
   AND a.deleted_at IS NULL
   AND (al.type <> 'memory' OR a.is_hidden = false)
   AND a.is_component = false
@@ -1051,32 +1009,34 @@ WHERE picks.album_id = ANY($1::uuid[])
 ORDER BY picks.album_id, picks.position
 `
 
-type ListAlbumLiveCoverWeekPicksParams struct {
-	AlbumIds []pgtype.UUID `json:"album_ids"`
-	IsoWeek  string        `json:"iso_week"`
-	UserID   pgtype.UUID   `json:"user_id"`
+type ListAlbumLiveCoverSamplePicksParams struct {
+	AlbumIds    []pgtype.UUID `json:"album_ids"`
+	SampledWeek string        `json:"sampled_week"`
+	UserID      pgtype.UUID   `json:"user_id"`
 }
 
-type ListAlbumLiveCoverWeekPicksRow struct {
+type ListAlbumLiveCoverSamplePicksRow struct {
 	AlbumID  pgtype.UUID `json:"album_id"`
 	Position int16       `json:"position"`
 	AssetID  pgtype.UUID `json:"asset_id"`
 }
 
-// The LIVE subset of the given albums' frozen weekly groups, in the
-// order the sampling stored: the same renderable predicate the
-// pins run, because a week's cell dies exactly like a pin's -- the
-// frame leaves the album, is trashed, archived (on a memory) or
-// belongs to another account's sight.
-func (q *Queries) ListAlbumLiveCoverWeekPicks(ctx context.Context, arg ListAlbumLiveCoverWeekPicksParams) ([]ListAlbumLiveCoverWeekPicksRow, error) {
-	rows, err := q.db.Query(ctx, listAlbumLiveCoverWeekPicks, arg.AlbumIds, arg.IsoWeek, arg.UserID)
+// The LIVE subset of the given albums' sampled groups for one week,
+// in the order the sampling stored: the same renderable predicate
+// the pins run, because a sample's cell dies exactly like a pin's --
+// the frame leaves the album, is trashed, archived (on a memory) or
+// belongs to another account's sight. The week predicate is the
+// staleness test itself: a group sampled in an earlier week answers
+// nothing here, and the resolver re-samples and replaces it whole.
+func (q *Queries) ListAlbumLiveCoverSamplePicks(ctx context.Context, arg ListAlbumLiveCoverSamplePicksParams) ([]ListAlbumLiveCoverSamplePicksRow, error) {
+	rows, err := q.db.Query(ctx, listAlbumLiveCoverSamplePicks, arg.AlbumIds, arg.SampledWeek, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAlbumLiveCoverWeekPicksRow
+	var items []ListAlbumLiveCoverSamplePicksRow
 	for rows.Next() {
-		var i ListAlbumLiveCoverWeekPicksRow
+		var i ListAlbumLiveCoverSamplePicksRow
 		if err := rows.Scan(&i.AlbumID, &i.Position, &i.AssetID); err != nil {
 			return nil, err
 		}

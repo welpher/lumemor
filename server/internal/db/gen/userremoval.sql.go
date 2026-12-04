@@ -80,12 +80,11 @@ func (q *Queries) DisposalSyncAlbum(ctx context.Context, ownerID pgtype.UUID) (p
 
 const dropCollidingAlbumCoverPicks = `-- name: DropCollidingAlbumCoverPicks :exec
 
-DELETE FROM album_cover_week_picks drops
+DELETE FROM album_cover_sample_picks drops
 WHERE drops.asset_id = $1
   AND EXISTS (
-      SELECT 1 FROM album_cover_week_picks kept
+      SELECT 1 FROM album_cover_sample_picks kept
       WHERE kept.album_id = drops.album_id
-        AND kept.iso_week = drops.iso_week
         AND kept.asset_id = $2
   )
 `
@@ -96,7 +95,7 @@ type DropCollidingAlbumCoverPicksParams struct {
 }
 
 // A folded duplicate that sits in a cover set hands its cell to the
-// surviving row: the pin's store and the week store both name asset
+// surviving row: the pin's store and the sample store both name asset
 // ids directly. The colliding-cell statements run FIRST and drop the
 // duplicate's cell in every set that already holds the survivor (the
 // two copies of one photo cannot hold two positions of the same
@@ -511,19 +510,19 @@ func (q *Queries) MoveAlbumCoverPicks(ctx context.Context, arg MoveAlbumCoverPic
 	return err
 }
 
-const moveAlbumCoverWeekPicks = `-- name: MoveAlbumCoverWeekPicks :exec
-UPDATE album_cover_week_picks
+const moveAlbumCoverSamplePicks = `-- name: MoveAlbumCoverSamplePicks :exec
+UPDATE album_cover_sample_picks
 SET asset_id = $1
 WHERE asset_id = $2
 `
 
-type MoveAlbumCoverWeekPicksParams struct {
+type MoveAlbumCoverSamplePicksParams struct {
 	ToAsset   pgtype.UUID `json:"to_asset"`
 	FromAsset pgtype.UUID `json:"from_asset"`
 }
 
-func (q *Queries) MoveAlbumCoverWeekPicks(ctx context.Context, arg MoveAlbumCoverWeekPicksParams) error {
-	_, err := q.db.Exec(ctx, moveAlbumCoverWeekPicks, arg.ToAsset, arg.FromAsset)
+func (q *Queries) MoveAlbumCoverSamplePicks(ctx context.Context, arg MoveAlbumCoverSamplePicksParams) error {
+	_, err := q.db.Exec(ctx, moveAlbumCoverSamplePicks, arg.ToAsset, arg.FromAsset)
 	return err
 }
 

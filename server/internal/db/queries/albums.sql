@@ -215,10 +215,16 @@ WHERE al.type IN ('memory', 'directory')
 ORDER BY arm_rank, sort_at DESC, id DESC;
 
 -- Cover stores (the cover-picker rework): the owner's ordered picks
--- and the automatic group's per-week frozen sampling. A cover is a
--- set of frames (four on the album card, six on the memory band),
--- so both stores are row-per-frame keyed by position -- the order is
--- the render order and never re-sorted by the reads.
+-- and the automatic group's sampling. A cover is a set of frames
+-- (four on the album card, six on the memory band), so both stores
+-- are row-per-frame keyed by position -- the order is the render
+-- order and never re-sorted by the reads.
+--
+-- The sample store is ONE GROUP PER ALBUM (E49): `sampled_week` says
+-- which week the group was sampled in, never which group to read --
+-- the reader asks for the current week and a stale row reads as no
+-- row. There is no past-week history to page through and nothing to
+-- sweep.
 
 -- name: ListAlbumCoverPicks :many
 -- The pinned cover sets of the given albums, in pick order. A picked
@@ -229,16 +235,6 @@ ORDER BY arm_rank, sort_at DESC, id DESC;
 SELECT album_id, position, asset_id
 FROM album_cover_picks
 WHERE album_id = ANY(sqlc.arg('album_ids')::uuid[])
-ORDER BY album_id, position;
-
--- name: ListAlbumCoverWeekPicks :many
--- The frozen automatic groups of the given albums for one ISO week,
--- in the order the sampling stored. A missing album has no row for
--- the week yet (the resolver samples and stores one).
-SELECT album_id, position, asset_id
-FROM album_cover_week_picks
-WHERE album_id = ANY(sqlc.arg('album_ids')::uuid[])
-  AND iso_week = sqlc.arg('iso_week')
 ORDER BY album_id, position;
 
 -- name: ListAlbumLiveCoverPicks :many
@@ -266,19 +262,21 @@ WHERE picks.album_id = ANY(sqlc.arg('album_ids')::uuid[])
   )
 ORDER BY picks.album_id, picks.position;
 
--- name: ListAlbumLiveCoverWeekPicks :many
--- The LIVE subset of the given albums' frozen weekly groups, in the
--- order the sampling stored: the same renderable predicate the
--- pins run, because a week's cell dies exactly like a pin's -- the
--- frame leaves the album, is trashed, archived (on a memory) or
--- belongs to another account's sight.
+-- name: ListAlbumLiveCoverSamplePicks :many
+-- The LIVE subset of the given albums' sampled groups for one week,
+-- in the order the sampling stored: the same renderable predicate
+-- the pins run, because a sample's cell dies exactly like a pin's --
+-- the frame leaves the album, is trashed, archived (on a memory) or
+-- belongs to another account's sight. The week predicate is the
+-- staleness test itself: a group sampled in an earlier week answers
+-- nothing here, and the resolver re-samples and replaces it whole.
 SELECT picks.album_id, picks.position, picks.asset_id
-FROM album_cover_week_picks picks
+FROM album_cover_sample_picks picks
 JOIN albums al ON al.id = picks.album_id
 JOIN album_items ai ON ai.album_id = picks.album_id AND ai.asset_id = picks.asset_id
 JOIN assets a ON a.id = picks.asset_id
 WHERE picks.album_id = ANY(sqlc.arg('album_ids')::uuid[])
-  AND picks.iso_week = sqlc.arg('iso_week')
+  AND picks.sampled_week = sqlc.arg('sampled_week')
   AND a.deleted_at IS NULL
   AND (al.type <> 'memory' OR a.is_hidden = false)
   AND a.is_component = false
@@ -328,24 +326,23 @@ INSERT INTO album_cover_picks (album_id, position, asset_id)
 SELECT sqlc.arg('album_id'), (picked.ord - 1)::smallint, picked.asset_id
 FROM unnest(sqlc.arg('asset_ids')::uuid[]) WITH ORDINALITY AS picked (asset_id, ord);
 
--- name: InsertAlbumCoverWeekPicks :exec
--- The automatic group's frozen rows: the resolver's sampling lands at
--- the week's positions. ON CONFLICT keeps two concurrent resolutions
--- of the same week convergent -- both computed the same deterministic
--- sampling, so the first write wins without an error.
-INSERT INTO album_cover_week_picks (album_id, iso_week, position, asset_id)
-SELECT sqlc.arg('album_id'), sqlc.arg('iso_week'), (picked.ord - 1)::smallint, picked.asset_id
+-- name: InsertAlbumCoverSamplePicks :exec
+-- The sample group's rows: the resolver's sampling lands at the week's
+-- positions. ON CONFLICT keeps two concurrent resolutions of the same
+-- album convergent -- both computed the same deterministic sampling,
+-- so the first write wins without an error.
+INSERT INTO album_cover_sample_picks (album_id, sampled_week, position, asset_id)
+SELECT sqlc.arg('album_id'), sqlc.arg('sampled_week'), (picked.ord - 1)::smallint, picked.asset_id
 FROM unnest(sqlc.arg('asset_ids')::uuid[]) WITH ORDINALITY AS picked (asset_id, ord)
 ON CONFLICT DO NOTHING;
 
--- name: DeleteAlbumCoverWeek :exec
--- The frozen group's reset: used when the album's sampling can no
--- longer be filled from its pool (the group is shorter than the
--- frame count and no candidate remains), so the next read samples
--- afresh instead of rendering a stale short group forever.
-DELETE FROM album_cover_week_picks
-WHERE album_id = sqlc.arg('album_id')
-  AND iso_week = sqlc.arg('iso_week');
+-- name: DeleteAlbumCoverSample :exec
+-- The sample group's replacement: the album's whole group goes before
+-- a new one lands, so a shorter group never leaves a stale trailing
+-- position. One album holds one group, so this is the group's own
+-- reset -- not a history sweep by week.
+DELETE FROM album_cover_sample_picks
+WHERE album_id = sqlc.arg('album_id');
 
 -- name: GetAlbumForCaller :one
 -- The album the caller may see, with the caller's role, the member

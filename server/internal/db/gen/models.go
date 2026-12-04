@@ -420,11 +420,11 @@ type AlbumCoverPick struct {
 	AssetID  pgtype.UUID `json:"asset_id"`
 }
 
-type AlbumCoverWeekPick struct {
-	AlbumID  pgtype.UUID `json:"album_id"`
-	IsoWeek  string      `json:"iso_week"`
-	Position int16       `json:"position"`
-	AssetID  pgtype.UUID `json:"asset_id"`
+type AlbumCoverSamplePick struct {
+	AlbumID     pgtype.UUID `json:"album_id"`
+	SampledWeek string      `json:"sampled_week"`
+	Position    int16       `json:"position"`
+	AssetID     pgtype.UUID `json:"asset_id"`
 }
 
 type AlbumItem struct {
