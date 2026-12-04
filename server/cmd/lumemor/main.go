@@ -178,12 +178,25 @@ func run(logger *slog.Logger) error {
 	// and the HTTP server start, on a quiet tree; its failure does not
 	// fail the boot, because the server is fully usable with a leaked
 	// file and the next boot retries.
+	//
+	// A REFUSED sweep is not a failed sweep: the function answers an
+	// error and removes nothing when an empty listing meets a full
+	// tree, which is what a database that lost its rows looks like.
+	// The boot stays non-blocking on purpose -- that instance is still
+	// usable, and locking the owner out of the UI they need to diagnose
+	// it would be the second harm, not the fix -- so the log line has
+	// to carry the whole story by itself: refused, why, scanned,
+	// removed 0.
 	orphans, err := maintenance.SweepOrphanOriginals(ctx, queries, cfg.DataDir,
 		orphanOriginalsMinAge, time.Now())
-	if err != nil {
+	switch {
+	case errors.Is(err, maintenance.ErrOrphanSweepRefused):
+		logger.Error("the boot orphan sweep was refused -- check whether the database lost its rows",
+			"error", err, "scanned", orphans.Scanned, "removed", orphans.Removed)
+	case err != nil:
 		logger.Error("orphan originals sweep failed", "error", err,
 			"scanned", orphans.Scanned, "removed", orphans.Removed)
-	} else {
+	default:
 		logger.Info("orphan originals swept",
 			"scanned", orphans.Scanned, "removed", orphans.Removed)
 	}

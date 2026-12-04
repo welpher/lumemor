@@ -40,6 +40,32 @@ type SweepResult struct {
 	Removed int
 }
 
+// orphanSweepEmptyLibraryFloor is the disk population above which an
+// empty blob-path listing stops reading as "a deployment with nothing
+// in it yet" and starts reading as "the database lost its rows".
+//
+// The sweep's premise is that any file the rows do not name is a leak:
+// an upload places its files before it commits, and an ambiguous
+// commit must not destroy bytes a durable row points at. That premise
+// holds only while the rows exist. A recreated database volume, a
+// mistaken deletion, a machine move that carried the photos but not
+// the database -- each answers an empty listing while the tree holds
+// a family's whole library, and the sweep would delete every original
+// with no confirmation and no copy. The floor separates the two
+// states by size alone: a new deployment is empty on disk too
+// (0 files), a test holds a handful, a real family library holds
+// thousands. Staying below the floor is not a verdict -- it is the
+// price of not needing an operator's answer to boot.
+const orphanSweepEmptyLibraryFloor = 100
+
+// ErrOrphanSweepRefused marks the empty-library refusal specifically,
+// apart from an ordinary sweep failure (an unwalkable tree, a broken
+// row query). The boot logs the two differently on purpose: a refusal
+// is the one case where "check whether the database lost its rows" is
+// the right thing to tell an operator, and a permission error dressed
+// in that sentence would send them looking in the wrong place.
+var ErrOrphanSweepRefused = errors.New("maintenance: orphan sweep refused")
+
 // SweepOrphanOriginals walks <dataDir>/originals and removes every
 // regular file that no blob row references and whose modification time
 // is at least minAge old. The age window is the sweep's whole safety
@@ -53,6 +79,12 @@ type SweepResult struct {
 // removable, which is exactly the leak the ambiguous-commit rule
 // accepts. Empty directories stay: they are cheap, and removing them
 // would need a second bottom-up pass for no storage gain.
+//
+// The sweep refuses outright when the rows say nothing exists while the
+// tree holds a library (see orphanSweepEmptyLibraryFloor): the premise
+// "unreferenced means leak" is only true while the rows are the whole
+// library, and a sweep that cannot tell a lost database from a leak
+// must leave the bytes for an operator to look at.
 //
 // now is injected so tests move the age window without sleeping; a nil
 // lister or an empty dataDir is a caller bug and fails loudly instead
@@ -75,6 +107,30 @@ func SweepOrphanOriginals(ctx context.Context, lister BlobPathLister, dataDir st
 	}
 
 	root := filepath.Join(dataDir, "originals")
+	// The empty-library gate: count the tree before deciding what is
+	// garbage. The walk below re-reads the same entries (one directory
+	// scan of the originals tree is not the sweep's cost; the removals
+	// are), but the count has to happen FIRST -- the gate's verdict is
+	// "remove nothing", and a verdict reached mid-walk would already
+	// have deleted files.
+	onDisk := 0
+	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type().IsRegular() {
+			onDisk++
+		}
+		return nil
+	}); err != nil {
+		return SweepResult{}, fmt.Errorf("maintenance: orphan sweep: count the originals: %w", err)
+	}
+	if len(paths) == 0 && onDisk > orphanSweepEmptyLibraryFloor {
+		return SweepResult{Scanned: onDisk}, fmt.Errorf("%w: no blob row names an original, while %d files sit in %s -- "+
+			"an empty or missing database would make this sweep delete every original; refusing until an operator looks",
+			ErrOrphanSweepRefused, onDisk, root)
+	}
+
 	result := SweepResult{}
 	var errs []error
 	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
