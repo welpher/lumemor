@@ -896,7 +896,9 @@ test.describe('the signed-in scenes', () => {
 		await expect(page.getByRole('status').filter({ hasText: 'Connection lost — reconnecting' })).toHaveCount(0);
 	});
 
-	test('scene 11b: a read-only source greys the time edit and the delete; a PNG offers neither', async ({ page }) => {
+	test('scene 11b: a read-only source greys the time edit and offers no delete; a PNG offers no time edit', async ({
+		page
+	}) => {
 		// A directory album over the read-only fixture mount: the
 		// creation probe answers sourceWritable false, so the app may
 		// not write the source files.
@@ -932,16 +934,21 @@ test.describe('the signed-in scenes', () => {
 		expect(detail.metadataSupported).toBe(true);
 		expect(detail.metadataWritable).toBe(false);
 
-		// The viewer: the time edit and the delete are visible but
-		// disabled, the reason in the accessible name's title.
+		// The viewer: the time edit and the delete answer differently, and
+		// the difference is the capability, not the permission. The time
+		// edit's capability exists (the format carries a capture time);
+		// only the write grant is missing, so it renders GREY with the
+		// reason in its title. The delete's capability does NOT exist
+		// here -- the source cannot take the application's write, so
+		// `deletable` is false and `sourceWritable` is false, and a grey
+		// button would promise something the app can never perform: the
+		// bar renders NO delete at all (PR #104's ruling).
 		await page.goto(`/a/${assetId}`);
 		await page.getByRole('button', { name: 'Photo information' }).click();
 		const editDate = page.getByRole('button', { name: 'Edit date' });
 		await expect(editDate).toBeVisible();
 		await expect(editDate).toHaveAttribute('aria-disabled', 'true');
-		const trash = page.getByRole('button', { name: 'Trash', exact: true });
-		await expect(trash).toBeVisible();
-		await expect(trash).toHaveAttribute('aria-disabled', 'true');
+		await expect(page.getByRole('button', { name: 'Trash', exact: true })).toHaveCount(0);
 
 		// A PNG (a managed original): no standard capture-time field,
 		// so the time entry does not exist at all -- and the managed
@@ -972,10 +979,14 @@ test.describe('the signed-in scenes', () => {
 		await page.goto(`/a/${png.id}`);
 		await page.getByRole('button', { name: 'Photo information' }).click();
 		await expect(page.getByRole('button', { name: 'Edit date' })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Trash', exact: true })).not.toHaveAttribute(
-			'aria-disabled',
-			'true'
-		);
+		// The managed original stays deletable: its home is the sync
+		// album (deletable by construction), so the capability exists
+		// and the grant is live -- the bar renders a working delete.
+		// (Asserted positively: `not.toHaveAttribute` would also pass
+		// on a button that never rendered.)
+		const pngTrash = page.getByRole('button', { name: 'Trash', exact: true });
+		await expect(pngTrash).toBeVisible();
+		await expect(pngTrash).toHaveAttribute('aria-disabled', 'false');
 	});
 
 	test('scene 12: signing out re-arms the route guard', async ({ page }) => {
