@@ -134,6 +134,13 @@ Future<TimelineRepository> pumpLumemor(
   /// The pair sheet's countdown reads this instead of the wall clock, so a
   /// test can expire a code on a known tick.
   DateTime Function()? clock,
+
+  /// Whether the launch state (brand §5.1) should still be on screen when
+  /// this helper returns. The default runs it out -- the 900ms beat, the
+  /// 250ms fade and the removal -- so every pre-existing test keeps seeing
+  /// the settled app. `test/launch_test.dart` passes false and pumps the
+  /// sequence itself.
+  bool skipLaunch = true,
 }) async {
   await prepareTestEnvironment();
   // Loading a font makes the engine announce a system-fonts change; let the
@@ -198,6 +205,17 @@ Future<TimelineRepository> pumpLumemor(
       child: LumemorApp(locale: locale),
     ),
   );
-  await tester.pumpAndSettle();
+  // The launch state is part of every boot, so the harness runs it out
+  // unless a test means to watch it: the 900ms beat, the 250ms fade, then
+  // the removal. `pumpAndSettle` alone would leave the overlay mounted
+  // forever -- its clock is timers, not frames -- so the settle below is
+  // what removes it. A test that watches the sequence gets one frame only,
+  // because settling would run the whole thing past it.
+  if (skipLaunch) {
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return resolved;
 }

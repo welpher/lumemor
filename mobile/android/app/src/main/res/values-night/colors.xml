@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch state's dark ground: the page role's Night, so a dark-mode
+     cold start never opens on a white flash. -->
+<resources>
+    <color name="launch_ground">#141A2E</color>
+</resources>

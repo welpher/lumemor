@@ -55,6 +55,32 @@ abstract final class LumemorPalette {
   static const qrInk = Color(0xFF000000);
 }
 
+/// The launch composition's four tile fills (brand §5.1, mobile IA §7.21).
+///
+/// These are the identity ASSET's own colours, verbatim from
+/// `web/static/brand/mark-on-light.svg` and `mark-on-dark.svg` -- the mark's
+/// violet and the mark's gold, which is not the palette's gold-600. They are
+/// deliberately not UI roles: the launch state consumes no control token,
+/// and no control consumes these.
+abstract final class LumemorMarkTiles {
+  /// Light: Violet 900 / Violet 700 / the mark's gold / the mark's violet,
+  /// in the composition's slot order (t1, t2, t3, t4).
+  static const List<Color> light = [
+    LumemorPalette.violet900, // #3F2B75
+    LumemorPalette.violet700, // #5B3FA0
+    Color(0xFFF5C518), // the mark's gold
+    Color(0xFF7E63C4), // the mark's fourth cell
+  ];
+
+  /// Dark: Cream / Gold 200 / the same gold / Cream (the mark-on-dark set).
+  static const List<Color> dark = [
+    LumemorPalette.creamText, // #F5EFE2
+    LumemorPalette.gold200, // #F7E7C8
+    Color(0xFFF5C518),
+    LumemorPalette.creamText,
+  ];
+}
+
 /// Layer 2: the semantic roles, one instance per theme.
 @immutable
 class LumemorColors {
