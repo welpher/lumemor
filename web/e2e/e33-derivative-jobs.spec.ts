@@ -14,7 +14,7 @@
 // THE SCENES (in order):
 //
 //  1. The administrator signs in through the form and lands on the
-//     settings page's collapsed index: seven folded cards, every
+//     settings page's collapsed index: eight folded cards, every
 //     summary naming its card's current value, no card open in the
 //     markup.
 //  2. The fold is a real fold: clicking a summary opens it, a
@@ -270,11 +270,11 @@ test('scene 1: sign in, then the settings page is the collapsed index', async ({
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(page).toHaveURL(/\/admin\/settings$/);
 
-	// The index: seven folded cards, none open in the markup, and
+	// The index: eight folded cards, none open in the markup, and
 	// every collapsed row naming its card's current value.
 	const cards = page.locator('details.settings__card');
-	await expect(cards).toHaveCount(7);
-	for (let i = 0; i < 7; i += 1) {
+	await expect(cards).toHaveCount(8);
+	for (let i = 0; i < 8; i += 1) {
 		await expect(cards.nth(i)).not.toHaveAttribute('open');
 	}
 	const storageMeta = page.getByTestId('admin-settings-storage').locator('.settings__section-meta');
@@ -285,6 +285,10 @@ test('scene 1: sign in, then the settings page is the collapsed index', async ({
 	await expect(imageMeta).toContainText('AVIF');
 	const trashMeta = page.getByTestId('admin-settings-trash').locator('.settings__section-meta');
 	await expect(trashMeta).toContainText('30');
+	// The LAN discovery card (E46): the switch ships on, and the
+	// collapsed row says so.
+	const lanMeta = page.getByTestId('admin-settings-lan').locator('.settings__section-meta');
+	await expect(lanMeta).toHaveText('on');
 
 	// The admin session rides to every later scene.
 	await page.context().storageState({ path: authStatePath });

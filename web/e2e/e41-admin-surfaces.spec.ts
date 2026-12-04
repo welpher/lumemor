@@ -258,9 +258,12 @@ test.describe('the administrator scenes', () => {
 
 		// THE ROW SPEAKS: the newest rescan row names its album (the
 		// subject rides the listing read) and reads its own clean
-		// count.
-		await page.goto('/admin/jobs');
-		const row = page.locator('article.jobs__row').first();
+		// count. The jobs page is a catalog plus a history tab (E43):
+		// the run rows live on the history face, so the address is the
+		// runs tab and the scope is the history's own list (the
+		// catalog's task cards share the row class).
+		await page.goto('/admin/jobs?tab=runs');
+		const row = page.locator('.jobs__rows article.jobs__row').first();
 		await expect(row).toContainText(`Album rescan · ${ALBUM_TITLE}`);
 		await expect(row).toContainText('4 photos unchanged');
 
@@ -315,10 +318,17 @@ test.describe('the administrator scenes', () => {
 	test('scene 5: the queued rerun cancels for real -- closed cancelled, nothing ever ran', async ({ page }) => {
 		// The ML pause holds a fresh rerun queued (the paused class's
 		// new jobs sit held): the run the panel then cancels is a run
-		// the queue never started.
+		// the queue never started. The pause switch lives in the ML
+		// row's own task card now (E43), a button that flips to
+		// Resume, and the landed posture announces through the toast
+		// organ (the card carries no save button).
 		await page.goto('/admin/jobs');
-		await page.getByTestId('run-pause-ml').check();
-		await expect(page.getByTestId('run-settings')).toContainText('Saved');
+		const mlPause = page.getByTestId('task-pause-ml');
+		await expect(mlPause).toHaveText('Pause');
+		await mlPause.click();
+		await expect(page.locator('.toasts')).toContainText('Machine learning jobs paused.');
+		await expect(mlPause).toHaveText('Resume');
+		await expect(page.locator('[data-task="ml"]')).toContainText('Paused');
 
 		// The face detect rerun (the models page's own trigger): under
 		// the pause it sits queued.
@@ -331,8 +341,14 @@ test.describe('the administrator scenes', () => {
 			.getByRole('dialog', { name: 'Rerun this model over the library?' })
 			.getByRole('button', { name: 'Start the rerun', exact: true })
 			.click();
-		await page.goto('/admin/jobs');
-		const rerunRow = page.locator('article.jobs__row').filter({ hasText: 'Face detection rerun' }).first();
+		// The run rows live on the history tab (the catalog's task
+		// cards share the row class, so the read is scoped to the
+		// history's own list).
+		await page.goto('/admin/jobs?tab=runs');
+		const rerunRow = page
+			.locator('.jobs__rows article.jobs__row')
+			.filter({ hasText: 'Face detection rerun' })
+			.first();
 		await expect(rerunRow).toBeVisible({ timeout: 30_000 });
 		await expect(rerunRow.locator('.jobs__badge')).toHaveText('Queued');
 
@@ -344,8 +360,12 @@ test.describe('the administrator scenes', () => {
 
 		// The pause lifts: the run stays cancelled (a cancelled run is
 		// never picked back up).
-		await page.getByTestId('run-pause-ml').uncheck();
-		await expect(page.getByTestId('run-settings')).toContainText('Saved');
+		await page.goto('/admin/jobs');
+		await expect(mlPause).toHaveText('Resume');
+		await mlPause.click();
+		await expect(page.locator('.toasts')).toContainText('Machine learning jobs resumed.');
+		await expect(mlPause).toHaveText('Pause');
+		await page.goto('/admin/jobs?tab=runs');
 		await page.waitForTimeout(4000);
 		await expect(rerunRow.locator('.jobs__badge--cancelled')).toHaveText('Cancelled');
 	});
@@ -396,8 +416,8 @@ test.describe('the administrator scenes', () => {
 			await route.fulfill({ status: 204, body: '' });
 		});
 
-		await page.goto('/admin/jobs');
-		const row = page.locator('article.jobs__row').first();
+		await page.goto('/admin/jobs?tab=runs');
+		const row = page.locator('.jobs__rows article.jobs__row').first();
 		await expect(row).toContainText('4210 of 9820 assets');
 
 		// The cancel: the 204's toast speaks the honest account read
@@ -436,7 +456,8 @@ test.describe('the administrator scenes', () => {
 				json: { code: 'JOB_NOT_CANCELLABLE', message: 'this run has already finished' }
 			})
 		);
-		await page.goto('/admin/jobs');
+		await page.goto('/admin/jobs?tab=runs');
+		await expect(page.locator('.jobs__rows article.jobs__row')).toHaveCount(1);
 		await page.getByTestId('job-cancel').first().click();
 		await expect(page.getByTestId('job-cancel-error')).toContainText(
 			'This run has already finished and cannot be cancelled.'

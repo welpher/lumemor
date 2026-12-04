@@ -236,7 +236,10 @@ test.describe('the signed-in scenes', () => {
 		await sourceField.fill(TILE_SOURCE);
 		await darkSourceField.fill(TILE_DARK_SOURCE);
 		await tilesCard.getByRole('button', { name: 'Save' }).click();
-		await expect(tilesCard).toContainText('The map picks it up on its next load');
+		// The saved word is the toast organ's, not the card's: the
+		// container is global (the root layout's), so it is read
+		// from the page, never from inside the card's fold.
+		await expect(page.locator('.toasts')).toContainText('The map picks it up on its next load');
 
 		// The persisted pair reads back into both fields.
 		const saved = await page.request.get('/api/v1/admin/settings/tiles');
