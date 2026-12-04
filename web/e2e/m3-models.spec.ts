@@ -11,11 +11,11 @@
 // re-registers the weights without re-fetching them. The download
 // this story triggers therefore completes quickly (a digest
 // re-verification) unless the mount is cold, in which case it
-// transfers the group from the stack's configured source. The script
-// also stages two self-made constant clip-embedding fixture models
-// into the models dir before the stack starts (clip-fixture-512 and
-// clip-fixture-768, the second at a different dimension) and uploads
-// the face-portrait fixtures.
+// transfers the group from the stack's configured source.
+// scripts/e2e-suite.sh stages two self-made constant clip-embedding
+// fixture models into the models dir before the stack starts
+// (clip-fixture-512 and clip-fixture-768, the second at a different
+// dimension); the face-portrait fixtures upload inside the scenes.
 //
 // THE SCENES (the M3 model sources story, in order):
 //
