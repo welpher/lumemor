@@ -33,6 +33,7 @@
   "nav_coming_later": "The remaining sections arrive in a later update.",
   "welcome_title": "Welcome to lumemor",
   "welcome_body": "The web app skeleton is running. The photo views are on their way; the timeline placeholder pins where they will live.",
+  "splash_loading": "Loading…",
   "common_cancel": "Cancel",
   "common_close": "Close",
   "offline_strip": "Connection lost — reconnecting ({seconds}s)",

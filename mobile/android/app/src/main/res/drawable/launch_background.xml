@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
+<!-- The launch window, light face (brand §5.1, mobile IA §7.21).
 
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+     Ground + the four BLANK tiles of photo paper, centred exactly where the
+     Flutter first frame puts its own composition. The native screen cannot
+     animate, so it paints the develop's first frame, which is the blank
+     paper, and the app takes the hand-over from there.
+
+     Android 12+ draws its own system splash (the icon over the window
+     background); values-v31/styles.xml replaces this drawable with that
+     system face, which carries the same ground and the same blank mark, so
+     the two never disagree. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/launch_ground" />
+    <item
+        android:gravity="center"
+        android:drawable="@drawable/launch_mark" />
 </layer-list>

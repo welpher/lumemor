@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- The launch window, dark face (brand §5.1, mobile IA §7.21): the Night
+     ground and the four BLANK tiles in their Night fill, centred exactly
+     where the Flutter first frame puts its own composition. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="?android:colorBackground" />
-
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+    <item android:drawable="@color/launch_ground" />
+    <item
+        android:gravity="center"
+        android:drawable="@drawable/launch_mark" />
 </layer-list>

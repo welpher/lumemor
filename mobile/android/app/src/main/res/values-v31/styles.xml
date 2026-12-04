@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ owns the cold-start glass: the system draws the app icon
+     over the window background and cross-fades to the app's first frame
+     itself. The system face therefore carries the launch ground and the
+     app's own mark, sized and placed by the platform.
+
+     The mark here is the BLANK-tile asset, not the coloured icon: the
+     Flutter first frame opens on blank photo paper and develops it, so the
+     system splash has to open on the same blank composition (mobile IA
+     §7.21's explicit warning: a coloured native mark reads as a flash
+     when the first frame falls back to paper). -->
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_mark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/launch_ground</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/launch_ground</item>
+    </style>
+</resources>

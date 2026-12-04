@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch mark on the native splash screen, light face (brand §5.1, mobile IA
+     §7.21): the four BLANK tiles of photo paper, in the launch composition's own
+     percentages. It must stay BLANK: the Flutter first frame opens on blank
+     paper and develops the ink, so a coloured native mark would show a
+     developed state the app then takes back.
+
+     THE BOX IS THE WHOLE LAUNCH LOCKUP, not just the mark: 128 wide and
+     175.086 tall (icon 128 + gap 18 + wordmark 29.086). Centring this box is
+     what centres the composition exactly as the Flutter first frame does,
+     so the hand-over moves nothing. The bottom 29.086 is the wordmark's
+     slot and stays transparent: the wordmark rises in the Flutter frame,
+     it is not part of the blank paper. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="175.086dp"
+    android:viewportWidth="128"
+    android:viewportHeight="175.086">
+    <path
+        android:fillColor="#E9E7E6"
+        android:pathData="M14.000,14.000 H56.963 A8.960,8.960 0 0 1 65.923,22.960 V47.347 A8.960,8.960 0 0 1 56.963,56.307 H22.960 A8.960,8.960 0 0 1 14.000,47.347 V22.960 A8.960,8.960 0 0 1 22.960,14.000 Z" />
+    <path
+        android:fillColor="#E9E7E6"
+        android:pathData="M73.615,14.000 H105.039 A8.960,8.960 0 0 1 113.999,22.960 V47.347 A8.960,8.960 0 0 1 105.039,56.307 H82.575 A8.960,8.960 0 0 1 73.615,47.347 V22.960 A8.960,8.960 0 0 1 82.575,14.000 Z" />
+    <path
+        android:fillColor="#E9E7E6"
+        android:pathData="M14.000,64.000 H56.963 A8.960,8.960 0 0 1 65.923,72.960 V106.963 A8.960,8.960 0 0 1 56.963,115.923 H22.960 A8.960,8.960 0 0 1 14.000,106.963 V72.960 A8.960,8.960 0 0 1 22.960,64.000 Z" />
+    <path
+        android:fillColor="#E9E7E6"
+        android:pathData="M73.615,64.000 H105.039 A8.960,8.960 0 0 1 113.999,72.960 V106.963 A8.960,8.960 0 0 1 105.039,115.923 H82.575 A8.960,8.960 0 0 1 73.615,106.963 V72.960 A8.960,8.960 0 0 1 82.575,64.000 Z" />
+</vector>

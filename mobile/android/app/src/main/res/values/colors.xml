@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch state's grounds (brand §5.1). They are the app's page role in
+     both faces, so the native splash and the Flutter first frame agree on the
+     colour behind the mark: Paper on light, Night on dark. -->
+<resources>
+    <color name="launch_ground">#FBF7F2</color>
+</resources>
