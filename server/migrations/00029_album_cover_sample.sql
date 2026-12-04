@@ -36,6 +36,16 @@ ALTER TABLE album_cover_sample_picks DROP CONSTRAINT album_cover_week_picks_albu
 ALTER TABLE album_cover_sample_picks ADD PRIMARY KEY (album_id, position);
 ALTER TABLE album_cover_sample_picks ADD UNIQUE (album_id, asset_id);
 
+-- The keys and checks that ride the rename keep their old names unless
+-- they are said out loud; the store must not mention a table that no
+-- longer exists, so every leftover name is rewritten with it.
+ALTER TABLE album_cover_sample_picks
+    RENAME CONSTRAINT album_cover_week_picks_album_id_fkey TO album_cover_sample_picks_album_id_fkey;
+ALTER TABLE album_cover_sample_picks
+    RENAME CONSTRAINT album_cover_week_picks_asset_id_fkey TO album_cover_sample_picks_asset_id_fkey;
+ALTER TABLE album_cover_sample_picks
+    RENAME CONSTRAINT album_cover_week_picks_position_check TO album_cover_sample_picks_position_check;
+
 -- +goose Down
 -- HONEST LIMIT: the Down restores the SHAPE, never the history. The
 -- earlier weeks' rows are gone (they were unreadable by design and
@@ -44,6 +54,12 @@ ALTER TABLE album_cover_sample_picks ADD UNIQUE (album_id, asset_id);
 -- before is unrecoverable by this migration and is not pretended
 -- otherwise: a reader of the restored table finds exactly one group,
 -- the one the fold kept.
+ALTER TABLE album_cover_sample_picks
+    RENAME CONSTRAINT album_cover_sample_picks_album_id_fkey TO album_cover_week_picks_album_id_fkey;
+ALTER TABLE album_cover_sample_picks
+    RENAME CONSTRAINT album_cover_sample_picks_asset_id_fkey TO album_cover_week_picks_asset_id_fkey;
+ALTER TABLE album_cover_sample_picks
+    RENAME CONSTRAINT album_cover_sample_picks_position_check TO album_cover_week_picks_position_check;
 ALTER TABLE album_cover_sample_picks DROP CONSTRAINT album_cover_sample_picks_pkey;
 ALTER TABLE album_cover_sample_picks DROP CONSTRAINT album_cover_sample_picks_album_id_asset_id_key;
 ALTER TABLE album_cover_sample_picks RENAME COLUMN sampled_week TO iso_week;

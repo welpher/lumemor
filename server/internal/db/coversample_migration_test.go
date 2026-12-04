@@ -199,6 +199,21 @@ func TestCoverSampleMigration(t *testing.T) {
 			definitions)
 	}
 
+	// No constraint on the store may still be named after the retired
+	// table: the rename would otherwise leave the schema talking about
+	// a table that no longer exists.
+	var staleName string
+	if err := pool.QueryRow(ctx, `
+		SELECT coalesce(min(conname), '')
+		FROM pg_constraint
+		WHERE conrelid = 'album_cover_sample_picks'::regclass
+		  AND conname LIKE 'album_cover_week_picks%'`).Scan(&staleName); err != nil {
+		t.Fatalf("read the constraint names: %v", err)
+	}
+	if staleName != "" {
+		t.Errorf("constraint %q still carries the retired table's name", staleName)
+	}
+
 	// The Down restores the shape over the CURRENT group only: the
 	// turned album's four rows come back labelled with the week they
 	// were sampled in, and the dropped week does not reappear.
