@@ -121,6 +121,9 @@ NON_ERROR_KEYS = {
     "nav_coming_later",
     "welcome_title",
     "welcome_body",
+    # The launch sequence's one line (§5.1 / web IA §7.67 / mobile IA §7.21):
+    # it appears only after 2.5s of waiting, never as a progress readout.
+    "splash_loading",
     "common_cancel",
     "common_close",
     # The offline strip and the `?` shortcut sheet: the offline-state

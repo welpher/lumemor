@@ -12,12 +12,23 @@
 	import { initTheme } from '$lib/theme/theme.svelte';
 	import { adoptAccountTheme } from '$lib/theme/accountTheme';
 	import { sessionStatus } from '$lib/auth/session.svelte';
+	import { markContentReady } from '$lib/splash/launch';
 	import SessionGuard from '$lib/auth/SessionGuard.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 
 	let { children } = $props();
 
 	initTheme();
+
+	// The launch state (brand §5.1, web IA §7.67) hands over here: this
+	// node is the app's shell root, so its first committed frame is the
+	// first frame the user sees of the app behind the overlay. One call,
+	// once -- a client-side navigation re-uses this node and must never
+	// replay the launch (the overlay itself is app.html markup, outside
+	// the router, and is already gone by then either way).
+	if (typeof window !== 'undefined') {
+		requestAnimationFrame(() => markContentReady());
+	}
 
 	// The account's theme, once the session resolves: a restored session
 	// is authenticated before the first render (the boot probe), a fresh
