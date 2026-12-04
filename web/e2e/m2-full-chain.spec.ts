@@ -655,13 +655,25 @@ test.describe('the signed-in scenes', () => {
 		// Trash it through the viewer's ACTION BAR (the viewer rework:
 		// the curation affordances ride the bar's icon buttons and the
 		// info drawer is metadata-only; the permanent delete lives on
-		// the trash page alone): the drawer's trashed notice carries
-		// the optimistic flip, and the back mark returns to the wall.
+		// the trash page alone). The E50 pin owns the landing: the
+		// deleted copy leaves the wall's sequence and the viewer WALKS
+		// to the next one -- here the older photo, since the Live Photo
+		// pair is the newest entry. No restore arm appears anywhere.
 		await page.getByRole('button', { name: 'Photo information' }).click();
 		const drawer = page.getByRole('complementary', { name: 'Photo information' });
 		await expect(drawer).toBeVisible();
 		await page.getByRole('button', { name: 'Trash', exact: true }).click();
-		await expect(drawer.getByRole('status').getByText('This photo is in the trash.')).toBeVisible();
+		await expect(page.getByText('Moved to the trash.', { exact: true })).toBeVisible();
+		await expect(page).toHaveTitle(`${PHOTO_A_NAME} · lumemor`);
+		// The drawer stayed open across the walk (the panel's identity
+		// survives a neighbor switch) and carries the NEW photo's facts.
+		await expect(drawer.getByRole('heading', { name: PHOTO_A_NAME, exact: true })).toBeVisible();
+		await expect(drawer.getByRole('status').getByText('This photo is in the trash.')).toHaveCount(0);
+		// The deleted id left the filmstrip: the walk never offers it.
+		await expect(
+			page.getByRole('navigation', { name: 'Photos in view' }).getByRole('button', { name: PHOTO_B_NAME })
+		).toHaveCount(0);
+
 		await page.getByRole('button', { name: 'Back to the timeline' }).click();
 		await expect(page).toHaveURL(/\/timeline$/);
 		await expect(tile(page, PHOTO_B_NAME)).toHaveCount(0);
@@ -695,12 +707,15 @@ test.describe('the signed-in scenes', () => {
 
 		// Trash it through the viewer's ACTION BAR (the viewer rework
 		// moved the curation affordances from the drawer to the bar's
-		// icon buttons): the trashed notice appears in the drawer, and
-		// the timeline drops the tile.
+		// icon buttons): the E50 pin walks to the deleted copy's
+		// NEIGHBOR. Scene 9 removed the other still photo for good, so
+		// the wall is the Live Photo plus this one; this photo is the
+		// sequence's last, so the walk goes to the PREVIOUS entry --
+		// the Live Photo -- and the timeline drops the tile.
 		await page.getByRole('button', { name: 'Photo information' }).click();
-		const drawer = page.getByRole('complementary', { name: 'Photo information' });
 		await page.getByRole('button', { name: 'Trash', exact: true }).click();
-		await expect(drawer.getByRole('status').getByText('This photo is in the trash.')).toBeVisible();
+		await expect(page.getByText('Moved to the trash.', { exact: true })).toBeVisible();
+		await expect(page).toHaveTitle(`${LIVE_PHOTO_NAME} · lumemor`);
 		await page.getByRole('button', { name: 'Back to the timeline' }).click();
 		await expect(page).toHaveURL(/\/timeline$/);
 		await expect(tile(page, PHOTO_A_NAME)).toHaveCount(0);

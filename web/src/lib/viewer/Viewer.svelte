@@ -52,10 +52,12 @@
 	//
 	// THE ACTION BAR'S ARMS: the close mark, the favorite toggle
 	// (per-user state, everyone holds it), the info-panel toggle,
-	// and the trash/restore pair (owner-only, the identity seam's
-	// write arm). The permanent delete LEFT the viewer for the trash
-	// page alone. The bar surfaces the last action's failure inline
-	// (the mapped error line under the buttons).
+	// and the trash arm (owner-only, the identity seam's write arm).
+	// The permanent delete LEFT the viewer for the trash page alone,
+	// and so did the RESTORE (the 2026-12-03 pin): the trash page is
+	// the way back out of the trash, while the viewer walks to the
+	// next copy after a delete. The bar surfaces the last action's
+	// failure inline (the mapped error line under the buttons).
 	//
 	// THE FACE LINKAGE: the on-photo boxes and the panel's chips are
 	// two ends of one signal (./face-link.svelte.ts) -- a hover or a
@@ -141,8 +143,8 @@
 		/**
 		 * Whether the caller owns the open asset (the session's userId
 		 * against the detail's ownerId): the bar's owner-only
-		 * affordances (the trash/restore pair) and the drawer's
-		 * owner-only edit arms render for the owner alone.
+		 * affordance (the trash arm) and the drawer's owner-only edit
+		 * arms render for the owner alone.
 		 */
 		isOwner: boolean;
 		/** The wall's current page items: the navigation sequence, newest first. */
@@ -471,28 +473,27 @@
 	 * source is refused by the SOURCE, not the switch -- the
 	 * capability does not exist there at all. `deleteAllowed` asks
 	 * whether THIS caller may do it now -- a `deletable === true`
-	 * membership, or a trashed row (whose restore is the way back).
-	 * Only the second greys the button; a copy with no capability
-	 * renders no button -- a grey one would promise something the
-	 * application cannot do (`0054341` blurred the two and did
-	 * exactly that).
+	 * membership. Only the second greys the button; a copy with no
+	 * capability renders no button -- a grey one would promise
+	 * something the application cannot do (`0054341` blurred the two
+	 * and did exactly that).
 	 *
-	 * The RESTORE arm never hides: a trashed photo's reachability is
-	 * the trash itself (the record keeps its live album rows), and
-	 * the restore is the way back out of the state the delete made.
+	 * THE TRASHED STATE IS NOT THIS BUTTON'S BUSINESS any more (the
+	 * 2026-12-03 pin): the restore lives on the trash page alone, so
+	 * the pair reads the memberships only and the bar's own gate
+	 * (`owner && !isTrashed`) keeps it off a trashed copy. A deep
+	 * link into one therefore shows the drawer's trashed notice and
+	 * NO write action -- the trash page is the way back out.
 	 * The favorite stays for everyone -- per-user state, not a write
 	 * on the collection.
 	 */
 	const deleteCapable = $derived(
 		detail !== null &&
-			(detail.isTrashed ||
-				detail.albums.some(
-					(album) => album.deletable === true || (album.deletable === false && album.sourceWritable)
-				))
+			detail.albums.some(
+				(album) => album.deletable === true || (album.deletable === false && album.sourceWritable)
+			)
 	);
-	const deleteAllowed = $derived(
-		detail !== null && (detail.isTrashed || detail.albums.some((album) => album.deletable === true))
-	);
+	const deleteAllowed = $derived(detail !== null && detail.albums.some((album) => album.deletable === true));
 
 	// The per-asset interaction reset: navigating replaces the asset,
 	// so the crossfades, zoom, ratio and live playback start over. The
@@ -1102,7 +1103,7 @@
 					     the tile's favorite badge already carries). -->
 						<Star size={20} fill={favorite ? 'currentColor' : 'none'} class={favorite ? 'text-star' : ''} />
 					</button>
-					{#if isOwner && (detail.isTrashed || deleteCapable)}
+					{#if isOwner && !detail.isTrashed && deleteCapable}
 						<!-- The delete needs the app's write grant. Two faces,
 						     two states: a copy whose source COULD take the
 						     write but whose switch is off stays visible and
@@ -1110,7 +1111,10 @@
 						     use it); a copy in a read-only source -- where
 						     the capability does not exist -- renders no
 						     button at all (a grey one would promise an
-						     action the app cannot perform). -->
+						     action the app cannot perform). A trashed copy
+						     renders neither: the restore lives on the trash
+						     page, and the viewer's own delete walks to the
+						     next photo instead of flipping here. -->
 						<!-- aria-disabled, not the native attribute: the
 						     disabled state must stay focusable so the reason
 						     reaches keyboard and screen-reader users. -->
@@ -1119,24 +1123,16 @@
 								? ''
 								: 'opacity-55 cursor-not-allowed'}"
 							type="button"
-							aria-label={detail.isTrashed ? $_('action_restore') : $_('action_trash')}
-							title={deleteAllowed
-								? detail.isTrashed
-									? $_('action_restore')
-									: $_('action_trash')
-								: $_('asset_write_unavailable_note')}
+							aria-label={$_('action_trash')}
+							title={deleteAllowed ? $_('action_trash') : $_('asset_write_unavailable_note')}
 							disabled={busy}
 							aria-disabled={!deleteAllowed}
 							onclick={() => {
 								if (!deleteAllowed) return;
-								void onaction(detail.isTrashed ? 'restore' : 'trash');
+								void onaction('trash');
 							}}
 						>
-							{#if detail.isTrashed}
-								<RotateCcw size={20} />
-							{:else}
-								<Trash2 size={20} />
-							{/if}
+							<Trash2 size={20} />
 						</button>
 					{/if}
 					{#if isImage}

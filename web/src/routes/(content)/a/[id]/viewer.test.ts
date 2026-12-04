@@ -2,7 +2,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { initI18n } from '$lib/i18n';
 import { sessionStatus } from '$lib/auth/session.svelte';
-import { clearWallItems, publishWallItems } from '$lib/timeline/wall-sequence.svelte';
+import { clearWallItems, publishWallItems, wallItems } from '$lib/timeline/wall-sequence.svelte';
 import { clearToasts, toasts } from '$lib/components/toast.svelte';
 import type { TimelineItem } from '$lib/api/timeline';
 import Page from './+page.svelte';
@@ -755,11 +755,14 @@ test('the bar trash action flips optimistically, rolls back on failure', async (
 	]);
 	await settle();
 
-	// Trash: the bar's icon flips to Restore immediately (the
-	// optimistic switch on the local detail).
+	// Trash: the bar's icon disappears at once (the optimistic switch
+	// on the local detail -- the bar renders only for a live copy, so
+	// the pending delete leaves no button at all; the viewer has no
+	// restore arm to flip to).
 	click(barButton('Trash'));
 	await new Promise((resolve) => setTimeout(resolve, 0));
-	expect(() => barButton('Restore')).not.toThrow();
+	expect(() => barButton('Trash')).toThrow();
+	expect(() => barButton('Restore')).toThrow();
 
 	// The drawer's trashed notice carries the flip's visible state.
 	openDrawer();
@@ -864,22 +867,176 @@ test('the trash toast is the plain sentence when no copy remains', async () => {
 	flushSync();
 });
 
-test('a trashed asset offers Restore in the bar and runs the restore batch', async () => {
+test('a delete walks to the next copy in the wall snapshot', async () => {
+	// The E50 pin: the viewer's state follows the asset. The success
+	// removes the deleted id from the snapshot FIRST (so the arrows,
+	// the filmstrip and the return walk never offer it again), then
+	// navigates to the entry that slid into its place -- replaceState,
+	// no history stacking.
+	const { app } = mountViewer('a2', [
+		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!))),
+		get('/api/v1/assets/a3?locale=en', () => jsonResponse(200, detailBodyOf(sequence[2]!))),
+		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
+	]);
+	await settle();
+	expect(
+		Array.from(document.body.querySelectorAll('.viewer__thumb')).map((thumb) =>
+			thumb.getAttribute('data-filmstrip-id')
+		)
+	).toEqual(['a1', 'a2', 'a3']);
+
+	click(barButton('Trash'));
+	await settle();
+
+	// The neighbor navigation replaced the route (the deleted copy's
+	// slot now holds the older photo).
+	expect(goto).toHaveBeenCalledWith('/a/a3', { replaceState: true });
+	// The snapshot is one entry shorter and no longer carries a2.
+	expect(wallItems().map((entry) => entry.id)).toEqual(['a1', 'a3']);
+	expect(
+		Array.from(document.body.querySelectorAll('.viewer__thumb')).map((thumb) =>
+			thumb.getAttribute('data-filmstrip-id')
+		)
+	).toEqual(['a1', 'a3']);
+	// The toast is unchanged (the success echo, no copies note).
+	expect(toasts().map((entry) => entry.text)).toEqual(['Moved to the trash.']);
+	unmount(app);
+	flushSync();
+
+	// The arrows walk the SHRUNK snapshot: from a1 the right arrow
+	// lands on a3 -- never back onto the deleted a2. (The route params
+	// are a plain mock object here, so the walk is exercised on a
+	// fresh mount over the same module-level snapshot.)
+	const walked = mountViewer('a1', [
+		get('/api/v1/assets/a1?locale=en', () => jsonResponse(200, detailBodyOf(sequence[0]!))),
+		get('/api/v1/assets/a3?locale=en', () => jsonResponse(200, detailBodyOf(sequence[2]!)))
+	]);
+	await settle();
+	expect(document.body.querySelector('.viewer__arrow--left')).toBeNull();
+	pressKey('ArrowRight');
+	expect(goto).toHaveBeenCalledWith('/a/a3', { replaceState: true });
+	unmount(walked.app);
+	flushSync();
+});
+
+test('a delete of the last copy walks to the previous one', async () => {
+	const { app } = mountViewer('a3', [
+		get('/api/v1/assets/a3?locale=en', () => jsonResponse(200, detailBodyOf(sequence[2]!))),
+		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
+	]);
+	await settle();
+
+	click(barButton('Trash'));
+	await settle();
+
+	// The last entry has no next: the previous one is the landing.
+	expect(goto).toHaveBeenCalledWith('/a/a2', { replaceState: true });
+	expect(wallItems().map((entry) => entry.id)).toEqual(['a1', 'a2']);
+	unmount(app);
+	flushSync();
+});
+
+test('a delete of the only copy leaves the viewer', async () => {
+	// A deep link into a one-photo snapshot: nothing to walk to, so
+	// the viewer leaves through the timeline (no in-app history
+	// behind a fresh document).
+	navigationState.mountType = 'enter';
+	const { app } = mountViewer('a2', [
+		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!))),
+		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
+	]);
+	publishWallItems([sequence[1]!]);
+	await settle();
+
+	click(barButton('Trash'));
+	await settle();
+
+	expect(goto).toHaveBeenCalledWith('/timeline');
+	expect(wallItems()).toEqual([]);
+	unmount(app);
+	flushSync();
+
+	// From the wall (a link push) the same empty snapshot goes back
+	// through the app's own history instead.
+	vi.mocked(goto).mockClear();
+	const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+	navigationState.mountType = 'link';
+	publishWallItems([sequence[1]!]);
+	const wall = mountViewer('a2', [
+		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!))),
+		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
+	]);
+	await settle();
+	click(barButton('Trash'));
+	await settle();
+	expect(back).toHaveBeenCalledTimes(1);
+	expect(goto).not.toHaveBeenCalled();
+	unmount(wall.app);
+	flushSync();
+});
+
+test('a delete of a deep-linked asset outside the snapshot leaves the viewer', async () => {
+	// The snapshot never held this id (a fresh browser entry into one
+	// photo): there is no neighbor to derive, so the viewer exits
+	// rather than staying on a dead copy.
+	const offPage = item('zz', '2026-10-10T08:00:00Z', { originalFilename: 'OFF.jpg' });
+	navigationState.mountType = 'enter';
+	const { app } = mountViewer('zz', [
+		get('/api/v1/assets/zz?locale=en', () => jsonResponse(200, detailBodyOf(offPage))),
+		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
+	]);
+	await settle();
+
+	click(barButton('Trash'));
+	await settle();
+
+	expect(goto).toHaveBeenCalledWith('/timeline');
+	// The snapshot is untouched: it never held the id.
+	expect(wallItems().map((entry) => entry.id)).toEqual(['a1', 'a2', 'a3']);
+	unmount(app);
+	flushSync();
+});
+
+test('a failed delete stays put and leaves the snapshot whole', async () => {
+	const { app } = mountViewer('a2', [
+		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!))),
+		post('/api/v1/assets/batch', () => jsonResponse(502, { code: 'PROXY_TEAPOT' }))
+	]);
+	await settle();
+
+	click(barButton('Trash'));
+	await settle();
+
+	// No navigation, no snapshot mutation: the copy is still there
+	// and the failure rides the bar's alert line.
+	expect(goto).not.toHaveBeenCalled();
+	expect(wallItems().map((entry) => entry.id)).toEqual(['a1', 'a2', 'a3']);
+	expect(() => barButton('Trash')).not.toThrow();
+	expect(element('.viewer__action-error').textContent).toBe('Something went wrong. Please try again.');
+	unmount(app);
+	flushSync();
+});
+
+test('a trashed deep link offers no write action; the drawer keeps its trashed notice', async () => {
+	// The 2026-12-03 pin retired the viewer's restore arm: the trash
+	// page is the way back out, so a trashed copy reached by a deep
+	// link shows the drawer's notice and no bar write affordance.
 	const { app, fetchMock } = mountViewer('a2', [
 		get('/api/v1/assets/a2?locale=en', () => jsonResponse(200, detailBodyOf(sequence[1]!, { isTrashed: true }))),
 		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
 	]);
 	await settle();
 
-	// The trash/restore pair is one toggle: a trashed asset's bar
-	// action is the restore.
-	click(barButton('Restore'));
-	await settle();
+	expect(() => barButton('Restore')).toThrow();
+	expect(() => barButton('Trash')).toThrow();
+	// The per-user favorite is not a write on the collection: it stays.
+	expect(() => barButton('Favorite')).not.toThrow();
 
-	const init = requestOf(fetchMock, 'POST', '/api/v1/assets/batch');
-	expect(JSON.parse(String(init?.body))).toEqual({ action: 'restore', ids: ['a2'] });
-	// The optimistic flip returns the trash affordance.
-	expect(() => barButton('Trash')).not.toThrow();
+	openDrawer();
+	expect(element('.info').textContent).toContain('This photo is in the trash.');
+
+	// No write path exists at all: the batch is never posted.
+	expect(fetchMock.mock.calls.some(([, init]) => (init?.method ?? 'GET').toUpperCase() === 'POST')).toBe(false);
 	unmount(app);
 	flushSync();
 });
@@ -1018,28 +1175,30 @@ test('A3: a writable source with the switch on renders a working delete button',
 	flushSync();
 });
 
-test('A4: a trashed photo always renders Restore, whatever the membership says', async () => {
-	// The restore is the only way back out of the trash: it does not
-	// read the delete grant at all (the album's verdict governs the
-	// delete, never the way back).
+test('A4: a trashed photo renders no write action, whatever the membership says', async () => {
+	// The restore retired to the trash page (the 2026-12-03 pin): the
+	// viewer's bar renders for a NON-trashed, deletable copy only, so
+	// a trashed deep link offers nothing -- not even for a writable
+	// source whose membership says `deletable: true`.
 	const { app, trashButton, restoreButton } = await barForMemberships(
-		[membership({ id: 'ro-1', sourceWritable: false, deletable: false })],
+		[membership({ id: 'rw-on', sourceWritable: true, allowAppWrites: true, deletable: true })],
 		{ isTrashed: true }
 	);
-	const restore = restoreButton();
-	expect(restore.getAttribute('aria-disabled')).toBe('false');
+	expect(() => barButton('Favorite')).not.toThrow();
 	expect(trashButton).toThrow();
+	expect(restoreButton).toThrow();
 	unmount(app);
 	flushSync();
 });
 
-test('A4: a trashed photo with no album rows at all still renders Restore', async () => {
+test('A4: a trashed photo with no album rows at all renders nothing either', async () => {
 	// The trash record keeps its live album rows; a hairier case is a
-	// trashed row whose memberships answer nothing. The restore arm
-	// alone must survive `deleteCapable` being false.
+	// trashed row whose memberships answer nothing. The bar's gate
+	// refuses on the trash state alone -- the trash page owns the
+	// restore.
 	const { app, trashButton, restoreButton } = await barForMemberships([], { isTrashed: true });
-	expect(() => restoreButton()).not.toThrow();
 	expect(trashButton).toThrow();
+	expect(restoreButton).toThrow();
 	unmount(app);
 	flushSync();
 });
@@ -1120,9 +1279,9 @@ test("the sync album's own photos ARE deletable; only the read-only directory's 
 	unmount(vault);
 	flushSync();
 
-	// The same photo in the trash: the restore arm renders (the
-	// album's read-only verdict governs the delete, never the way
-	// back).
+	// The same photo in the trash: no bar action at all (the restore
+	// retired to the trash page, and the delete arm only renders for a
+	// live copy).
 	const trashed = mountViewer('a2', [
 		get('/api/v1/assets/a2?locale=en', () =>
 			jsonResponse(200, detailBodyOf(sequence[1]!, { albums: syncOnly, isTrashed: true }))
@@ -1130,8 +1289,8 @@ test("the sync album's own photos ARE deletable; only the read-only directory's 
 		post('/api/v1/assets/batch', () => jsonResponse(200, { affected: 1, missing: [] }))
 	]);
 	await settle();
-	expect(() => barButton('Restore')).not.toThrow();
 	expect(() => barButton('Trash')).toThrow();
+	expect(() => barButton('Restore')).toThrow();
 	unmount(trashed.app);
 	flushSync();
 });
@@ -1141,7 +1300,7 @@ test('the action bar carries the curation icon actions; the permanent delete is 
 	await settle();
 
 	// The action bar: the close mark, the favorite toggle, the info-panel
-	// toggle and (for the owner) the trash/restore pair, every button
+	// toggle and (for the owner) the trash arm, every button
 	// an icon button named by its aria-label. The zoom
 	// controls are the in/out/reset trio.
 	expect(() => barButton('Back to the timeline')).not.toThrow();
