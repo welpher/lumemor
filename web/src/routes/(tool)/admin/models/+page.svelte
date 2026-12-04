@@ -130,7 +130,10 @@
 	 * reload. */
 	let cancelling = $state(false);
 	/** The cancel's refusal (a 409: the run finished between the
-	 * listing and the click). Rendered inline on the band. */
+	 * listing and the click). Rendered inline just below the band --
+	 * NOT inside it, because the 409 is exactly the case where the
+	 * refetch retires the band, and a line within it would be erased by
+	 * its own convergence. */
 	let cancelErrorKey = $state('');
 
 	// The switch dialog's state: the slot it is open for, the
