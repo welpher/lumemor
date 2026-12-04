@@ -9,6 +9,7 @@ import 'package:lumemor/core/session_store.dart';
 import 'package:lumemor/core/theme_preference.dart';
 import 'package:lumemor/core/trust.dart';
 import 'package:lumemor/pairing/discovery.dart';
+import 'package:lumemor/pairing/pair_invite.dart';
 import 'package:lumemor/pairing/pairing_repository.dart';
 import 'package:lumemor/pairing/qr_scanner_view.dart';
 import 'package:lumemor/places/map_tiles.dart';
@@ -129,6 +130,9 @@ Future<TimelineRepository> pumpLumemor(
   QrScannerViewBuilder? qrScanner,
   MemorySessionStore? sessionStore,
   TrustStore? trustStore,
+  /// The pair sheet's countdown reads this instead of the wall clock, so a
+  /// test can expire a code on a known tick.
+  DateTime Function()? clock,
 }) async {
   await prepareTestEnvironment();
   // Loading a font makes the engine announce a system-fonts change; let the
@@ -188,6 +192,7 @@ Future<TimelineRepository> pumpLumemor(
           discovery ?? FakeDiscovery(never: true),
         ),
         qrScannerViewProvider.overrideWithValue(qrScanner ?? fakeQrScannerView),
+        if (clock != null) pairingClockProvider.overrideWithValue(clock),
       ],
       child: LumemorApp(locale: locale),
     ),

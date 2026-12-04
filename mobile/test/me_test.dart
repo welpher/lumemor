@@ -8,6 +8,7 @@ import 'package:lumemor/shell/capsule_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_me_repository.dart';
+import 'support/fake_pairing_repository.dart';
 import 'support/fake_timeline_repository.dart';
 import 'support/harness.dart';
 
@@ -203,16 +204,24 @@ void main() {
     expect(find.byKey(const ValueKey('fav-01')), findsOneWidget);
   });
 
-  testWidgets('the pair row says pairing arrives later', (tester) async {
-    await pumpLumemor(tester);
+  testWidgets('the pair row opens the code sheet', (tester) async {
+    final pairing = FakePairingRepository(inviteToken: 'me-page-token');
+    await pumpLumemor(tester, pairing: pairing);
     await _openMe(tester);
     await _scrollMeToBottom(tester);
     await tester.tap(find.text('Pair a new device'));
     await tester.pumpAndSettle();
-    expect(find.text('Pair a new device'), findsWidgets);
+
+    // The row no longer says "later": it mints and shows the code (§7.12's
+    // 2026-12-03 pin). The sheet's own faces are pinned in pair_invite_test.
+    expect(pairing.calls, ['invite:http://192.168.1.20:8244']);
+    expect(
+      find.bySemanticsLabel('Pairing code for a new device'),
+      findsOneWidget,
+    );
     expect(
       find.text('The remaining sections arrive in a later update.'),
-      findsOneWidget,
+      findsNothing,
     );
   });
 

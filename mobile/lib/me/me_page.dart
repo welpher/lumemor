@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/session_controller.dart';
 import '../core/theme_preference.dart';
 import '../core/tokens.dart';
+import '../pairing/pair_invite.dart';
 import '../places/places_page.dart';
 import '../repository/me_models.dart';
 import '../repository/me_repository.dart';
@@ -144,19 +145,14 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
     );
   }
 
-  /// A row whose surface arrives with a later slice: the sheet says so
-  /// instead of the row pretending to work.
-  void _later(String titleKey) {
+  /// 「配对新设备」 (§7.12, 2026-12-03 pin): the sheet this phone shows so
+  /// another device of the SAME account can sign in. The token it mints lives
+  /// in memory only; the cache keeps it for a five-minute reopen.
+  void _openPairInvite() {
     showLumemorSheet<void>(
       context,
-      title: context.t(titleKey),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Text(
-          context.t('nav_coming_later'),
-          style: LumemorType.caption.copyWith(color: context.colors.textSoft),
-        ),
-      ),
+      title: context.t('mobile_me_pair_device'),
+      child: const PairInviteSheet(),
     );
   }
 
@@ -340,12 +336,12 @@ class _LumemorMePageState extends ConsumerState<LumemorMePage> {
                         label: context.t('settings_devices_title'),
                         onTap: _openDevices,
                       ),
-                      // Pairing is a later slice (§7.12): the row exists, the
-                      // sheet it opens says so rather than pretending.
+                      // Pairing (§7.12, 2026-12-03 pin): this phone shows a one-time code, and
+                      // another device of the same account scans it.
                       _SettingsRow(
                         icon: Icons.qr_code_2_rounded,
                         label: context.t('mobile_me_pair_device'),
-                        onTap: () => _later('mobile_me_pair_device'),
+                        onTap: _openPairInvite,
                       ),
                     ],
                   ),
