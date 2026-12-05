@@ -531,6 +531,7 @@ type Asset struct {
 	MotionExtracted  bool               `json:"motion_extracted"`
 	LivePhotoCid     pgtype.Text        `json:"live_photo_cid"`
 	Status           AssetStatus        `json:"status"`
+	ContentRevision  int32              `json:"content_revision"`
 }
 
 type AssetTag struct {
