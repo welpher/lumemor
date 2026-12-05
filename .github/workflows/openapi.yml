@@ -71,7 +71,37 @@ jobs:
       - name: Lint the OpenAPI contract
         run: make api-lint
 
+      # The generator jar is a ~30 MB download from Maven Central, and
+      # that is the only reason this job ever touches the network for it.
+      # Two things make it fail intermittently, both documented upstream:
+      #
+      #   - `openapi-generator-cli` queries search.maven.org on every run
+      #     to resolve available versions, even though openapitools.json
+      #     pins the exact one. That query is what a 429 usually hits
+      #     (OpenAPITools/openapi-generator-cli#802). Setting
+      #     OPENAPI_GENERATOR_CLI_SEARCH_URL=DEFAULT skips the query and
+      #     uses the pinned version directly -- the maintainer's own
+      #     recommended workaround.
+      #
+      #   - the jar itself lives under node_modules/.../versions/, so any
+      #     dependency change wipes it (openapi-generator-cli#666). A cache
+      #     keyed on openapitools.json keeps it across runs, which is what
+      #     Maven Central's own guidance asks for ("reduce unnecessary
+      #     traffic by caching artifacts"; retrying harder makes it worse):
+      #     https://central.sonatype.org/faq/429-error/
+      #
+      # A cached run makes ZERO network requests. An uncached one downloads
+      # the jar once and still skips the version query.
+      - name: Cache the OpenAPI generator jar
+        uses: actions/cache@v4
+        with:
+          path: ~/.openapitools
+          key: openapitools-${{ hashFiles('openapitools.json') }}
+          restore-keys: openapitools-
+
       - name: Regenerate API artifacts and check for drift
+        env:
+          OPENAPI_GENERATOR_CLI_SEARCH_URL: DEFAULT
         run: make api-check
 
       # The proof that the committed Dart package is not dead weight: it
