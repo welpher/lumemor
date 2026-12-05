@@ -118,6 +118,12 @@ type Deps struct {
 	// queue wired -- tests, wiring order); production passes the
 	// jobs queue, which implements it structurally.
 	DerivativesRebuilds DerivativesRebuildEnqueuer
+	// OriginalsVerifications starts the originals verification runs:
+	// the verify endpoint enqueues the verify_originals job through
+	// this seam. Nil keeps the endpoint answering 500 INTERNAL (no
+	// queue wired -- tests, wiring order); production passes the
+	// jobs queue, which implements it structurally.
+	OriginalsVerifications VerifyOriginalsEnqueuer
 	// Now is the instance's clock: the cover rotation derives its ISO
 	// week from it (the boundary is the returned instant's own
 	// location -- the instance timezone). Nil keeps time.Now, which
@@ -253,6 +259,16 @@ type AlbumRescanAllEnqueuer interface {
 	EnqueueAlbumRescanAll(ctx context.Context) (uuid.UUID, error)
 }
 
+// VerifyOriginalsEnqueuer starts one originals verification run. It is
+// the seam between the verify endpoint and the job queue: production
+// passes the jobs package's Queue, which implements it structurally.
+type VerifyOriginalsEnqueuer interface {
+	// EnqueueVerifyOriginals creates the run's job_runs row (the live
+	// blob row count as its total) and enqueues the River job in one
+	// transaction, returning the run's identifier.
+	EnqueueVerifyOriginals(ctx context.Context) (uuid.UUID, error)
+}
+
 // NewRouter builds the HTTP routes of the server: the operational
 // endpoints (/healthz, /metrics), the first-run wizard (/setup), the
 // embedded single-page web app (/ and, through the SPA catch-all, its
@@ -345,7 +361,8 @@ func newRouter(deps *Deps, timeout time.Duration) *chi.Mux {
 		albumRescans: deps.AlbumRescans,
 		// The instance-wide sweep's enqueue seam: nil is a valid (no
 		// queue) wiring.
-		albumRescanAlls: deps.AlbumRescanAlls,
+		albumRescanAlls:        deps.AlbumRescanAlls,
+		originalsVerifications: deps.OriginalsVerifications,
 		// The derivative rebuild enqueue seam: nil is a valid (no
 		// queue) wiring.
 		derivativesRebuilds: deps.DerivativesRebuilds,
@@ -799,6 +816,11 @@ func newRouter(deps *Deps, timeout time.Duration) *chi.Mux {
 				// row read plus one enqueue; the sweep lives on the
 				// queue.
 				r.Post("/admin/albums/rescan", wrapper.RescanAllAlbums)
+				// The managed tree's content check: one run over
+				// the stored originals. The handler is one bounded
+				// row read plus one enqueue; the walk lives on the
+				// queue.
+				r.Post("/admin/originals/verify", wrapper.VerifyOriginals)
 				// The task panel's cancel: one bounded row read plus
 				// the stop flag; the boundary close lives on the
 				// queue's drivers, exactly like the listing's own
@@ -924,6 +946,9 @@ type server struct {
 	// albumRescanAlls starts the instance-wide album rescan sweeps;
 	// nil means no queue is wired.
 	albumRescanAlls AlbumRescanAllEnqueuer
+	// originalsVerifications starts the originals verification runs;
+	// nil means no queue is wired.
+	originalsVerifications VerifyOriginalsEnqueuer
 	// updateChecks is the release checker; nil means no checker is
 	// wired and the release check endpoints answer the generic
 	// internal error.

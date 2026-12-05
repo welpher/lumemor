@@ -191,5 +191,6 @@ export 'package:lumemor_api/src/model/user_self_patch.dart';
 export 'package:lumemor_api/src/model/user_self_response.dart';
 export 'package:lumemor_api/src/model/user_summary.dart';
 export 'package:lumemor_api/src/model/user_theme.dart';
+export 'package:lumemor_api/src/model/verify_originals_response.dart';
 export 'package:lumemor_api/src/model/year_facet_count.dart';
 

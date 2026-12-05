@@ -17,6 +17,8 @@ class _$LatestJobRuns extends LatestJobRuns {
   final JobRunSummary? folderSync;
   @override
   final JobRunSummary? modelDownload;
+  @override
+  final JobRunSummary? verifyOriginals;
 
   factory _$LatestJobRuns([void Function(LatestJobRunsBuilder)? updates]) =>
       (LatestJobRunsBuilder()..update(updates))._build();
@@ -26,7 +28,8 @@ class _$LatestJobRuns extends LatestJobRuns {
       this.placesRerun,
       this.albumRescanAll,
       this.folderSync,
-      this.modelDownload})
+      this.modelDownload,
+      this.verifyOriginals})
       : super._();
   @override
   LatestJobRuns rebuild(void Function(LatestJobRunsBuilder) updates) =>
@@ -43,7 +46,8 @@ class _$LatestJobRuns extends LatestJobRuns {
         placesRerun == other.placesRerun &&
         albumRescanAll == other.albumRescanAll &&
         folderSync == other.folderSync &&
-        modelDownload == other.modelDownload;
+        modelDownload == other.modelDownload &&
+        verifyOriginals == other.verifyOriginals;
   }
 
   @override
@@ -54,6 +58,7 @@ class _$LatestJobRuns extends LatestJobRuns {
     _$hash = $jc(_$hash, albumRescanAll.hashCode);
     _$hash = $jc(_$hash, folderSync.hashCode);
     _$hash = $jc(_$hash, modelDownload.hashCode);
+    _$hash = $jc(_$hash, verifyOriginals.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -65,7 +70,8 @@ class _$LatestJobRuns extends LatestJobRuns {
           ..add('placesRerun', placesRerun)
           ..add('albumRescanAll', albumRescanAll)
           ..add('folderSync', folderSync)
-          ..add('modelDownload', modelDownload))
+          ..add('modelDownload', modelDownload)
+          ..add('verifyOriginals', verifyOriginals))
         .toString();
   }
 }
@@ -104,6 +110,12 @@ class LatestJobRunsBuilder
   set modelDownload(JobRunSummaryBuilder? modelDownload) =>
       _$this._modelDownload = modelDownload;
 
+  JobRunSummaryBuilder? _verifyOriginals;
+  JobRunSummaryBuilder get verifyOriginals =>
+      _$this._verifyOriginals ??= JobRunSummaryBuilder();
+  set verifyOriginals(JobRunSummaryBuilder? verifyOriginals) =>
+      _$this._verifyOriginals = verifyOriginals;
+
   LatestJobRunsBuilder() {
     LatestJobRuns._defaults(this);
   }
@@ -116,6 +128,7 @@ class LatestJobRunsBuilder
       _albumRescanAll = $v.albumRescanAll?.toBuilder();
       _folderSync = $v.folderSync?.toBuilder();
       _modelDownload = $v.modelDownload?.toBuilder();
+      _verifyOriginals = $v.verifyOriginals?.toBuilder();
       _$v = null;
     }
     return this;
@@ -144,6 +157,7 @@ class LatestJobRunsBuilder
             albumRescanAll: _albumRescanAll?.build(),
             folderSync: _folderSync?.build(),
             modelDownload: _modelDownload?.build(),
+            verifyOriginals: _verifyOriginals?.build(),
           );
     } catch (_) {
       late String _$failedField;
@@ -158,6 +172,8 @@ class LatestJobRunsBuilder
         _folderSync?.build();
         _$failedField = 'modelDownload';
         _modelDownload?.build();
+        _$failedField = 'verifyOriginals';
+        _verifyOriginals?.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
             r'LatestJobRuns', _$failedField, e.toString());

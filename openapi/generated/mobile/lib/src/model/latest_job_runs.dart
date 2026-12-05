@@ -17,6 +17,7 @@ part 'latest_job_runs.g.dart';
 /// * [albumRescanAll] - The latest all-albums rescan sweep, or null.
 /// * [folderSync] - The latest folder sweep run. The folder sweep is the activity-gated periodic diff and records no run row by design, so this slot answers null on every instance; the catalog's row states the cadence instead of a run. 
 /// * [modelDownload] - The latest model download run, or null.
+/// * [verifyOriginals] - The latest originals verification run, or null. Its `done` counts stored originals walked and `failed` the rows the pass could not resolve (an unreadable file leaves its row untouched). 
 @BuiltValue()
 abstract class LatestJobRuns implements Built<LatestJobRuns, LatestJobRunsBuilder> {
   /// The latest derivative rebuild run, or null.
@@ -38,6 +39,10 @@ abstract class LatestJobRuns implements Built<LatestJobRuns, LatestJobRunsBuilde
   /// The latest model download run, or null.
   @BuiltValueField(wireName: r'modelDownload')
   JobRunSummary? get modelDownload;
+
+  /// The latest originals verification run, or null. Its `done` counts stored originals walked and `failed` the rows the pass could not resolve (an unreadable file leaves its row untouched). 
+  @BuiltValueField(wireName: r'verifyOriginals')
+  JobRunSummary? get verifyOriginals;
 
   LatestJobRuns._();
 
@@ -85,6 +90,11 @@ class _$LatestJobRunsSerializer implements PrimitiveSerializer<LatestJobRuns> {
     yield r'modelDownload';
     yield object.modelDownload == null ? null : serializers.serialize(
       object.modelDownload,
+      specifiedType: const FullType.nullable(JobRunSummary),
+    );
+    yield r'verifyOriginals';
+    yield object.verifyOriginals == null ? null : serializers.serialize(
+      object.verifyOriginals,
       specifiedType: const FullType.nullable(JobRunSummary),
     );
   }
@@ -149,6 +159,14 @@ class _$LatestJobRunsSerializer implements PrimitiveSerializer<LatestJobRuns> {
           ) as JobRunSummary?;
           if (valueDes == null) continue;
           result.modelDownload.replace(valueDes);
+          break;
+        case r'verifyOriginals':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(JobRunSummary),
+          ) as JobRunSummary?;
+          if (valueDes == null) continue;
+          result.verifyOriginals.replace(valueDes);
           break;
         default:
           unhandled.add(key);

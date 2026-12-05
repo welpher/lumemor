@@ -167,6 +167,7 @@ func (s *server) latestBatchRuns(ctx context.Context) (apigen.LatestJobRuns, err
 		{rebuildDerivativesKind, &runs.RebuildDerivatives},
 		{placesRerunJobKind, &runs.PlacesRerun},
 		{albumRescanAllKind, &runs.AlbumRescanAll},
+		{verifyOriginalsKind, &runs.VerifyOriginals},
 		{folderSyncJobKind, &runs.FolderSync},
 		{modelDownloadKind, &runs.ModelDownload},
 	}

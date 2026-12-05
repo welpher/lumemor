@@ -55,6 +55,7 @@ import 'package:lumemor_api/src/model/trash_settings_update_request.dart';
 import 'package:lumemor_api/src/model/update_check_response.dart';
 import 'package:lumemor_api/src/model/update_check_settings_response.dart';
 import 'package:lumemor_api/src/model/update_check_settings_update_request.dart';
+import 'package:lumemor_api/src/model/verify_originals_response.dart';
 
 class AdminApi {
 
@@ -3934,6 +3935,90 @@ class AdminApi {
     }
 
     return Response<AdminUserResponse>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Start (or join) the originals verification run.
+  /// The managed tree&#39;s periodic content check, triggered by the administrator. The app rewrites originals in place (the capture-time write-back), and a failed row commit leaves the file&#39;s bytes disagreeing with the row&#39;s recorded &#x60;checksum&#x60; with nothing to notice it: the folder sync never touches &#x60;originals/&#x60; by design and no pipeline job recomputes a stored blob&#39;s checksum. This run is what converges that drift, in the file&#39;s favour.  The judgement is two-level, mirroring the directory rescan&#39;s own \&quot;never pre-read\&quot; discipline: each row&#39;s recorded &#x60;file_size&#x60; and &#x60;file_mtime&#x60; are compared against the file&#39;s stat first, and only a differing snapshot earns the full read that recomputes the checksum. An unchanged library therefore pays one stat per row and no reads. A row resolves as:  - snapshot equal -- skipped, no read, no write; - checksum equal (the file was only touched) -- &#x60;file_mtime&#x60;   re-stamped, no event: nothing about the photo changed; - checksum differs, the new value free -- the row takes the   file&#39;s facts, the metadata pipeline re-runs, and   &#x60;asset.updated&#x60; fires; - checksum differs, the new value already held by another   live row of the owner -- the row&#39;s &#x60;content_revision&#x60;   advances so both may coexist, then the update lands   (below); - the file cannot be read -- skipped and logged, the row   UNTOUCHED: it is the only remaining record of what the file   held.  The run&#39;s kind is &#x60;verify_originals&#x60; and its &#x60;total&#x60; is the live blob row count. &#x60;done&#x60; counts rows walked, &#x60;failed&#x60; the rows that could not be resolved.  &#x60;content_revision&#x60; is an internal mechanism and the user&#39;s view does not change: the column advances ONLY when a verified content change collides with another live row, so a library of ordinary rows stays at 1 and upload duplicate detection is exactly what it was. The library faces keep grouping by &#x60;(owner, checksum)&#x60;, so two rows sharing content still render as one tile and both stay reachable by id.  The endpoint is idempotent the way the other batch runs are: a &#x60;verify_originals&#x60; run still in flight (&#x60;queued&#x60; or &#x60;running&#x60;) answers 200 with its identifier and starts nothing; a finished run never blocks a new one. The pass is pausable through the metadata class&#39;s pause switch and stops at a batch boundary, keeping the corrections it already committed. 
+  ///
+  /// Parameters:
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [VerifyOriginalsResponse] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<VerifyOriginalsResponse>> verifyOriginals({ 
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/admin/originals/verify';
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'cookieAuth',
+            'keyName': 'lumemor_session',
+            'where': '',
+          },{
+            'type': 'http',
+            'scheme': 'bearer',
+            'name': 'bearerAuth',
+          },
+        ],
+        ...?extra,
+      },
+      validateStatus: validateStatus,
+    );
+
+    final _response = await _dio.request<Object>(
+      _path,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    VerifyOriginalsResponse? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null ? null : _serializers.deserialize(
+        rawResponse,
+        specifiedType: const FullType(VerifyOriginalsResponse),
+      ) as VerifyOriginalsResponse;
+
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<VerifyOriginalsResponse>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

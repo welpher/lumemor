@@ -237,6 +237,7 @@ func TestAPIRoutesCoverContract(t *testing.T) {
 		"GET /api/v1/admin/jobs",
 		"GET /api/v1/admin/jobs/summary",
 		"POST /api/v1/admin/albums/rescan",
+		"POST /api/v1/admin/originals/verify",
 		"GET /api/v1/admin/settings/storage",
 		"PUT /api/v1/admin/settings/storage",
 		"GET /api/v1/admin/settings/trash",

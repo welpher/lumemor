@@ -37,5 +37,11 @@ void main() {
       // TODO
     });
 
+    // The latest originals verification run, or null. Its `done` counts stored originals walked and `failed` the rows the pass could not resolve (an unreadable file leaves its row untouched). 
+    // JobRunSummary verifyOriginals
+    test('to test the property `verifyOriginals`', () async {
+      // TODO
+    });
+
   });
 }
