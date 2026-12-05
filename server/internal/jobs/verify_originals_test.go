@@ -461,6 +461,66 @@ func TestOriginalsVerifierRevisionsDoNotGrowOnRepeatedPasses(t *testing.T) {
 	}
 }
 
+// TestOriginalsVerifierFindsTheNextFreeRevision pins the bump's own
+// arithmetic: when a THIRD row already sits at revision 2, a content
+// change into that group must still land -- the bump takes the group's
+// next free revision, never the row's own + 1 (which would collide a
+// second time and fail the pass).
+func TestOriginalsVerifierFindsTheNextFreeRevision(t *testing.T) {
+	e := newEnv(t)
+
+	content := append(jpegBytes(t), []byte("the-shared-bytes")...)
+	// Two rows already sharing the content: revisions 1 and 2.
+	firstID, firstPath := e.verifyFixture(t, append(jpegBytes(t), []byte("first")...))
+	keeperID, _ := e.verifyFixture(t, content)
+	// The second member of the group carries the SAME bytes at
+	// revision 2 -- the state a verified change leaves behind.
+	twinID, _ := e.verifyFixture(t, append(jpegBytes(t), []byte("to-be-a-twin")...))
+	if _, err := e.pool.Exec(context.Background(), `
+		UPDATE assets SET checksum = $2, content_revision = 2 WHERE id = $1`,
+		pgUUID(twinID), sha256Hex(content)); err != nil {
+		t.Fatalf("stage the group's revision 2: %v", err)
+	}
+	// The twin's own file must match its staged row, or the verifier
+	// would correct it back before the interesting row is reached.
+	twinPath := filepath.Join(e.dataDir, "originals", "verify", twinID.String()+".jpg")
+	if err := os.WriteFile(twinPath, content, 0o644); err != nil {
+		t.Fatalf("sync the staged twin's file: %v", err)
+	}
+	if got := e.verifyRowOf(t, twinID).revision; got != 2 {
+		t.Fatalf("the staged twin's revision = %d, want 2", got)
+	}
+
+	// The third row's bytes are rewritten into the same content: its
+	// bump must take revision 3, the group's next free value.
+	if err := os.WriteFile(firstPath, content, 0o644); err != nil {
+		t.Fatalf("rewrite the third original: %v", err)
+	}
+	runID := e.runVerifier(t)
+	if state := e.verifyRunState(t, runID); state != "succeeded" {
+		t.Fatalf("the run closed %s, want succeeded (the bump must find a free revision)", state)
+	}
+
+	row := e.verifyRowOf(t, firstID)
+	if want := sha256Hex(content); row.checksum != want {
+		t.Errorf("checksum = %q, want %q", row.checksum, want)
+	}
+	if row.revision != 3 {
+		t.Errorf("content_revision = %d, want the group's next free 3", row.revision)
+	}
+	// The other two kept their revisions.
+	if got := e.verifyRowOf(t, keeperID).revision; got != 1 {
+		t.Errorf("the keeper's revision = %d, want the untouched 1", got)
+	}
+	if got := e.verifyRowOf(t, twinID).revision; got != 2 {
+		t.Errorf("the twin's revision = %d, want the untouched 2", got)
+	}
+	// And one content still renders as one tile.
+	if tiles := e.timelineTiles(t); len(tiles) != 1 {
+		t.Errorf("timeline tiles = %d, want exactly 1", len(tiles))
+	}
+}
+
 // TestOriginalsVerifierStopsAtABatchBoundary pins A9: a cancelled run
 // stops at a batch boundary and keeps the corrections it already
 // committed. The stop flag is set BEFORE the run starts, so the first

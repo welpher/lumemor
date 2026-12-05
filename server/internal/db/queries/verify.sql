@@ -68,10 +68,24 @@ UPDATE assets SET
     checksum = sqlc.arg('checksum'),
     file_size = sqlc.arg('file_size'),
     file_mtime = sqlc.arg('file_mtime'),
-    content_revision = content_revision
-        + CASE WHEN sqlc.arg('bump_revision')::boolean THEN 1 ELSE 0 END,
+    -- The bump arm takes the group's NEXT FREE revision, not simply
+    -- the row's own + 1: a third twin already sitting at 2 must not
+    -- make the write collide twice. The subquery reads the pre-update
+    -- snapshot (the row itself still carries the OLD checksum, so it is
+    -- not counted), which makes max+1 free by construction -- and an
+    -- ordinary pass never enters this arm, so the counter is untouched.
+    content_revision = CASE WHEN sqlc.arg('bump_revision')::boolean
+        THEN (
+            SELECT coalesce(max(x.content_revision), 0) + 1
+            FROM assets x
+            WHERE x.owner_id = assets.owner_id
+              AND x.checksum = sqlc.arg('checksum')
+              AND x.storage_kind = 'blob'
+              AND x.id <> assets.id
+        )
+        ELSE content_revision END,
     updated_at = now()
-WHERE id = sqlc.arg('id')
-  AND storage_kind = 'blob'
-  AND deleted_at IS NULL
-  AND checksum = sqlc.arg('expected_checksum');
+WHERE assets.id = sqlc.arg('id')
+  AND assets.storage_kind = 'blob'
+  AND assets.deleted_at IS NULL
+  AND assets.checksum = sqlc.arg('expected_checksum');
