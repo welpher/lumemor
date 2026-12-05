@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/welpher/lumemor/server/internal/api"
 	"github.com/welpher/lumemor/server/internal/buildinfo"
@@ -95,6 +98,24 @@ func adoptDispatch(queue *jobs.Queue) maintenance.AdoptDispatchFunc {
 	}
 }
 
+// uploadLookup adapts the asset row read to the upload recovery's
+// seam: a staged file's name is the id of the row that owns its
+// bytes, and the row's file_path and checksum are what the move needs.
+// A missing row is the ordinary "the transaction never committed".
+func uploadLookup(pool *pgxpool.Pool) storage.UploadLookup {
+	queries := dbgen.New(pool)
+	return func(ctx context.Context, assetID uuid.UUID) (storage.UploadRow, bool, error) {
+		row, err := queries.GetAssetByID(ctx, pgtype.UUID{Bytes: assetID, Valid: true})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return storage.UploadRow{}, false, nil
+		}
+		if err != nil {
+			return storage.UploadRow{}, false, err
+		}
+		return storage.UploadRow{FilePath: row.FilePath, Checksum: row.Checksum}, true, nil
+	}
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
@@ -163,13 +184,16 @@ func run(logger *slog.Logger) error {
 	defer media.Shutdown()
 	logger.Info("libvips started", "version", media.LibvipsVersion())
 
-	// Boot-time sweep of the upload staging directory: a single
-	// process just started, so nothing can be in flight and anything
-	// left in tmp/ is crash debris of the previous run.
-	if err := storage.SweepTmp(cfg.DataDir); err != nil {
-		return err
-	}
-	logger.Info("upload staging swept")
+	// Boot-time repair of the upload staging directory: the upload
+	// order commits the row first and moves the bytes in afterwards,
+	// so a process that died between the two leaves a committed row
+	// whose file is still staged. The recovery (below, once the
+	// database is reachable) walks data/upload/ -- before the HTTP
+	// server listens, so the first request sees the settled state --
+	// and settles every file against its row: move it into place when
+	// the row exists, delete it when none does. It also empties the
+	// retired tmp/ staging directory of deployments upgraded past
+	// that flow.
 
 	pool, err := db.Connect(ctx, cfg.DatabaseURL, dbConnectWait)
 	if err != nil {
@@ -181,6 +205,26 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	logger.Info("schema migrations applied")
+
+	// The upload recovery: after the schema exists (it reads asset
+	// rows) and before the originals adoption below -- a completed
+	// recovery leaves the tree exactly as a clean upload would have,
+	// so the adoption then sees only the genuinely unreferenced
+	// files.
+	uploads, err := storage.RecoverUploads(ctx, cfg.DataDir, uploadLookup(pool), logger)
+	if err != nil {
+		// A recovery that could not finish leaves its files staged and
+		// its rows intact -- the next boot resumes -- and failing the
+		// boot over it would trade a delayed repair for an outage. The
+		// counts ride along even on the aborted run.
+		logger.Error("upload recovery stopped early -- the next boot resumes", "error", err,
+			"scanned", uploads.Scanned, "moved", uploads.Moved,
+			"deleted", uploads.Deleted, "kept", uploads.Kept, "failed", uploads.Failed)
+	} else {
+		logger.Info("upload staging recovered",
+			"scanned", uploads.Scanned, "moved", uploads.Moved,
+			"deleted", uploads.Deleted, "kept", uploads.Kept, "failed", uploads.Failed)
+	}
 
 	// The first-run predicate mirrors how NewRouter builds its internal
 	// server struct: the sqlc queries over the pool. It derives from the

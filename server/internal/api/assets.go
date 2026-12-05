@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
@@ -74,8 +75,12 @@ type uploadForm struct {
 // receiver holding its sealed staged file, plus everything the path
 // render and the database row need. Nothing is placed yet -- the
 // placement renders from the checksum, the header and the asset
-// identity, which exist only after the whole request validated.
+// identity, which exist only after the whole request validated, and
+// the bytes reach originals/ only after the rows commit.
 type sealedUpload struct {
+	// assetID is the row this part becomes, allocated before the
+	// bytes streamed: it names the staged file and is the row's id.
+	assetID uuid.UUID
 	// partName is the file part's own file name; the component video
 	// row keeps it as its original filename.
 	partName string
@@ -87,8 +92,8 @@ type sealedUpload struct {
 	// the taken-at fallback chain's first link and the camera
 	// variables of the path render.
 	header storage.MediaHeader
-	// receiver holds the sealed staged file until the placement links
-	// it into the originals tree.
+	// receiver holds the sealed staged file until the row commits and
+	// the move lands it in the originals tree.
 	receiver *storage.Receiver
 	// checksum is the sha256 hex digest of the payload.
 	checksum string
@@ -96,8 +101,9 @@ type sealedUpload struct {
 	size int64
 	// format is the whitelisted format the extension mapped to.
 	format storage.UploadFormat
-	// relPath is the placed storage path relative to the data root,
-	// the portable form stored in file_path (set by the placement).
+	// relPath is the FINAL storage path relative to the data root,
+	// the portable form stored in file_path (claimed by the resolve,
+	// before the move). It is never a staging path.
 	relPath string
 }
 
@@ -111,19 +117,26 @@ type sealedUpload struct {
 // path render -- and the owner+checksum dedup runs BEFORE any
 // placement: a true duplicate answers through the three-state lookup
 // with nothing placed at all. A fresh upload then renders the
-// instance's storage template per part and places the sealed files
-// into the per-owner originals tree (overwrite-proof links,
-// collision-suffixed), and the database insert -- one row for the
-// photo, plus a linked component row for the Live Photo video --
+// instance's storage template per part and RESERVES each part's final
+// path (collision-suffixed), commits the database rows -- one row for
+// the photo, plus a linked component row for the Live Photo video --
+// and only then moves the staged bytes to those paths. The insert
 // decides the outcome through the unique indexes: a clean insert
 // answers 200 created; a violation routes into the lookup that
 // answers 200 duplicate (the identical asset is live) or 200 trashed
-// (it sits in the trash), discarding the placed files the loser
-// never got to reference. The handler validates the fields before
-// the first Receiver exists, so a request that fails validation
-// reaches its terminal state without staging anything; a request
-// rejected only after a file part legitimately sealed discards its
-// staged files and leaves no residue at all.
+// (it sits in the trash), discarding the staged files the loser never
+// got to reference. The handler validates the fields before the first
+// Receiver exists, so a request that fails validation reaches its
+// terminal state without staging anything; a request rejected only
+// after a file part legitimately sealed discards its staged files and
+// leaves no residue at all.
+//
+// THE ROW COMMITS BEFORE ITS FILE MOVES, so originals/ never holds an
+// uncommitted file: the one crash window is a row whose bytes are
+// still in staging, and the boot recovery moves them in. A read
+// between the commit and the move answers not-ready, never a wrong
+// file -- and the response itself waits for the move, so a client
+// never observes the gap unless the process died inside it.
 //
 // A Live Photo's motion bytes are decided before they are placed: the
 // same bytes held by a live blob row are ABSORBED (that row becomes
@@ -187,7 +200,15 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 				s.rejectUpload(w, photo, liveVideo, "duplicate file part", []string{name})
 				return
 			}
-			sealed, handled := s.receiveFilePart(w, r, part)
+			// The row's id is allocated before its bytes stream: the
+			// staged file is named after it, and the {{assetId}}
+			// template family renders from it.
+			assetID, err := uuid.NewV7()
+			if err != nil {
+				s.rejectUpload(w, photo, liveVideo, "cannot allocate the asset identity", nil)
+				return
+			}
+			sealed, handled := s.receiveFilePart(w, r, part, assetID)
 			if !handled {
 				return
 			}
@@ -351,17 +372,22 @@ func (s *server) GetAssetByDeviceId(w http.ResponseWriter, r *http.Request, devi
 
 // receiveFilePart streams one file part through a fresh Receiver:
 // staged, sniffed, hashed and sealed, with the EXIF capture context
-// of the sealed file parsed for the path render. No placement happens
-// here -- the destination renders from values (the checksum, the
-// header, the asset id) that exist only once the whole request
-// validated. It reports whether the request was answered (a rejection
-// writes the response itself), and the sealed upload on success. The
-// part's own file name carries the extension; a payload inconsistent
-// with it, or a file over the per-file limit, aborts with the file
-// part named in the details.
-func (s *server) receiveFilePart(w http.ResponseWriter, r *http.Request, part *multipart.Part) (sealedUpload, bool) {
+// of the sealed file parsed for the path render. The asset id the
+// part will become is allocated by the caller BEFORE the bytes
+// stream -- it names the staged file, which is how the boot recovery
+// maps a crash's residue back to the row that owns its bytes -- and
+// is carried on the sealed upload. No placement happens here: the
+// destination renders from values (the checksum, the header, the
+// asset id) that exist only once the whole request validated, and the
+// bytes reach originals/ only after the rows commit. It reports
+// whether the request was answered (a rejection writes the response
+// itself), and the sealed upload on success. The part's own file name
+// carries the extension; a payload inconsistent with it, or a file
+// over the per-file limit, aborts with the file part named in the
+// details.
+func (s *server) receiveFilePart(w http.ResponseWriter, r *http.Request, part *multipart.Part, assetID uuid.UUID) (sealedUpload, bool) {
 	ext := normalizeExtension(part.FileName())
-	receiver, err := storage.NewReceiver(s.uploadStagingDir(), s.uploadLimit, part)
+	receiver, err := storage.NewReceiver(storage.StagingDir(s.dataDir), assetID, s.uploadLimit, part)
 	if err != nil {
 		s.internalError(w, r, "stage upload", err)
 		return sealedUpload{}, false
@@ -393,6 +419,7 @@ func (s *server) receiveFilePart(w http.ResponseWriter, r *http.Request, part *m
 	}
 
 	return sealedUpload{
+		assetID:  assetID,
 		partName: part.FileName(),
 		ext:      ext,
 		header:   receiver.Header(),
@@ -538,16 +565,18 @@ func (s *server) rejectUpload(w http.ResponseWriter, photo, liveVideo *sealedUpl
 	s.writeValidationError(w, message, fields)
 }
 
-// placeSealedPart renders one part's path segment from the instance
-// template and places the sealed file at
-// originals/<ownerID>/<rendered>.<ext> -- the placement normalizes the
-// extension and appends the collision suffix when the target exists.
-func placeSealedPart(receiver *storage.Receiver, template *storage.Template, owner uuid.UUID, vars storage.RenderVars) (string, error) {
+// resolveSealedPart renders one part's path segment from the instance
+// template and reserves the final path --
+// originals/<ownerID>/<rendered>.<ext> -- without touching a byte: the
+// reservation normalizes the extension and appends the collision
+// suffix when the name is taken. The bytes move there only after the
+// rows commit (MoveIntoPlace).
+func resolveSealedPart(receiver *storage.Receiver, template *storage.Template, owner uuid.UUID, vars storage.RenderVars) (string, error) {
 	rendered, err := template.Render(vars)
 	if err != nil {
 		return "", fmt.Errorf("render storage template: %w", err)
 	}
-	return receiver.Place(owner.String(), rendered, vars.Ext)
+	return receiver.ResolveTarget(owner.String(), rendered, vars.Ext)
 }
 
 // uploadTemplate loads the instance's storage template, compiled
@@ -599,42 +628,54 @@ func ingestTakenAt(header storage.MediaHeader, form uploadForm) time.Time {
 	return time.Now()
 }
 
-// insertUpload persists the upload: both parts are placed first (the
-// path rendered from the instance's storage template and linked into
-// the per-owner originals tree, overwrite-proof), then the Live Photo
-// video component row, the photo row referencing it, and the EXIF
-// placeholders land in one transaction -- all rows or none. The
-// taken-at value the ROWS carry is the device-reported capture time
-// or, absent one, the upload time; the metadata pipeline refines it
-// later. The PATH's taken-at is the ingest chain (ingestTakenAt),
-// which mirrors the metadata job's resolution so the folder agrees
-// with the refined value. A unique index violation is not a failure
-// but the idempotency at work: the transaction rolls back, the placed
-// files the loser never got to reference are discarded, and the
-// conflict resolves through the lookup into the duplicate or trashed
-// state, carried as a normal outcome.
+// insertUpload persists the upload in two halves: first the paths are
+// resolved -- the storage template renders, collision suffixes settle,
+// and each part's FINAL path is reserved, with no file touched -- then
+// the Live Photo video component row, the photo row referencing it,
+// and the EXIF placeholders land in one transaction -- all rows or
+// none -- and only after the commit do the staged bytes MOVE into the
+// originals tree. The taken-at value the ROWS carry is the
+// device-reported capture time or, absent one, the upload time; the
+// metadata pipeline refines it later. The PATH's taken-at is the
+// ingest chain (ingestTakenAt), which mirrors the metadata job's
+// resolution so the folder agrees with the refined value.
+//
+// THE ORDER IS ROW-FIRST, FILE-SECOND. file_path carries the final
+// path from the moment the row commits, and the bytes reach it only
+// afterwards, so the one crash window leaves a row whose file has not
+// arrived -- a state the boot recovery completes by moving the staged
+// file. The reverse state, an uncommitted file sitting in originals/
+// under its final name, is what this order eliminates: nothing enters
+// the tree but a committed upload's bytes.
+//
+// A unique index violation is not a failure but the idempotency at
+// work: the transaction rolls back, the staged files the loser never
+// got to reference are discarded, and the conflict resolves through
+// the lookup into the duplicate or trashed state, carried as a normal
+// outcome.
 //
 // A COMMIT error is the one outcome that does NOT discard: the commit
-// may have landed while its acknowledgement was lost, so the placed
-// files stay (see settleAmbiguousCommit; the boot adoption gives a
-// truly unreferenced file its row back rather than deleting it). Every
-// earlier failure -- validation, an insert, the album wiring -- is a
-// certain rollback, and those paths discard as before.
+// may have landed while its acknowledgement was lost. The staged
+// bytes therefore stay, and the boot recovery decides by the row's
+// existence -- move them when the row committed, delete them when it
+// did not. Every earlier failure -- validation, an insert, the album
+// wiring -- is a certain rollback, and those paths discard.
 //
 // THE MOTION BYTES ARE DECIDED BEFORE THEY ARE PLACED. A Live Photo's
 // video part is content the library may already hold: when a LIVE blob
 // row of the same owner carries the same checksum, that row IS the
 // motion (the reuse semantics the motion extraction and the identifier
-// pairing already established), so the part is never placed, no second
-// row is inserted, the existing row is marked as a component inside the
-// transaction, and the response carries a notice -- a standalone video
-// that silently stops listing would be a lost asset to its owner. A
-// trashed row with those bytes is not reusable (an invisible motion
-// cannot be the pair's) and must not be duplicated either: the insert
-// then collides with the blob unique index and the caller answers 409
-// ASSET_COMPONENT_CONFLICT. An EXTERNAL row never participates -- the
-// lookup is the blob domain's, because marking a family's own source
-// file as a derived component would put it under the pair's delete.
+// pairing already established), so the part is never resolved or
+// moved, no second row is inserted, the existing row is marked as a
+// component inside the transaction, and the response carries a notice
+// -- a standalone video that silently stops listing would be a lost
+// asset to its owner. A trashed row with those bytes is not reusable
+// (an invisible motion cannot be the pair's) and must not be
+// duplicated either: the insert then collides with the blob unique
+// index and the caller answers 409 ASSET_COMPONENT_CONFLICT. An
+// EXTERNAL row never participates -- the lookup is the blob domain's,
+// because marking a family's own source file as a derived component
+// would put it under the pair's delete.
 //
 // The return value's third element is the ABSORBED row (nil when the
 // motion was this upload's own): the caller skips that row's pipeline
@@ -649,13 +690,10 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 	// not an upload to fail.
 	template := s.uploadTemplate(ctx)
 
-	// The asset ids arrive before the placement: the {{assetId}}
-	// family renders from them, and the rows below reuse them.
-	photoID, err := uuid.NewV7()
-	if err != nil {
-		discardUpload(photo, video)
-		return dbgen.Asset{}, "", nil, err
-	}
+	// The asset ids arrived with the receive: the staged files are
+	// named after them, the {{assetId}} family renders from them, and
+	// the rows below reuse them.
+	photoID := photo.assetID
 	var videoID pgtype.UUID
 	var absorbedMotion *dbgen.Asset
 	if video != nil {
@@ -666,19 +704,14 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 		}
 		if absorbed != nil {
 			// The motion already exists as a live standalone video:
-			// this upload reuses it, so the part is never placed and
-			// its sealed file goes now -- before any row work, so no
-			// failure path can forget it.
+			// this upload reuses it, so the part is never resolved or
+			// moved and its sealed file goes now -- before any row
+			// work, so no failure path can forget it.
 			absorbedMotion = absorbed
 			videoID = absorbed.ID
 			video.receiver.Discard()
 		} else {
-			id, err := uuid.NewV7()
-			if err != nil {
-				discardUpload(photo, video)
-				return dbgen.Asset{}, "", nil, err
-			}
-			videoID = pgUUID(id)
+			videoID = pgUUID(video.assetID)
 		}
 	}
 
@@ -691,10 +724,11 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 	// carry.
 	takenAt := ingestTakenAt(photo.header, form)
 
-	// Render and place each part. The album variables render empty:
-	// a direct upload joins only the system sync stream, which is not
-	// a naming source; membership joined later never re-paths (the
-	// contract documents this).
+	// Render and RESERVE each part's final path. The album variables
+	// render empty: a direct upload joins only the system sync stream,
+	// which is not a naming source; membership joined later never
+	// re-paths (the contract documents this). No byte moves here: the
+	// reservation names the path the committed row will carry.
 	photoVars := storage.RenderVars{
 		Filename:  form.fileName,
 		Ext:       photo.ext,
@@ -705,10 +739,12 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 		LensModel: photo.header.LensModel,
 		AssetID:   photoID.String(),
 	}
-	if photo.relPath, err = placeSealedPart(photo.receiver, template, owner, photoVars); err != nil {
+	relPath, err := resolveSealedPart(photo.receiver, template, owner, photoVars)
+	if err != nil {
 		discardUpload(photo, video)
-		return dbgen.Asset{}, "", nil, fmt.Errorf("place photo: %w", err)
+		return dbgen.Asset{}, "", nil, fmt.Errorf("resolve photo path: %w", err)
 	}
+	photo.relPath = relPath
 	if video != nil && absorbedMotion == nil {
 		videoVars := storage.RenderVars{
 			Filename: video.partName,
@@ -717,10 +753,12 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 			TakenAt:  takenAt,
 			AssetID:  uuid.UUID(videoID.Bytes).String(),
 		}
-		if video.relPath, err = placeSealedPart(video.receiver, template, owner, videoVars); err != nil {
+		relPath, err := resolveSealedPart(video.receiver, template, owner, videoVars)
+		if err != nil {
 			discardUpload(photo, video)
-			return dbgen.Asset{}, "", nil, fmt.Errorf("place live photo video: %w", err)
+			return dbgen.Asset{}, "", nil, fmt.Errorf("resolve live photo video path: %w", err)
 		}
+		video.relPath = relPath
 	}
 
 	// The rows' taken-at, unchanged from the pre-template flow: the
@@ -761,10 +799,9 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 				// error path answers; the deferred rollback afterwards
 				// is a no-op.
 				_ = tx.Rollback(ctx)
-				// The rows never commit: the files this request placed
-				// are orphans nothing else can reference (the
-				// placement's link proved each path did not exist
-				// before), so they go.
+				// The rows never commit: the bytes stay staged and the
+				// claims go with the discard -- nothing reached
+				// originals/.
 				discardUpload(photo, video)
 				return s.resolveMotionInsertConflict(owner, err)
 			}
@@ -849,17 +886,43 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 		// can be durable server-side while the client sees an error --
 		// the connection reset, a proxy cut the reply, the context was
 		// cancelled, the database restarted inside the reply window.
-		// The placed files therefore STAY: the boot adoption gives a
-		// truly unreferenced file its row back, while a deleted original
-		// behind a committed row would be unrecoverable.
-		// settleAmbiguousCommit only decides what to ANSWER.
-		row, state, err := s.settleAmbiguousCommit(ctx, owner, photo.checksum, err)
+		// The staged bytes therefore STAY: a durable commit turns them
+		// into the boot recovery's to move, while a rolled-back commit
+		// turns them into its to delete -- and neither outcome can
+		// lose a file the way deleting here would. The probe only
+		// decides what to ANSWER, and what (if anything) to move now.
+		row, state, err := s.settleAmbiguousCommit(ctx, owner, photo, video, err)
 		// The absorbed motion, when there was one, committed in the same
 		// transaction: a durable commit carried it too, so the notice
 		// still applies to the created answer.
 		return row, state, absorbedMotion, err
 	}
+
+	// The rows are durable: the paths they carry are now the truth,
+	// and the bytes must reach them. Photo first, video second -- the
+	// two renames cannot be atomic, and the still is the asset the
+	// family sees; a motion landing without its still would be the
+	// unusable half. A failure here leaves that part's bytes staged
+	// for the boot recovery, logs, and still answers the upload as
+	// created: the row is committed, and failing the response would
+	// invite a re-upload that the idempotency would answer as a
+	// duplicate -- with the bytes never moved.
+	movePlacedUpload(s.logger, "photo", photo)
+	if video != nil && absorbedMotion == nil {
+		movePlacedUpload(s.logger, "live photo video", video)
+	}
 	return photoRow, apigen.Created, absorbedMotion, nil
+}
+
+// movePlacedUpload lands one part's staged bytes at the final path its
+// committed row names, logging (never failing the request) on error:
+// the row is durable, so the boot recovery owns the retry.
+func movePlacedUpload(logger *slog.Logger, part string, up *sealedUpload) {
+	if err := up.receiver.MoveIntoPlace(); err != nil {
+		logger.Error("the committed upload's bytes did not reach their final path; the boot recovery will move them",
+			"part", part, "asset_id", up.assetID,
+			"file_path", up.relPath, "error", err)
+	}
 }
 
 // commitProbeTimeout bounds the read-only probe that answers an
@@ -868,33 +931,46 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 const commitProbeTimeout = 5 * time.Second
 
 // settleAmbiguousCommit answers a failed transaction commit without
-// touching the placed originals. The only question it settles is what
-// the response says: a read-only probe over the owner+checksum, on a
+// touching the staged bytes. The only question it settles is what the
+// response says: a read-only probe over the owner+checksum, on a
 // DETACHED context (the request's cancellation is exactly one of the
 // ways a commit fails, so the probe cannot ride it; WithoutCancel keeps
 // the values and sheds the cancellation, and a short timeout bounds
 // it), finds the row when the commit was durable. Present -> the upload
-// DID land: answer the row as created. Absent or a probe error -> the
-// original commit error stands.
+// DID land: answer the row as created, and move the staged bytes the
+// rows now name. Absent or a probe error -> the original commit error
+// stands and the bytes stay staged: the boot recovery decides by the
+// row's existence, because the transaction may land after the probe
+// looked.
 //
 // THE PROBE NEVER AUTHORIZES DELETION. There is a window between the
 // probe and the commit's own outcome in which the transaction lands
-// after the probe found nothing, so "not found" says nothing about the
-// files; they stay on disk for the boot adoption either way. Adding a
-// discard call to the absent branch would reintroduce exactly the loss
-// this helper exists to prevent.
-func (s *server) settleAmbiguousCommit(ctx context.Context, owner uuid.UUID, checksum string, commitErr error) (dbgen.Asset, apigen.AssetResponseState, error) {
+// after the probe found nothing, so "not found" says nothing about
+// the bytes; they stay staged for the boot recovery either way.
+// Moving on a HIT is the same rule from the other side: the row is
+// visibly durable, so the bytes belong at the path it names.
+func (s *server) settleAmbiguousCommit(ctx context.Context, owner uuid.UUID, photo, video *sealedUpload, commitErr error) (dbgen.Asset, apigen.AssetResponseState, error) {
 	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitProbeTimeout)
 	defer cancel()
 
 	row, err := s.queries.GetAssetByOwnerChecksum(probeCtx, dbgen.GetAssetByOwnerChecksumParams{
 		OwnerID:  pgUUID(owner),
-		Checksum: checksum,
+		Checksum: photo.checksum,
 	})
 	if err == nil {
 		s.logger.Warn("the upload commit reported an error but landed; answering created",
-			"owner_id", owner, "checksum", checksum,
+			"owner_id", owner, "checksum", photo.checksum,
 			"asset_id", uuid.UUID(row.ID.Bytes), "error", commitErr)
+		// The rows are durable after all: the move this request skipped
+		// is due now, photo first, exactly as the clean-commit path. The
+		// motion moves only when the committed row links THIS upload's
+		// video part -- an absorbed motion's bytes were never staged
+		// under this request.
+		movePlacedUpload(s.logger, "photo", photo)
+		if video != nil && video.receiver != nil && row.LivePhotoVideoID.Valid &&
+			uuid.UUID(row.LivePhotoVideoID.Bytes) == video.assetID {
+			movePlacedUpload(s.logger, "live photo video", video)
+		}
 		return row, apigen.Created, nil
 	}
 	return dbgen.Asset{}, "", commitErr
@@ -1232,9 +1308,11 @@ func normalizeExtension(name string) string {
 	return strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 }
 
-// uploadStagingDir is the directory the upload receiver stages into.
+// uploadStagingDir is the directory the upload receiver stages into:
+// data/upload, outside the originals tree, so nothing enters the tree
+// before its row commits.
 func (s *server) uploadStagingDir() string {
-	return filepath.Join(s.dataDir, "tmp")
+	return storage.StagingDir(s.dataDir)
 }
 
 // writeValidationError answers the 400 validation envelope with the

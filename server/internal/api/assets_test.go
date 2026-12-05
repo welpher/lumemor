@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apigen "github.com/welpher/lumemor/server/internal/api/gen"
@@ -301,7 +302,7 @@ func (e *assetEnv) requireOriginalsEmpty(t *testing.T) {
 // residue.
 func (e *assetEnv) requireStagingEmpty(t *testing.T) {
 	t.Helper()
-	dir := filepath.Join(e.dataDir, "tmp")
+	dir := storage.StagingDir(e.dataDir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("read staging %s: %v", dir, err)
@@ -309,6 +310,29 @@ func (e *assetEnv) requireStagingEmpty(t *testing.T) {
 	if len(entries) != 0 {
 		t.Errorf("staging holds %d entries after the rejected upload, want 0", len(entries))
 	}
+}
+
+// maintenanceUploadLookup adapts the asset row read to the upload
+// recovery's seam the way production's main does: the staged file's
+// name is the row id, and the row's file_path and checksum are what
+// the move needs.
+func maintenanceUploadLookup(e *assetEnv) storage.UploadLookup {
+	return func(ctx context.Context, assetID uuid.UUID) (storage.UploadRow, bool, error) {
+		row, err := e.queries.GetAssetByID(ctx, pgUUID(assetID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return storage.UploadRow{}, false, nil
+		}
+		if err != nil {
+			return storage.UploadRow{}, false, err
+		}
+		return storage.UploadRow{FilePath: row.FilePath, Checksum: row.Checksum}, true, nil
+	}
+}
+
+// quietTestLogger discards log output: the recovery's per-file lines
+// are not the assertion.
+func quietTestLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
 // countFiles counts the regular files under root.
@@ -1582,17 +1606,24 @@ func (e *assetEnv) createSecondUser(t *testing.T, email string) (uuid.UUID, *htt
 	return userID, &http.Cookie{Name: sessionCookieName, Value: raw}
 }
 
-// TestUploadAmbiguousCommitKeepsOriginals pins the commit-error rule:
-// a commit whose outcome is unknown must never delete the placed
-// originals, because the rows may be durable. The fixture makes the
-// commit fail deterministically with a deferred constraint trigger --
-// the inserts succeed, COMMIT raises -- and asserts the file is still
-// on disk after the 500 and no row exists. The file then meets the
-// boot adoption, which is the pair of facts this test locks: a leaked
-// original is ADOPTED (its row is rebuilt from the bytes), never
-// deleted, and a committed upload's file is recognized as already
-// referenced and left exactly as it is.
-func TestUploadAmbiguousCommitKeepsOriginals(t *testing.T) {
+// TestUploadAmbiguousCommitKeepsStagedBytes pins the commit-error
+// rule in the row-first order: a commit whose outcome is unknown must
+// never delete the staged bytes, because the rows may be durable and
+// the boot recovery moves them when they are.
+//
+// The fixture makes the commit fail deterministically with a deferred
+// constraint trigger -- the inserts succeed, COMMIT raises. Because
+// the probe then finds no row, the answer is the 500 and the bytes
+// stay STAGED (never in originals/: nothing entered the tree). The
+// rows are then rolled back, and a boot recovery deletes the residue
+// on its own judgement -- no row exists, so no file may exist.
+//
+// The other direction is the crash window this order creates and the
+// recovery closes: the row present, the file absent. The test ends by
+// rebuilding that state by hand (a committed row, its bytes staged)
+// and asserting the recovery moves them in, which is A3 at the API
+// layer.
+func TestUploadAmbiguousCommitKeepsStagedBytes(t *testing.T) {
 	env := newAssetEnv(t, testUploadLimit)
 
 	// The deferred failure: every assets insert marks a commit-time
@@ -1616,59 +1647,230 @@ func TestUploadAmbiguousCommitKeepsOriginals(t *testing.T) {
 		t.Fatalf("upload status = %d, want %d (body %q)", rec.Code, http.StatusInternalServerError, rec.Body.String())
 	}
 
-	// The placed original STAYS: the commit error does not prove the
-	// rows did not land, so the bytes are kept.
-	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 1 {
-		t.Fatalf("originals files = %d after the ambiguous commit, want the placed original kept", got)
+	// Nothing reached the tree: the commit error is not proof the rows
+	// landed, but the bytes never moved in either way -- the one crash
+	// window this order creates is the reverse (a row, no file).
+	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 0 {
+		t.Fatalf("originals files = %d after the ambiguous commit, want 0 (nothing enters the tree uncommitted)", got)
+	}
+	// The bytes are STAGED: deleting them on the failed commit would
+	// destroy a durable upload's content.
+	staged := env.countFiles(t, storage.StagingDir(env.dataDir))
+	if staged != 1 {
+		t.Fatalf("staged files = %d after the ambiguous commit, want the upload's bytes kept", staged)
 	}
 	if got := env.queryInt(t, "SELECT count(*) FROM assets"); got != 0 {
 		t.Errorf("assets rows = %d after the rolled-back commit, want 0", got)
 	}
 
-	// The leak meets the adoption: no row names the file, so the boot
-	// rebuilds the row from the bytes -- and the bytes stay put. The
-	// trigger goes first: it fails every assets insert, which would
-	// make a successful adoption indistinguishable from a broken one.
+	// The boot recovery with no row: the residue is deleted. The
+	// trigger goes first, so the lookup the recovery performs is the
+	// real one.
 	env.exec(t, `DROP TRIGGER fail_assets_commit ON assets`)
 	env.exec(t, `DROP FUNCTION fail_assets_commit()`)
-	owner := env.sessionUserID(t)
-	adopted, err := maintenance.AdoptOrphanOriginals(context.Background(), env.pool, env.dataDir, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	counts, err := storage.RecoverUploads(context.Background(), env.dataDir,
+		maintenanceUploadLookup(env), quietTestLogger())
 	if err != nil {
-		t.Fatalf("adopt orphan originals: %v", err)
+		t.Fatalf("recover uploads: %v", err)
 	}
-	if adopted.Adopted != 1 {
-		t.Errorf("adopted = %d, want the leaked original given back its row", adopted.Adopted)
+	if counts.Deleted != 1 || counts.Moved != 0 {
+		t.Errorf("recovery counts = %+v, want the uncommitted residue deleted", counts)
 	}
-	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 1 {
-		t.Errorf("originals files = %d after the adoption, want the original kept (adoption never deletes)", got)
-	}
-	if got := env.queryInt(t, `SELECT count(*) FROM assets
-		WHERE owner_id = $1 AND deleted_at IS NULL`, owner); got != 1 {
-		t.Errorf("live assets rows = %d after the adoption, want the rebuilt row", got)
-	}
+	env.requireStagingEmpty(t)
 
-	// The adoption's other half: a committed upload's file is already
-	// referenced, so the same run adopts nothing and the file serves
-	// its own row.
+	// The crash window the new order must repair: a committed row
+	// whose bytes are still staged. A normal upload then loses its
+	// placed file to recreate exactly that, and the same recovery
+	// moves it back.
 	created := env.postUpload(t, map[string]string{
 		"deviceAssetId": "device-ambiguous-2",
-		"fileName":      "IMG_KEPT.jpg",
-	}, []assetUploadFile{{field: "photo", name: "IMG_KEPT.jpg", content: jpegFixture(t)}})
+		"fileName":      "IMG_CRASH.jpg",
+	}, []assetUploadFile{{field: "photo", name: "IMG_CRASH.jpg", content: payload}})
 	if created.Code != http.StatusOK {
 		t.Fatalf("follow-up upload status = %d, want %d (body %q)", created.Code, http.StatusOK, created.Body.String())
 	}
-	row := env.assetByChecksum(t, sha256Hex(jpegFixture(t)))
-	second, err := maintenance.AdoptOrphanOriginals(context.Background(), env.pool, env.dataDir, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	row := env.assetByChecksum(t, sha256Hex(payload))
+	placed := filepath.Join(env.dataDir, filepath.FromSlash(row.FilePath))
+	// Re-stage the bytes and remove the placed file: the state a
+	// crash between commit and move leaves.
+	if err := os.Rename(placed, filepath.Join(storage.StagingDir(env.dataDir), uuid.UUID(row.ID.Bytes).String())); err != nil {
+		t.Fatalf("recreate the crash window: %v", err)
+	}
+	repaired, err := storage.RecoverUploads(context.Background(), env.dataDir,
+		maintenanceUploadLookup(env), quietTestLogger())
 	if err != nil {
-		t.Fatalf("second adoption: %v", err)
+		t.Fatalf("recover uploads: %v", err)
 	}
-	if second.Adopted != 0 {
-		t.Errorf("second adoption adopted = %d, want the referenced original left alone", second.Adopted)
+	if repaired.Moved != 1 {
+		t.Errorf("recovery counts = %+v, want the committed upload's bytes moved in", repaired)
 	}
-	if second.Referenced != 1 {
-		t.Errorf("second adoption referenced = %d, want the committed upload's file", second.Referenced)
+	env.requireUploadedFileStored(t, row, payload)
+}
+
+// TestUploadNeverEntersOriginalsBeforeCommit is the order's central
+// claim through the HTTP surface: for a successful upload there is no
+// moment at which originals/ holds a file no row names. The test
+// cannot observe "inside the request", so it proves the two halves the
+// invariant decomposes into:
+//
+//   - a REJECTED upload leaves originals/ empty (the file never
+//     entered the tree -- under the retired order a link could land
+//     before a late failure);
+//   - a successful upload's every originals file is named by a
+//     committed row (A1) -- the general statement, asserted over the
+//     tree.
+func TestUploadNeverEntersOriginalsBeforeCommit(t *testing.T) {
+	env := newAssetEnv(t, testUploadLimit)
+	strict := newAssetEnv(t, 512) // a per-file limit small enough to abort mid-stream
+
+	// A rejection after a file part sealed: the second photo part is
+	// refused, and the sealed first part must be discarded -- never
+	// linked into originals/.
+	payload := jpegFixture(t)
+	rejected := env.postUpload(t, map[string]string{
+		"deviceAssetId": "device-order-reject",
+		"fileName":      "IMG_ORDER.jpg",
+	}, []assetUploadFile{
+		{field: "photo", name: "IMG_ORDER.jpg", content: payload},
+		{field: "photo", name: "IMG_ORDER_2.jpg", content: payload},
+	})
+	if rejected.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate-part upload status = %d, want %d (body %q)", rejected.Code, http.StatusBadRequest, rejected.Body.String())
 	}
-	env.requireUploadedFileStored(t, row, jpegFixture(t))
+	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 0 {
+		t.Errorf("originals files = %d after a rejected upload, want 0", got)
+	}
+
+	// An over-limit abort leaves nothing either.
+	big := append(jpegFixture(t), make([]byte, 2048)...)
+	over := strict.postUpload(t, map[string]string{
+		"deviceAssetId": "device-order-big",
+		"fileName":      "IMG_BIG.jpg",
+	}, []assetUploadFile{{field: "photo", name: "IMG_BIG.jpg", content: big}})
+	if over.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("over-limit upload status = %d, want %d (body %q)", over.Code, http.StatusRequestEntityTooLarge, over.Body.String())
+	}
+	if got := strict.countFiles(t, filepath.Join(strict.dataDir, "originals")); got != 0 {
+		t.Errorf("originals files = %d after an over-limit abort, want 0", got)
+	}
+
+	// A successful upload, and then the general statement: every file
+	// in originals/ is one of the committed rows' paths.
+	ok := env.postUpload(t, map[string]string{
+		"deviceAssetId": "device-order-ok",
+		"fileName":      "IMG_OK.jpg",
+	}, []assetUploadFile{{field: "photo", name: "IMG_OK.jpg", content: payload}})
+	if ok.Code != http.StatusOK {
+		t.Fatalf("upload status = %d, want %d (body %q)", ok.Code, http.StatusOK, ok.Body.String())
+	}
+	paths, err := storage.ListOriginals(env.dataDir)
+	if err != nil {
+		t.Fatalf("list originals: %v", err)
+	}
+	referenced := map[string]bool{}
+	rows, err := env.pool.Query(context.Background(), `SELECT file_path FROM assets WHERE storage_kind = 'blob'`)
+	if err != nil {
+		t.Fatalf("list blob paths: %v", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			t.Fatalf("scan a blob path: %v", err)
+		}
+		referenced[path] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate blob paths: %v", err)
+	}
+	for _, rel := range paths {
+		if !referenced[rel] {
+			t.Errorf("originals holds %q, which no committed row names", rel)
+		}
+	}
+}
+
+// TestUploadCrashAfterCommitBeforeMove is the end-to-end shape of the
+// new order's crash window, through the real HTTP surface and the
+// real database: a photo and its Live Photo motion are uploaded, the
+// committed rows are kept, and their files are put back into staging
+// -- exactly what dying between the commit and the move leaves. The
+// boot recovery then finishes both moves, and every file in
+// originals/ is a committed file.
+//
+// It is the request layer's A3/A4: the storage package proves the
+// recovery's decisions; this proves the rows the upload commits carry
+// the FINAL paths the recovery can act on, with nothing in originals/
+// before their bytes arrive.
+func TestUploadCrashAfterCommitBeforeMove(t *testing.T) {
+	env := newAssetEnv(t, testUploadLimit)
+	still := jpegColorFixture(t, color.RGBA{R: 0x31, G: 0x62, B: 0x93, A: 0xff})
+	motion := movFixture()
+
+	rec := env.postUpload(t, map[string]string{
+		"deviceAssetId": "device-crash-window",
+		"fileName":      "IMG_CRASHWIN.jpg",
+	}, []assetUploadFile{
+		{field: "photo", name: "IMG_CRASHWIN.jpg", content: still},
+		{field: "liveVideo", name: "IMG_CRASHWIN.mov", content: motion},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("live photo upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	photoRow := env.assetByChecksum(t, sha256Hex(still))
+	motionRow := env.assetByChecksum(t, sha256Hex(motion))
+	if !motionRow.IsComponent || !photoRow.LivePhotoVideoID.Valid {
+		t.Fatalf("pair rows = photo link %v, motion component %v, want a linked pair",
+			photoRow.LivePhotoVideoID.Valid, motionRow.IsComponent)
+	}
+	// Both paths are FINAL from the commit: never a staging path.
+	for _, row := range []dbgen.Asset{photoRow, motionRow} {
+		if !strings.HasPrefix(row.FilePath, fmt.Sprintf("originals/%s/", env.sessionUserID(t))) {
+			t.Errorf("row path = %q, want the owner's originals tree", row.FilePath)
+		}
+	}
+
+	// The crash window: both files go back into staging under their
+	// row ids, leaving originals/ empty and both rows committed.
+	for _, row := range []dbgen.Asset{photoRow, motionRow} {
+		from := filepath.Join(env.dataDir, filepath.FromSlash(row.FilePath))
+		to := filepath.Join(storage.StagingDir(env.dataDir), uuid.UUID(row.ID.Bytes).String())
+		if err := os.Rename(from, to); err != nil {
+			t.Fatalf("recreate the crash window for %s: %v", row.FilePath, err)
+		}
+	}
+	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 0 {
+		t.Fatalf("originals files = %d in the crash window, want 0", got)
+	}
+
+	// The boot.
+	counts, err := storage.RecoverUploads(context.Background(), env.dataDir,
+		maintenanceUploadLookup(env), quietTestLogger())
+	if err != nil {
+		t.Fatalf("recover uploads: %v", err)
+	}
+	if counts.Moved != 2 || counts.Deleted != 0 || counts.Kept != 0 {
+		t.Errorf("recovery counts = %+v, want the still and the motion moved", counts)
+	}
+	env.requireStagingEmpty(t)
+	env.requireStoredBytes(t, photoRow.FilePath, still)
+	env.requireStoredBytes(t, motionRow.FilePath, motion)
+
+	// Every file in originals/ is a committed file -- the block's
+	// one-sentence goal, asserted over the tree rather than by path.
+	paths, err := storage.ListOriginals(env.dataDir)
+	if err != nil {
+		t.Fatalf("list originals: %v", err)
+	}
+	committed := map[string]bool{photoRow.FilePath: true, motionRow.FilePath: true}
+	if len(paths) != len(committed) {
+		t.Fatalf("originals holds %d files, want exactly the pair's %d", len(paths), len(committed))
+	}
+	for _, rel := range paths {
+		if !committed[rel] {
+			t.Errorf("originals holds %q, which no row of this upload names", rel)
+		}
+	}
 }
 
 // TestAdoptRestoresDeletedLibrary is the end-to-end shape of the
@@ -1762,11 +1964,58 @@ func TestAdoptRestoresDeletedLibrary(t *testing.T) {
 	}
 }
 
+// stagedUploadFor builds a sealed, resolved upload for the payload at
+// the given final path -- the state insertUpload hands
+// settleAmbiguousCommit when a commit's outcome is unknown. It is the
+// test's stand-in for a request whose rows may or may not have
+// landed; the receiver's bytes are real, so a landed answer can
+// actually move them.
+func (e *assetEnv) stagedUploadFor(t *testing.T, payload []byte, relPath string) *sealedUpload {
+	t.Helper()
+	trimmed := strings.TrimPrefix(relPath, "originals/")
+	segments := strings.SplitN(trimmed, "/", 2)
+	if len(segments) != 2 {
+		t.Fatalf("relPath %q is not originals/<owner>/<path>", relPath)
+	}
+	owner, err := uuid.Parse(segments[0])
+	if err != nil {
+		t.Fatalf("parse owner of %q: %v", relPath, err)
+	}
+	rendered := strings.TrimSuffix(segments[1], filepath.Ext(segments[1]))
+	ext := strings.TrimPrefix(filepath.Ext(segments[1]), ".")
+	assetID := uuid.Must(uuid.NewV7())
+
+	receiver, err := storage.NewReceiver(storage.StagingDir(e.dataDir), assetID, testUploadLimit, bytes.NewReader(payload))
+	if err != nil {
+		t.Fatalf("NewReceiver() error = %v", err)
+	}
+	if err := receiver.Seal(ext); err != nil {
+		t.Fatalf("Seal(%q) error = %v", ext, err)
+	}
+	got, err := receiver.ResolveTarget(owner.String(), rendered, ext)
+	if err != nil {
+		t.Fatalf("ResolveTarget() error = %v", err)
+	}
+	if got != relPath {
+		t.Fatalf("ResolveTarget() = %q, want %q", got, relPath)
+	}
+	return &sealedUpload{
+		assetID:  assetID,
+		partName: filepath.Base(relPath),
+		ext:      ext,
+		receiver: receiver,
+		checksum: receiver.Checksum(),
+		size:     receiver.Size(),
+		relPath:  relPath,
+	}
+}
+
 // TestSettleAmbiguousCommit pins the helper's two answers: a row the
 // owner holds for the checksum means the commit landed (the upload is
-// answered created), and an absent row returns the original commit
-// error. The probe runs on a detached context, so the request's own
-// cancellation -- one of the ways a commit fails -- cannot blind it.
+// answered created, and the staged bytes move), and an absent row
+// returns the original commit error with the bytes left staged. The
+// probe runs on a detached context, so the request's own cancellation
+// -- one of the ways a commit fails -- cannot blind it.
 func TestSettleAmbiguousCommit(t *testing.T) {
 	env := newAssetEnv(t, testUploadLimit)
 	payload := jpegFixture(t)
@@ -1774,31 +2023,49 @@ func TestSettleAmbiguousCommit(t *testing.T) {
 		"deviceAssetId": "device-settle",
 		"fileName":      "IMG_SETTLE.jpg",
 	}, []assetUploadFile{{field: "photo", name: "IMG_SETTLE.jpg", content: payload}}))
-	checksum := sha256Hex(payload)
 	owner := env.sessionUserID(t)
 	commitErr := errors.New("write tcp: connection reset by peer")
 	sv := env.purgeTestServer()
 
+	// The row the upload committed, and its final path. The file is
+	// then removed to recreate the crash window -- row durable, bytes
+	// staged -- which the probe's landed answer must finish.
+	row := env.assetByChecksum(t, sha256Hex(payload))
+	if err := os.Remove(filepath.Join(env.dataDir, filepath.FromSlash(row.FilePath))); err != nil {
+		t.Fatalf("remove the placed file: %v", err)
+	}
+
 	// The client is gone: the request context is already cancelled.
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
-	row, state, err := sv.settleAmbiguousCommit(dead, owner, checksum, commitErr)
+	photo := env.stagedUploadFor(t, payload, row.FilePath)
+
+	settled, state, err := sv.settleAmbiguousCommit(dead, owner, photo, nil, commitErr)
 	if err != nil {
 		t.Fatalf("settle with the row present: %v", err)
 	}
 	if state != apigen.Created {
 		t.Errorf("state = %q, want %q (the commit landed)", state, apigen.Created)
 	}
-	if uuid.UUID(row.ID.Bytes) != uuid.UUID(created.Id) {
-		t.Errorf("settled row = %s, want the uploaded asset %s", uuid.UUID(row.ID.Bytes), created.Id)
+	if uuid.UUID(settled.ID.Bytes) != uuid.UUID(created.Id) {
+		t.Errorf("settled row = %s, want the uploaded asset %s", uuid.UUID(settled.ID.Bytes), created.Id)
 	}
+	// The landed answer moves the staged bytes: the final path holds
+	// the upload again.
+	env.requireStoredBytes(t, row.FilePath, payload)
 
 	// Nothing landed for a checksum the owner does not hold: the
-	// original error stands (the caller reports the failure; the
-	// placed files are not its to delete either way).
-	_, _, err = sv.settleAmbiguousCommit(context.Background(), owner, strings.Repeat("0", 64), commitErr)
+	// original error stands, and the staged bytes are never deleted
+	// (only the row's existence decides, and the transaction may still
+	// land after the probe looked).
+	absentPath := fmt.Sprintf("originals/%s/2026/12/absent.jpg", owner)
+	absent := env.stagedUploadFor(t, jpegColorFixture(t, color.RGBA{R: 0x44, G: 0x55, B: 0x66, A: 0xff}), absentPath)
+	_, _, err = sv.settleAmbiguousCommit(context.Background(), owner, absent, nil, commitErr)
 	if !errors.Is(err, commitErr) {
 		t.Errorf("settle with no row error = %v, want the original commit error", err)
+	}
+	if _, err := os.Stat(filepath.Join(storage.StagingDir(env.dataDir), absent.assetID.String())); err != nil {
+		t.Errorf("staged file was removed on the absent answer (stat error = %v), want it kept", err)
 	}
 }
 
