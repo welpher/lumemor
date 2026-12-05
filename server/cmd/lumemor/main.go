@@ -299,17 +299,19 @@ func run(logger *slog.Logger) error {
 	// failed.
 	adopted, adoptErr := maintenance.AdoptOrphanOriginals(ctx, pool, cfg.DataDir,
 		media.ImageDimensions, adoptDispatch(queue), logger)
-	switch {
-	case adoptErr != nil:
+	// The run's counts plus the skip breakdown: a total says something
+	// was left alone, and the reasons tell an operator whether that is
+	// the ordinary noise (.DS_Store) or an account whose rows are gone.
+	fields := append([]any{
+		"scanned", adopted.Scanned, "adopted", adopted.Adopted,
+		"referenced", adopted.Referenced, "skipped", adopted.Skipped.Total(),
+		"batches", adopted.Batches,
+	}, adopted.Skipped.LogArgs()...)
+	if adoptErr != nil {
 		logger.Error("the boot originals adoption stopped early -- the next boot resumes",
-			"error", adoptErr, "scanned", adopted.Scanned, "adopted", adopted.Adopted,
-			"referenced", adopted.Referenced, "skipped", adopted.Skipped.Total(),
-			"batches", adopted.Batches)
-	default:
-		logger.Info("orphan originals adopted",
-			"scanned", adopted.Scanned, "adopted", adopted.Adopted,
-			"referenced", adopted.Referenced, "skipped", adopted.Skipped.Total(),
-			"batches", adopted.Batches)
+			append(fields, "error", adoptErr)...)
+	} else {
+		logger.Info("orphan originals adopted", fields...)
 	}
 
 	// The boot requeue sweep: the recovery of the pipeline assets stuck

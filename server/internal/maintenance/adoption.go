@@ -117,9 +117,10 @@ func (s AdoptSkips) Total() int {
 	return s.NotMedia + s.UnexpectedPath + s.UnknownOwner + s.Unreadable + s.Undecodable + s.Duplicate
 }
 
-// logArgs renders the skip counters as the key/value pairs the run's
-// log lines carry.
-func (s AdoptSkips) logArgs() []any {
+// LogArgs renders the skip counters as the key/value pairs the boot's
+// single log line carries: the total tells an operator a run skipped
+// something, and the breakdown tells them what to look at.
+func (s AdoptSkips) LogArgs() []any {
 	return []any{
 		"skipped_not_media", s.NotMedia,
 		"skipped_unexpected_path", s.UnexpectedPath,
