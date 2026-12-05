@@ -12,7 +12,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -586,60 +585,18 @@ func (s *server) uploadTemplate(ctx context.Context) *storage.Template {
 // render the instant's own zone, so the folder says the wall-clock
 // day the capture happened.
 func ingestTakenAt(header storage.MediaHeader, form uploadForm) time.Time {
-	if wall, ok := parseExifWallClock(header.DateTimeOriginal); ok {
-		if seconds, ok := parseExifOffset(header.OffsetTime); ok {
-			return wallInZone(wall, time.FixedZone("", seconds))
-		}
-		if seconds, ok := parseExifOffset(header.OffsetTimeOriginal); ok {
-			return wallInZone(wall, time.FixedZone("", seconds))
-		}
-		if form.deviceTimeZone != "" {
-			if loc, err := time.LoadLocation(form.deviceTimeZone); err == nil {
-				return wallInZone(wall, loc)
-			}
+	if instant, ok := header.CaptureInstant(); ok {
+		return instant
+	}
+	if wall, ok := header.CaptureWallClock(); ok && form.deviceTimeZone != "" {
+		if loc, err := time.LoadLocation(form.deviceTimeZone); err == nil {
+			return storage.WallInZone(wall, loc)
 		}
 	}
 	if !form.deviceCreatedAt.IsZero() {
 		return form.deviceCreatedAt
 	}
 	return time.Now()
-}
-
-// parseExifWallClock reads the EXIF "2006:01:02 15:04:05" form.
-func parseExifWallClock(raw string) (time.Time, bool) {
-	wall, err := time.Parse("2006:01:02 15:04:05", raw)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return wall, true
-}
-
-// parseExifOffset reads an EXIF zone offset ("+05:30", "-08:00") as
-// seconds -- the same reading the metadata job applies.
-func parseExifOffset(s string) (int, bool) {
-	if len(s) != 6 || (s[0] != '+' && s[0] != '-') || s[3] != ':' {
-		return 0, false
-	}
-	hours, err := strconv.Atoi(s[1:3])
-	if err != nil || hours < 0 || hours > 23 {
-		return 0, false
-	}
-	minutes, err := strconv.Atoi(s[4:6])
-	if err != nil || minutes < 0 || minutes > 59 {
-		return 0, false
-	}
-	seconds := hours*3600 + minutes*60
-	if s[0] == '-' {
-		seconds = -seconds
-	}
-	return seconds, true
-}
-
-// wallInZone re-reads the EXIF wall clock in the resolved zone: the
-// wall clock read there IS the instant (a plain .In(zone) would
-// convert an already-parsed instant instead).
-func wallInZone(wall time.Time, zone *time.Location) time.Time {
-	return time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), zone)
 }
 
 // insertUpload persists the upload: both parts are placed first (the
@@ -659,10 +616,10 @@ func wallInZone(wall time.Time, zone *time.Location) time.Time {
 //
 // A COMMIT error is the one outcome that does NOT discard: the commit
 // may have landed while its acknowledgement was lost, so the placed
-// files stay (see settleAmbiguousCommit; the boot orphan sweep
-// reclaims a true leak). Every earlier failure -- validation, an
-// insert, the album wiring -- is a certain rollback, and those paths
-// discard as before.
+// files stay (see settleAmbiguousCommit; the boot adoption gives a
+// truly unreferenced file its row back rather than deleting it). Every
+// earlier failure -- validation, an insert, the album wiring -- is a
+// certain rollback, and those paths discard as before.
 //
 // THE MOTION BYTES ARE DECIDED BEFORE THEY ARE PLACED. A Live Photo's
 // video part is content the library may already hold: when a LIVE blob
@@ -892,9 +849,10 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 		// can be durable server-side while the client sees an error --
 		// the connection reset, a proxy cut the reply, the context was
 		// cancelled, the database restarted inside the reply window.
-		// The placed files therefore STAY: a leak is reclaimable by the
-		// boot orphan sweep, a deleted original behind a committed row
-		// is not. settleAmbiguousCommit only decides what to ANSWER.
+		// The placed files therefore STAY: the boot adoption gives a
+		// truly unreferenced file its row back, while a deleted original
+		// behind a committed row would be unrecoverable.
+		// settleAmbiguousCommit only decides what to ANSWER.
 		row, state, err := s.settleAmbiguousCommit(ctx, owner, photo.checksum, err)
 		// The absorbed motion, when there was one, committed in the same
 		// transaction: a durable commit carried it too, so the notice
@@ -922,7 +880,7 @@ const commitProbeTimeout = 5 * time.Second
 // THE PROBE NEVER AUTHORIZES DELETION. There is a window between the
 // probe and the commit's own outcome in which the transaction lands
 // after the probe found nothing, so "not found" says nothing about the
-// files; they stay on disk for the orphan sweep either way. Adding a
+// files; they stay on disk for the boot adoption either way. Adding a
 // discard call to the absent branch would reintroduce exactly the loss
 // this helper exists to prevent.
 func (s *server) settleAmbiguousCommit(ctx context.Context, owner uuid.UUID, checksum string, commitErr error) (dbgen.Asset, apigen.AssetResponseState, error) {

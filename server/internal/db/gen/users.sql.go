@@ -468,3 +468,23 @@ func (q *Queries) UpdateUserSelf(ctx context.Context, arg UpdateUserSelfParams) 
 	)
 	return i, err
 }
+
+const userExists = `-- name: UserExists :one
+SELECT EXISTS (
+    SELECT 1 FROM users WHERE id = $1
+)
+`
+
+// The originals-adoption owner check: a file under
+// originals/<ownerID>/ names its owner by that first path segment, and
+// the rebuild may only give the row back while the account still
+// exists. A deleted account's files stay on disk unadopted -- never
+// reassigned to an administrator, because inventing "who this photo
+// belongs to" is a wrong answer, while leaving it unadopted is merely
+// an unfinished repair.
+func (q *Queries) UserExists(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

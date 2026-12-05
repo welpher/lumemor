@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -34,6 +35,7 @@ import (
 	dbgen "github.com/welpher/lumemor/server/internal/db/gen"
 	"github.com/welpher/lumemor/server/internal/events"
 	"github.com/welpher/lumemor/server/internal/maintenance"
+	"github.com/welpher/lumemor/server/internal/media"
 	"github.com/welpher/lumemor/server/internal/storage"
 )
 
@@ -1585,8 +1587,11 @@ func (e *assetEnv) createSecondUser(t *testing.T, email string) (uuid.UUID, *htt
 // originals, because the rows may be durable. The fixture makes the
 // commit fail deterministically with a deferred constraint trigger --
 // the inserts succeed, COMMIT raises -- and asserts the file is still
-// on disk after the 500, no row exists, and the boot orphan sweep then
-// reclaims exactly that leak while keeping a referenced file.
+// on disk after the 500 and no row exists. The file then meets the
+// boot adoption, which is the pair of facts this test locks: a leaked
+// original is ADOPTED (its row is rebuilt from the bytes), never
+// deleted, and a committed upload's file is recognized as already
+// referenced and left exactly as it is.
 func TestUploadAmbiguousCommitKeepsOriginals(t *testing.T) {
 	env := newAssetEnv(t, testUploadLimit)
 
@@ -1620,23 +1625,31 @@ func TestUploadAmbiguousCommitKeepsOriginals(t *testing.T) {
 		t.Errorf("assets rows = %d after the rolled-back commit, want 0", got)
 	}
 
-	// The leak is what the boot sweep exists for: no row names the
-	// file, so an age-free sweep removes it.
-	result, err := maintenance.SweepOrphanOriginals(context.Background(), env.queries, env.dataDir, 0, time.Now())
-	if err != nil {
-		t.Fatalf("sweep orphan originals: %v", err)
-	}
-	if result.Removed != 1 {
-		t.Errorf("sweep removed = %d, want the leaked original", result.Removed)
-	}
-	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 0 {
-		t.Errorf("originals files = %d after the sweep, want the leak reclaimed", got)
-	}
-
-	// The sweep's other half: a committed upload's file is referenced
-	// and survives the same age-free sweep.
+	// The leak meets the adoption: no row names the file, so the boot
+	// rebuilds the row from the bytes -- and the bytes stay put. The
+	// trigger goes first: it fails every assets insert, which would
+	// make a successful adoption indistinguishable from a broken one.
 	env.exec(t, `DROP TRIGGER fail_assets_commit ON assets`)
 	env.exec(t, `DROP FUNCTION fail_assets_commit()`)
+	owner := env.sessionUserID(t)
+	adopted, err := maintenance.AdoptOrphanOriginals(context.Background(), env.pool, env.dataDir, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("adopt orphan originals: %v", err)
+	}
+	if adopted.Adopted != 1 {
+		t.Errorf("adopted = %d, want the leaked original given back its row", adopted.Adopted)
+	}
+	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 1 {
+		t.Errorf("originals files = %d after the adoption, want the original kept (adoption never deletes)", got)
+	}
+	if got := env.queryInt(t, `SELECT count(*) FROM assets
+		WHERE owner_id = $1 AND deleted_at IS NULL`, owner); got != 1 {
+		t.Errorf("live assets rows = %d after the adoption, want the rebuilt row", got)
+	}
+
+	// The adoption's other half: a committed upload's file is already
+	// referenced, so the same run adopts nothing and the file serves
+	// its own row.
 	created := env.postUpload(t, map[string]string{
 		"deviceAssetId": "device-ambiguous-2",
 		"fileName":      "IMG_KEPT.jpg",
@@ -1645,14 +1658,108 @@ func TestUploadAmbiguousCommitKeepsOriginals(t *testing.T) {
 		t.Fatalf("follow-up upload status = %d, want %d (body %q)", created.Code, http.StatusOK, created.Body.String())
 	}
 	row := env.assetByChecksum(t, sha256Hex(jpegFixture(t)))
-	result, err = maintenance.SweepOrphanOriginals(context.Background(), env.queries, env.dataDir, 0, time.Now())
+	second, err := maintenance.AdoptOrphanOriginals(context.Background(), env.pool, env.dataDir, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
-		t.Fatalf("second sweep: %v", err)
+		t.Fatalf("second adoption: %v", err)
 	}
-	if result.Removed != 0 {
-		t.Errorf("second sweep removed = %d, want the referenced original kept", result.Removed)
+	if second.Adopted != 0 {
+		t.Errorf("second adoption adopted = %d, want the referenced original left alone", second.Adopted)
+	}
+	if second.Referenced != 1 {
+		t.Errorf("second adoption referenced = %d, want the committed upload's file", second.Referenced)
 	}
 	env.requireUploadedFileStored(t, row, jpegFixture(t))
+}
+
+// TestAdoptRestoresDeletedLibrary is the end-to-end shape of the
+// adoption: three real uploads land through the HTTP surface (their
+// rows, their sync-album memberships, their placed files), the rows
+// and their memberships are then deleted outright -- the disaster the
+// adoption exists for -- and the boot adoption rebuilds the library
+// from the files alone. The assertions are the product's own reading of
+// "restored": three rows back, each in the owner's sync album, and all
+// three visible on the timeline HTTP surface.
+func TestAdoptRestoresDeletedLibrary(t *testing.T) {
+	env := newAssetEnv(t, testUploadLimit)
+	owner := env.sessionUserID(t)
+
+	// Three distinct real uploads, each with its own content.
+	for i := 0; i < 3; i++ {
+		payload := jpegColorFixture(t, color.RGBA{R: uint8(20 * i), G: 0x40, B: 0x90, A: 0xff})
+		rec := env.postUpload(t, map[string]string{
+			"deviceAssetId": fmt.Sprintf("device-restore-%d", i),
+			"fileName":      fmt.Sprintf("IMG_RESTORE_%d.jpg", i),
+		}, []assetUploadFile{{field: "photo", name: fmt.Sprintf("IMG_RESTORE_%d.jpg", i), content: payload}})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("upload %d status = %d, want %d (body %q)", i, rec.Code, http.StatusOK, rec.Body.String())
+		}
+	}
+	if got := len(env.getTimeline(t, env.cookie, "").Items); got != 3 {
+		t.Fatalf("timeline items = %d after the uploads, want 3", got)
+	}
+	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 3 {
+		t.Fatalf("originals files = %d after the uploads, want 3", got)
+	}
+
+	// The disaster: the catalog loses its rows. The files stay.
+	env.exec(t, `DELETE FROM album_items`)
+	env.exec(t, `DELETE FROM exif`)
+	env.exec(t, `DELETE FROM assets`)
+	if got := env.countFiles(t, filepath.Join(env.dataDir, "originals")); got != 3 {
+		t.Fatalf("originals files = %d after the row loss, want the 3 files kept", got)
+	}
+	if got := len(env.getTimeline(t, env.cookie, "").Items); got != 0 {
+		t.Fatalf("timeline items = %d with no rows, want the empty library", got)
+	}
+
+	// The repair.
+	counts, err := maintenance.AdoptOrphanOriginals(context.Background(), env.pool, env.dataDir,
+		media.ImageDimensions, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	if counts.Adopted != 3 {
+		t.Fatalf("adopted = %d, want the 3 orphaned originals", counts.Adopted)
+	}
+
+	// Restored: three rows, each in the owner's sync album, each
+	// pointing at the very file the upload placed.
+	rows, err := env.pool.Query(context.Background(),
+		`SELECT original_filename, file_path FROM assets WHERE owner_id = $1 ORDER BY original_filename`, owner)
+	if err != nil {
+		t.Fatalf("list the adopted rows: %v", err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var name, path string
+		if err := rows.Scan(&name, &path); err != nil {
+			t.Fatalf("scan the adopted row: %v", err)
+		}
+		seen++
+		if want := fmt.Sprintf("IMG_RESTORE_%d.jpg", seen-1); name != want {
+			t.Errorf("adopted row %d filename = %q, want %q", seen-1, name, want)
+		}
+		if !strings.HasPrefix(path, fmt.Sprintf("originals/%s/", owner)) {
+			t.Errorf("adopted row %d path = %q, want it under the owner's tree", seen-1, path)
+		}
+		// The name is the only trace of the upload's own file name; the
+		// bytes at the path are the ones the upload placed.
+		env.requireStoredBytes(t, path, jpegColorFixture(t, color.RGBA{R: uint8(20 * (seen - 1)), G: 0x40, B: 0x90, A: 0xff}))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate the adopted rows: %v", err)
+	}
+	if seen != 3 {
+		t.Fatalf("adopted rows = %d, want 3", seen)
+	}
+
+	// Visible: the timeline the product serves answers the three
+	// restored photos. Without the sync membership this would be 0 --
+	// the row would exist and the wall would not show it.
+	if got := len(env.getTimeline(t, env.cookie, "").Items); got != 3 {
+		t.Errorf("timeline items = %d after the adoption, want the restored 3", got)
+	}
 }
 
 // TestSettleAmbiguousCommit pins the helper's two answers: a row the
