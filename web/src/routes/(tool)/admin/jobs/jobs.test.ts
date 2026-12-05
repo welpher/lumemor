@@ -139,6 +139,7 @@ function summaryBody(overrides: Record<string, unknown> = {}): Record<string, un
 			placesRerun: runSummary('0192f900-0000-7000-8000-000000000002', { total: 12847, done: 12847 }),
 			albumRescanAll: null,
 			folderSync: null,
+			verifyOriginals: null,
 			modelDownload: runSummary('0192f900-0000-7000-8000-000000000003', {
 				total: 400371536,
 				done: 400371536
@@ -388,6 +389,7 @@ test('the catalog renders every task row with its counts, pauses and latest runs
 			}),
 			albumRescanAll: null,
 			folderSync: null,
+			verifyOriginals: null,
 			modelDownload: runSummary('0192f900-0000-7000-8000-000000000013', { state: 'succeeded' })
 		}
 	});
@@ -461,6 +463,7 @@ test('a failed latest run links to the history tab', async () => {
 			placesRerun: null,
 			albumRescanAll: runSummary('0192f900-0000-7000-8000-000000000022', { state: 'failed', total: 12 }),
 			folderSync: null,
+			verifyOriginals: null,
 			modelDownload: null
 		}
 	});
@@ -530,6 +533,7 @@ test('rescan all posts the sweep endpoint and toasts the refreshed album count',
 									finishedAt: null
 								}),
 					folderSync: null,
+					verifyOriginals: null,
 					modelDownload: null
 				}
 			});
@@ -555,6 +559,99 @@ test('rescan all posts the sweep endpoint and toasts the refreshed album count',
 	// shows up in the row.
 	expect(taskRow('rescan').textContent).toContain('Latest: all 12 albums');
 	expect(taskRow('rescan').querySelector<HTMLButtonElement>('[data-testid="task-cancel-rescan"]')).not.toBeNull();
+});
+
+test('the verify row starts a pass and reflects its counts', async () => {
+	const posted: string[] = [];
+	const fetchMock = stubFetch([], {
+		summary: ((call: number) =>
+			summaryBody({
+				runs: {
+					rebuildDerivatives: null,
+					placesRerun: null,
+					albumRescanAll: null,
+					folderSync: null,
+					modelDownload: null,
+					verifyOriginals:
+						call === 1
+							? null
+							: runSummary('0192f900-0000-7000-8000-000000000051', {
+									state: 'running',
+									total: 40,
+									done: 12,
+									finishedAt: null
+								})
+				}
+			})) as unknown,
+		extra: (input, init) => {
+			if (String(input) === '/api/v1/admin/originals/verify' && init?.method === 'POST') {
+				posted.push(String(input));
+				return jsonResponse(202, { jobRunId: '0192f900-0000-7000-8000-000000000051' });
+			}
+			return undefined;
+		}
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	mountPage();
+	await settle();
+
+	// A fresh instance's row reads "none" and offers the trigger.
+	expect(taskRow('verify').textContent).toContain('Latest: none');
+	taskRow('verify').querySelector<HTMLButtonElement>('[data-testid="task-verify-now"]')?.click();
+	await settle();
+
+	expect(posted).toEqual(['/api/v1/admin/originals/verify']);
+	expect(toasts().map((entry) => entry.text)).toContain('The originals verification started.');
+	// The refreshed summary carries the running pass: its counts and
+	// the cancel.
+	expect(taskRow('verify').textContent).toContain('Latest: 12 of 40 checked');
+	expect(taskRow('verify').querySelector<HTMLButtonElement>('[data-testid="task-cancel-verify"]')).not.toBeNull();
+});
+
+test('a failed verification links its catalog row to the history', async () => {
+	const fetchMock = stubFetch([], {
+		summary: summaryBody({
+			runs: {
+				rebuildDerivatives: null,
+				placesRerun: null,
+				albumRescanAll: null,
+				folderSync: null,
+				modelDownload: null,
+				verifyOriginals: runSummary('0192f900-0000-7000-8000-000000000052', {
+					state: 'failed',
+					total: 40,
+					done: 40,
+					failed: 2
+				})
+			}
+		})
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	mountPage();
+	await settle();
+
+	expect(taskRow('verify').textContent).toContain('Latest: failed');
+	expect(taskRow('verify').querySelectorAll('a')[0]?.getAttribute('href')).toBe('?tab=runs');
+});
+
+test('a refused verify start lands on the catalog error line', async () => {
+	const fetchMock = stubFetch([], {
+		extra: (input, init) => {
+			if (String(input) === '/api/v1/admin/originals/verify' && init?.method === 'POST') {
+				return jsonResponse(500, { code: 'INTERNAL', message: 'the verification could not be started' });
+			}
+			return undefined;
+		}
+	});
+	vi.stubGlobal('fetch', fetchMock);
+	mountPage();
+	await settle();
+
+	taskRow('verify').querySelector<HTMLButtonElement>('[data-testid="task-verify-now"]')?.click();
+	await settle();
+
+	expect(document.body.querySelector('[data-testid="catalog-error"]')?.textContent).toContain('Something went wrong');
+	expect(toasts()).toHaveLength(0);
 });
 
 test('a refused rescan-all start lands on the catalog error line', async () => {
@@ -591,6 +688,7 @@ test('a running sweep carries the cancel in its catalog row', async () => {
 					finishedAt: null
 				}),
 				folderSync: null,
+				verifyOriginals: null,
 				modelDownload: null
 			}
 		}),

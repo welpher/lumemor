@@ -28,7 +28,8 @@ const JOB_RUN_KINDS: readonly string[] = [
 	'places_rerun',
 	'album_rescan',
 	'album_rescan_all',
-	'rebuild_derivatives'
+	'rebuild_derivatives',
+	'verify_originals'
 ];
 
 /** The run lifecycle states of the contract's JobRunState enum. */
@@ -159,7 +160,14 @@ const PIPELINE_KEYS = [
 ] as const;
 
 /** The catalog's batch-run slots, in the contract's order. */
-const RUN_KEYS = ['rebuildDerivatives', 'placesRerun', 'albumRescanAll', 'folderSync', 'modelDownload'] as const;
+const RUN_KEYS = [
+	'rebuildDerivatives',
+	'placesRerun',
+	'albumRescanAll',
+	'folderSync',
+	'modelDownload',
+	'verifyOriginals'
+] as const;
 
 /** One catalog count triple: three numbers, or null. */
 function pipelineCountsFrom(body: unknown): boolean {
@@ -264,6 +272,42 @@ export async function rescanAllAlbums(
 	let response: Response;
 	try {
 		response = await apiFetch('/api/v1/admin/albums/rescan', { method: 'POST' }, fetcher);
+	} catch {
+		return { ok: false, errorKey: 'internal' };
+	}
+	if (response.status === 401) {
+		return { ok: false, errorKey: 'session_expired' };
+	}
+	if (response.status !== 200 && response.status !== 202) {
+		const envelope = await errorEnvelope(response);
+		return { ok: false, errorKey: envelope !== null ? envelope.code.toLowerCase() : 'internal' };
+	}
+	let body: unknown;
+	try {
+		body = await response.json();
+	} catch {
+		return { ok: false, errorKey: 'internal' };
+	}
+	const jobRunId = (body as { jobRunId?: unknown } | null)?.jobRunId;
+	if (typeof jobRunId !== 'string' || jobRunId === '') {
+		return { ok: false, errorKey: 'internal' };
+	}
+	return { ok: true, jobRunId };
+}
+
+/**
+ * POST /api/v1/admin/originals/verify: start (or join) the originals
+ * verification run -- the managed tree's content check. A 202 carries
+ * the fresh run, a 200 the in-flight one the request joined; both are
+ * the same outcome for the caller, whose row carries its state from
+ * there.
+ */
+export async function verifyOriginals(
+	fetcher: typeof fetch = globalThis.fetch
+): Promise<{ ok: true; jobRunId: string } | { ok: false; errorKey: string }> {
+	let response: Response;
+	try {
+		response = await apiFetch('/api/v1/admin/originals/verify', { method: 'POST' }, fetcher);
 	} catch {
 		return { ok: false, errorKey: 'internal' };
 	}

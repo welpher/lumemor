@@ -53,6 +53,7 @@
 		getJobsSummary,
 		listJobRuns,
 		rescanAllAlbums,
+		verifyOriginals,
 		type JobsSummary,
 		type JobRun
 	} from '$lib/api/jobruns';
@@ -91,7 +92,8 @@
 		places_rerun: 'admin_jobs_kind_places_rerun',
 		album_rescan: 'admin_jobs_kind_album_rescan',
 		album_rescan_all: 'admin_jobs_kind_album_rescan_all',
-		rebuild_derivatives: 'admin_jobs_kind_rebuild_derivatives'
+		rebuild_derivatives: 'admin_jobs_kind_rebuild_derivatives',
+		verify_originals: 'admin_jobs_kind_verify_originals'
 	};
 
 	/** The state label keys, and the badge modifier classes. */
@@ -161,6 +163,7 @@
 	let summaryTick = $state(0);
 	/** The sweep's start in flight (the button's disabled state). */
 	let startingRescan = $state(false);
+	let startingVerify = $state(false);
 	/** The catalog's own failure line (a refused start or cancel). */
 	let catalogErrorKey = $state('');
 
@@ -445,6 +448,33 @@
 				? $_('admin_jobs_task_rescan_started', { values: { count } })
 				: $_('admin_jobs_task_rescan_started_plain')
 		);
+	}
+
+	/**
+	 * The catalog's "verify now": one pass over the stored originals.
+	 * The 202 (fresh) and the 200 (an in-flight pass joined) are the
+	 * same outcome for the caller -- the row's latest line reads the
+	 * run's counts off the refreshed summary.
+	 */
+	async function startVerifyOriginals(): Promise<void> {
+		if (startingVerify) {
+			return;
+		}
+		startingVerify = true;
+		catalogErrorKey = '';
+		const outcome = await verifyOriginals();
+		startingVerify = false;
+		if (!outcome.ok) {
+			catalogErrorKey = outcome.errorKey;
+			return;
+		}
+		const refreshed = await getJobsSummary();
+		if (refreshed.ok) {
+			summary = refreshed.summary;
+			summaryStatus = 'ready';
+		}
+		retryTick += 1;
+		toast($_('admin_jobs_task_verify_started'));
 	}
 
 	/**
@@ -796,6 +826,30 @@
 		const state = stateText(run.state);
 		const time = boundary === null ? '' : timeLabel(boundary);
 		return $_('admin_jobs_task_latest_rescan_all', { values: { count: run.total, state, time } }).trim();
+	}
+
+	/** The verification's latest line: the checked count leads. */
+	function latestVerifyText(
+		run: {
+			state: string;
+			total: number;
+			done: number;
+			startedAt?: string | null;
+			finishedAt?: string | null;
+		} | null
+	): string {
+		if (run === null) {
+			return $_('admin_jobs_task_latest_none');
+		}
+		if (run.state === 'failed') {
+			return $_('admin_jobs_task_latest_failed');
+		}
+		const boundary = run.finishedAt ?? run.startedAt ?? null;
+		const state = stateText(run.state);
+		const time = boundary === null ? '' : timeLabel(boundary);
+		return $_('admin_jobs_task_latest_verify', {
+			values: { done: run.done, total: run.total, state, time }
+		}).trim();
 	}
 
 	/** Whether the latest run of this slot is still in flight. */
@@ -1265,6 +1319,58 @@
 						>{$_('admin_jobs_task_rescan_hint')}</span
 					>
 					{#if summary.runs.albumRescanAll !== null && summary.runs.albumRescanAll.state === 'failed'}
+						<a
+							class="self-start font-body font-semibold text-[13px] leading-[1.4] text-accent no-underline hover:underline"
+							href="?tab=runs">{$_('admin_jobs_task_view_runs')}</a
+						>
+					{/if}
+				</article>
+
+				<!-- Originals verification: the managed tree's content
+				     check -- the manual trigger plus the latest pass. -->
+				<article
+					class="jobs__row jobs__task flex flex-col gap-2 py-4 px-4.5 bg-card border border-border rounded-card shadow-card"
+					data-task="verify"
+				>
+					<div class="flex flex-wrap items-center gap-2">
+						<h2 class="m-0 font-body font-semibold text-[16px] leading-[1.4] text-text">
+							{$_('admin_jobs_task_verify')}
+						</h2>
+						<span class="font-body font-normal text-[13px] leading-[1.4] text-text-soft tabular-nums"
+							>{latestVerifyText(summary.runs.verifyOriginals)}</span
+						>
+						<span class="ml-auto flex items-center gap-2">
+							{#if inFlight(summary.runs.verifyOriginals)}
+								<button
+									class="inline-flex items-center px-3 py-1.5 font-body font-semibold text-[13px] leading-[1.4] rounded-control border border-danger bg-transparent text-danger-text cursor-pointer transition-[background-color,color] duration-(--motion-fast) ease-standard hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,transparent)] disabled:opacity-55 disabled:cursor-not-allowed"
+									type="button"
+									disabled={cancelling !== null}
+									data-testid="task-cancel-verify"
+									onclick={() => {
+										const run = summary?.runs.verifyOriginals;
+										if (run !== null && run !== undefined) {
+											void cancelBatchRun(run);
+										}
+									}}
+								>
+									{$_('admin_jobs_cancel')}
+								</button>
+							{/if}
+							<button
+								class="inline-flex items-center px-3 py-1.5 font-body font-semibold text-[13px] leading-[1.4] rounded-control border-0 bg-accent text-accent-on cursor-pointer transition-[background-color] duration-(--motion-fast) ease-standard hover:bg-accent-strong disabled:opacity-55 disabled:cursor-not-allowed"
+								type="button"
+								disabled={startingVerify}
+								data-testid="task-verify-now"
+								onclick={() => void startVerifyOriginals()}
+							>
+								{$_('admin_jobs_task_verify_action')}
+							</button>
+						</span>
+					</div>
+					<span class="font-body font-normal text-[12px] leading-[1.4] text-text-faint"
+						>{$_('admin_jobs_task_verify_hint')}</span
+					>
+					{#if summary.runs.verifyOriginals !== null && summary.runs.verifyOriginals.state === 'failed'}
 						<a
 							class="self-start font-body font-semibold text-[13px] leading-[1.4] text-accent no-underline hover:underline"
 							href="?tab=runs">{$_('admin_jobs_task_view_runs')}</a
