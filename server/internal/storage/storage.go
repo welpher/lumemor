@@ -31,12 +31,12 @@ func requireDataRoot(caller string) {
 // EnsureLayout creates the full directory tree under the configured
 // data and config roots:
 //
-//	data/    originals/, tmp/, trash/, storage/thumbs/, storage/encoded/, storage/sidecars/
+//	data/    originals/, upload/, trash/, storage/thumbs/, storage/encoded/, storage/sidecars/
 //	config/  models/
 //
-// It then verifies with an actual link round-trip that upload
-// staging shares a filesystem with the originals directory: uploads
-// finalize with a hard link into the originals tree, which only works
+// It then verifies with an actual link round-trip that upload staging
+// shares a filesystem with the originals directory: uploads land in
+// the originals tree with a rename from staging, which only works
 // within one filesystem, so a layout that would break every upload
 // fails startup instead of the first upload attempt. The trash area
 // needs no probe of its own: no delete path moves a file into it any
@@ -48,10 +48,10 @@ func requireDataRoot(caller string) {
 // below.
 func EnsureLayout(dataDir, configDir string) error {
 	originals := filepath.Join(dataDir, "originals")
-	tmp := filepath.Join(dataDir, "tmp")
+	upload := StagingDir(dataDir)
 	for _, dir := range []string{
 		originals,
-		tmp,
+		upload,
 		// The trash area: no longer a destination, still the home of
 		// the copies an earlier version moved there. Created so an
 		// upgraded deployment's cleanup finds the same tree the
@@ -66,44 +66,30 @@ func EnsureLayout(dataDir, configDir string) error {
 			return fmt.Errorf("storage layout: create %s: %w", dir, err)
 		}
 	}
-	if err := renameProbe(tmp, originals); err != nil {
+	if err := renameProbe(upload, originals); err != nil {
 		return err
 	}
 	dataRoot = dataDir
 	return nil
 }
 
-// SweepTmp empties the upload staging directory <dataDir>/tmp at boot,
-// right after EnsureLayout: a single-process boot has no in-flight
-// uploads, so anything in staging is crash debris from the previous
-// run and is removed unconditionally -- files and subdirectories
-// alike. The tmp directory itself survives (uploads stage into it
-// immediately afterwards), and nothing outside it is touched.
-// A staging directory that cannot even be listed is an error: startup
-// fails rather than declaring a layout clean that it never looked at.
-func SweepTmp(dataDir string) error {
-	tmp := filepath.Join(dataDir, "tmp")
-	entries, err := os.ReadDir(tmp)
-	if err != nil {
-		return fmt.Errorf("storage sweep: list upload staging %s: %w", tmp, err)
-	}
-	for _, entry := range entries {
-		path := filepath.Join(tmp, entry.Name())
-		if err := os.RemoveAll(path); err != nil {
-			return fmt.Errorf("storage sweep: remove staged %s: %w", path, err)
-		}
-	}
-	return nil
+// StagingDir answers the upload staging directory under a data root:
+// data/upload. It is the one place the upload path stages a received
+// file, deliberately outside the originals tree -- a file enters
+// originals/ only by the rename that follows a committed row, so
+// nothing in the tree is ever uncommitted.
+func StagingDir(dataDir string) string {
+	return filepath.Join(dataDir, "upload")
 }
 
-// renameProbe links a freshly created file from tmp into originals and
-// removes it again, proving that both directories share a filesystem
-// (a hard link, the same primitive the upload placement uses -- it
-// fails with EXDEV across filesystems).
-func renameProbe(tmp, originals string) error {
-	probe, err := os.CreateTemp(tmp, ".layout-probe-*")
+// renameProbe links a freshly created file from staging into
+// originals and removes it again, proving that both directories share
+// a filesystem (a hard link fails with EXDEV across filesystems, and
+// the rename the upload finalization relies on fails the same way).
+func renameProbe(upload, originals string) error {
+	probe, err := os.CreateTemp(upload, ".layout-probe-*")
 	if err != nil {
-		return fmt.Errorf("storage layout: create probe file in %s: %w", tmp, err)
+		return fmt.Errorf("storage layout: create probe file in %s: %w", upload, err)
 	}
 	name := probe.Name()
 	if err := probe.Close(); err != nil {
@@ -118,7 +104,7 @@ func renameProbe(tmp, originals string) error {
 		// Best-effort cleanup so a failed probe leaves no file behind
 		// in upload staging.
 		_ = os.Remove(name)
-		return fmt.Errorf("storage layout: upload staging %s and originals %s must share a filesystem so uploads can finalize with a link: %w", tmp, originals, err)
+		return fmt.Errorf("storage layout: upload staging %s and originals %s must share a filesystem so uploads can finalize with a rename: %w", upload, originals, err)
 	}
 	if err := os.Remove(moved); err != nil {
 		return fmt.Errorf("storage layout: remove probe file %s: %w", moved, err)

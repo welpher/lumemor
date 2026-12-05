@@ -63,13 +63,10 @@ func TestLookupUploadFormat(t *testing.T) {
 // upload handler records as file_size: zero before Seal, the payload
 // size after, and equal to the placed file's size on disk.
 func TestReceiverSizeCountsStreamedBytes(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 	payload := jpegFixture(t)
 
-	receiver, err := NewReceiver(tmpDir, int64(len(payload))+16, bytes.NewReader(payload))
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
+	receiver := newTestReceiver(t, stagingDir, int64(len(payload))+16, bytes.NewReader(payload))
 	if got := receiver.Size(); got != 0 {
 		t.Errorf("Size() before Seal = %d, want 0", got)
 	}
@@ -80,10 +77,7 @@ func TestReceiverSizeCountsStreamedBytes(t *testing.T) {
 	if got := receiver.Size(); got != int64(len(payload)) {
 		t.Errorf("Size() after Seal = %d, want %d", got, len(payload))
 	}
-	relPath, err := receiver.Place(testOwnerID, "2026/01/counted", "jpg")
-	if err != nil {
-		t.Fatalf("Place() error = %v", err)
-	}
+	relPath := landSealed(t, receiver, payload, "jpg", testOwnerID, "2026/01/counted")
 	info, err := os.Stat(filepath.Join(dataDir, filepath.FromSlash(relPath)))
 	if err != nil {
 		t.Fatalf("stat placed file: %v", err)
@@ -97,12 +91,9 @@ func TestReceiverSizeCountsStreamedBytes(t *testing.T) {
 // terminal-state discipline: a rejected upload reports zero, like the
 // checksum does.
 func TestReceiverSizeStaysZeroAfterRejection(t *testing.T) {
-	_, tmpDir := setupLayout(t)
+	_, stagingDir := setupLayout(t)
 
-	receiver, err := NewReceiver(tmpDir, 1024, strings.NewReader("definitely not a JPEG payload"))
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
+	receiver := newTestReceiver(t, stagingDir, 1024, strings.NewReader("definitely not a JPEG payload"))
 	if err := receiver.Seal("jpg"); err == nil {
 		t.Fatal("Seal() of a disguised payload succeeded, want rejection")
 	}
