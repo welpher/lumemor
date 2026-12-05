@@ -621,6 +621,16 @@ NON_ERROR_KEYS = {
     "admin_jobs_reason_stopped",
     "admin_jobs_reason_model_missing",
     "admin_jobs_reason_model_link",
+    # The originals verification (2026-12-05): the task catalog's own
+    # row for the pass -- its kind label, the task name and hint, the
+    # "verify now" action, the start echo, and the latest-run line.
+    # UI strings all: none of them names an error code in the contract.
+    "admin_jobs_kind_verify_originals",
+    "admin_jobs_task_verify",
+    "admin_jobs_task_verify_hint",
+    "admin_jobs_task_verify_action",
+    "admin_jobs_task_verify_started",
+    "admin_jobs_task_latest_verify",
     # The derivative rebuild and the run-settings strip (E33, 2026-11-14):
     # the cost card's dialog, the task panel's stop, and the three dials.
     "admin_jobs_kind_rebuild_derivatives",

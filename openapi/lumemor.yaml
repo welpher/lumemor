@@ -12030,6 +12030,14 @@ paths:
                         failed: 0
                         startedAt: '2026-11-10T09:00:00Z'
                         finishedAt: '2026-11-10T09:03:00Z'
+                      verifyOriginals:
+                        id: 0192f8f0-5a6b-7c8d-9e0f-1a2b3c4d5e6f
+                        state: succeeded
+                        total: 12847
+                        done: 12847
+                        failed: 0
+                        startedAt: '2026-11-24T02:00:00Z'
+                        finishedAt: '2026-11-24T02:11:52Z'
         '401':
           description: |
             Authentication is missing or no longer valid: the cookie
