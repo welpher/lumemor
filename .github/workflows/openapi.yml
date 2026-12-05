@@ -93,7 +93,7 @@ jobs:
       # A cached run makes ZERO network requests. An uncached one downloads
       # the jar once and still skips the version query.
       - name: Cache the OpenAPI generator jar
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.openapitools
           key: openapitools-${{ hashFiles('openapitools.json') }}
