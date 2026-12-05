@@ -120,13 +120,27 @@ UPDATE assets SET
     checksum = $1,
     file_size = $2,
     file_mtime = $3,
-    content_revision = content_revision
-        + CASE WHEN $4::boolean THEN 1 ELSE 0 END,
+    -- The bump arm takes the group's NEXT FREE revision, not simply
+    -- the row's own + 1: a third twin already sitting at 2 must not
+    -- make the write collide twice. The subquery reads the pre-update
+    -- snapshot (the row itself still carries the OLD checksum, so it is
+    -- not counted), which makes max+1 free by construction -- and an
+    -- ordinary pass never enters this arm, so the counter is untouched.
+    content_revision = CASE WHEN $4::boolean
+        THEN (
+            SELECT coalesce(max(x.content_revision), 0) + 1
+            FROM assets x
+            WHERE x.owner_id = assets.owner_id
+              AND x.checksum = $1
+              AND x.storage_kind = 'blob'
+              AND x.id <> assets.id
+        )
+        ELSE content_revision END,
     updated_at = now()
-WHERE id = $5
-  AND storage_kind = 'blob'
-  AND deleted_at IS NULL
-  AND checksum = $6
+WHERE assets.id = $5
+  AND assets.storage_kind = 'blob'
+  AND assets.deleted_at IS NULL
+  AND assets.checksum = $6
 `
 
 type UpdateBlobVerifiedFactsParams struct {

@@ -75,6 +75,16 @@ rebuilt and the file is left in place: the server will not guess who a
 photo belongs to. A deleted account's directory therefore stays on disk,
 unadopted, until an operator decides what to do with it.
 
+## A background check, not a guarantee
+
+Metadata write-back rewrites an original in place; if the row commit that
+follows fails, the file's bytes and the row's recorded checksum disagree.
+The weekly originals verification converges that drift in the file's
+favour (an administrator can also run it on demand from the task panel),
+but it is a periodic pass: between two runs the row can hold the previous
+content's facts. A capture-time edit in that window answers 409 rather
+than guessing, and the next pass repairs the row.
+
 ## A person's avatar can stay stale across sessions
 
 If another session changes a face box, an already-open session may show the

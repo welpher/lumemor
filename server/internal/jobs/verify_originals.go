@@ -91,6 +91,12 @@ const verifyOriginalsBatch = 500
 // walk's own clock. The job_runs row itself updates per batch.
 const verifyOriginalsProgressInterval = time.Second
 
+// verifyBumpAttempts bounds the revision-bump retry: the bump reads
+// the group's next free revision from the pre-update snapshot, so only
+// a concurrent writer claiming the same value can collide, and a few
+// tries settle that. Anything beyond it is reported, never spun on.
+const verifyBumpAttempts = 5
+
 // blobContentConstraint is the blob domain's content key, whose
 // violation IS the "another live row already holds these bytes"
 // answer. Migration 00031 rebuilt it over (owner, checksum,
@@ -419,14 +425,25 @@ func (w *VerifyOriginalsWorker) writeChangedFacts(ctx context.Context, queries *
 		return verifyOutcome{err: err}
 	}
 	// A4: another live row of this owner already holds these bytes.
-	// The bump makes (owner, checksum, revision+1) free, so the same
+	// The bump takes the group's next free revision, so the same
 	// update lands. The row keeps its own identity -- nothing merges
 	// (the owner's explicit rejection), the two rows simply coexist
 	// and the library faces keep showing the content once.
+	//
+	// The loop is bounded: the bump statement reads max+1 from the
+	// pre-update snapshot, so a CONCURRENT writer claiming the same
+	// value can still collide once. A few retries settle it; a
+	// collision that survives them is a real error the run reports
+	// rather than a spin (the next pass retries the whole row).
 	params.BumpRevision = true
-	rows, err = queries.UpdateBlobVerifiedFacts(ctx, params)
-	if err != nil {
-		return verifyOutcome{err: err}
+	for attempt := 0; ; attempt++ {
+		rows, err = queries.UpdateBlobVerifiedFacts(ctx, params)
+		if err == nil {
+			break
+		}
+		if !isBlobContentCollision(err) || attempt >= verifyBumpAttempts {
+			return verifyOutcome{err: err}
+		}
 	}
 	if rows == 0 {
 		// The optimistic guard lost: the row moved under the pass
