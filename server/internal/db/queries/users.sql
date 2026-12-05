@@ -65,6 +65,18 @@ FROM users
 WHERE id = ANY($1::uuid[])
   AND NOT is_disabled;
 
+-- name: UserExists :one
+-- The originals-adoption owner check: a file under
+-- originals/<ownerID>/ names its owner by that first path segment, and
+-- the rebuild may only give the row back while the account still
+-- exists. A deleted account's files stay on disk unadopted -- never
+-- reassigned to an administrator, because inventing "who this photo
+-- belongs to" is a wrong answer, while leaving it unadopted is merely
+-- an unfinished repair.
+SELECT EXISTS (
+    SELECT 1 FROM users WHERE id = $1
+);
+
 -- name: GetUserRole :one
 -- The role half of the pairing consume's identity answer: the burn
 -- answers the token creator's id, and the minted session's response

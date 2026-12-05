@@ -23,7 +23,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // exifSignature is the APP1 payload signature that precedes a JPEG's
@@ -227,4 +229,79 @@ func asciiTag(head []byte, bo binary.ByteOrder, tiffStart, entry int, typ uint16
 		return "", false
 	}
 	return strings.Trim(strings.Trim(string(head[start:start+int(count)]), "\x00"), " "), true
+}
+
+// The EXIF time reading shared by the two callers that resolve a
+// capture instant from a header: the upload's path render (which the
+// metadata job's refinement mirrors) and the originals adoption
+// (which has no device-reported time to fall back on). Owning the
+// three primitives here keeps the two resolutions one implementation:
+// a wall clock parsed differently in one place would put a photo in a
+// folder the other place disagrees with.
+
+// ParseExifWallClock reads the EXIF "2006:01:02 15:04:05" form.
+func ParseExifWallClock(raw string) (time.Time, bool) {
+	wall, err := time.Parse("2006:01:02 15:04:05", raw)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return wall, true
+}
+
+// ParseExifOffset reads an EXIF zone offset ("+05:30", "-08:00") as
+// seconds.
+func ParseExifOffset(s string) (int, bool) {
+	if len(s) != 6 || (s[0] != '+' && s[0] != '-') || s[3] != ':' {
+		return 0, false
+	}
+	hours, err := strconv.Atoi(s[1:3])
+	if err != nil || hours < 0 || hours > 23 {
+		return 0, false
+	}
+	minutes, err := strconv.Atoi(s[4:6])
+	if err != nil || minutes < 0 || minutes > 59 {
+		return 0, false
+	}
+	seconds := hours*3600 + minutes*60
+	if s[0] == '-' {
+		seconds = -seconds
+	}
+	return seconds, true
+}
+
+// WallInZone re-reads the EXIF wall clock in the resolved zone: the
+// wall clock read there IS the instant (a plain .In(zone) would
+// convert an already-parsed instant instead).
+func WallInZone(wall time.Time, zone *time.Location) time.Time {
+	return time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), zone)
+}
+
+// CaptureInstant resolves the header's EXIF capture wall clock into an
+// instant with the zone chain the ingest and the metadata job share:
+// the OffsetTime tag, then the per-tag OffsetTimeOriginal (many
+// cameras write only that one). A wall clock carrying neither offset
+// answers ok=false -- the caller decides what its fallback is, because
+// the two callers have different ones (the upload has a device zone
+// and a device-reported time; adoption has only the file).
+func (h MediaHeader) CaptureInstant() (time.Time, bool) {
+	wall, ok := ParseExifWallClock(h.DateTimeOriginal)
+	if !ok {
+		return time.Time{}, false
+	}
+	if seconds, ok := ParseExifOffset(h.OffsetTime); ok {
+		return WallInZone(wall, time.FixedZone("", seconds)), true
+	}
+	if seconds, ok := ParseExifOffset(h.OffsetTimeOriginal); ok {
+		return WallInZone(wall, time.FixedZone("", seconds)), true
+	}
+	return time.Time{}, false
+}
+
+// CaptureWallClock answers the header's capture wall clock with no
+// zone applied: the instant as written, with UTC's zero offset. It is
+// the adoption's last EXIF resort -- see maintenance's
+// adoptedTakenAt for why a bare wall clock still beats a file's
+// modification time.
+func (h MediaHeader) CaptureWallClock() (time.Time, bool) {
+	return ParseExifWallClock(h.DateTimeOriginal)
 }

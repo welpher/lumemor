@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/welpher/lumemor/server/internal/api"
 	"github.com/welpher/lumemor/server/internal/buildinfo"
 	"github.com/welpher/lumemor/server/internal/config"
@@ -65,15 +67,33 @@ const (
 	// first deployment's path into the same registry the online
 	// download writes. Empty or unset = no import.
 	envModelsBundle = "LUMEMOR_MODELS_BUNDLE"
-
-	// orphanOriginalsMinAge is the age a file in originals/ must reach
-	// before the boot sweep may treat it as unreferenced leak. A boot
-	// has no uploads in flight, so the window only has to clear the
-	// mtime granularity of a previous run's last placements; an hour is
-	// generous by design, and a leaked file costs nothing until the
-	// next boot.
-	orphanOriginalsMinAge = time.Hour
 )
+
+// adoptDispatch adapts the running queue to the adoption's dispatch
+// seam: the same fan-out the upload handler performs after its
+// transaction commits -- metadata for the asset, thumbnail for the
+// asset, and transcode when the asset itself is a video. An adopted
+// row is never a Live Photo component (adoption cannot reconstruct the
+// pair), so the component arms have nothing to add.
+//
+// The two enqueues are sequential on purpose: a first failure skips the
+// rest and returns, because the row's pending_jobs already counts the
+// jobs it meant to enqueue and the requeue sweep is the recovery for
+// whatever did not arrive.
+func adoptDispatch(queue *jobs.Queue) maintenance.AdoptDispatchFunc {
+	return func(ctx context.Context, assetID uuid.UUID, kind dbgen.MediaKind) error {
+		if err := queue.EnqueueMetadata(ctx, assetID); err != nil {
+			return err
+		}
+		if err := queue.EnqueueThumbnail(ctx, assetID); err != nil {
+			return err
+		}
+		if kind == dbgen.MediaKindVideo {
+			return queue.EnqueueTranscode(ctx, assetID)
+		}
+		return nil
+	}
+}
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -169,38 +189,6 @@ func run(logger *slog.Logger) error {
 	// surface the real errors.
 	queries := dbgen.New(pool)
 
-	// The boot orphan-originals sweep: an upload whose commit outcome
-	// was ambiguous keeps its placed files (a commit error is never
-	// proof that the rows did not land), so a truly uncommitted upload
-	// leaves originals nothing references. The sweep removes those --
-	// only files no blob row names, and only past the age window, so a
-	// placement cannot be mistaken for a leak. It runs before the queue
-	// and the HTTP server start, on a quiet tree; its failure does not
-	// fail the boot, because the server is fully usable with a leaked
-	// file and the next boot retries.
-	//
-	// A REFUSED sweep is not a failed sweep: the function answers an
-	// error and removes nothing when an empty listing meets a full
-	// tree, which is what a database that lost its rows looks like.
-	// The boot stays non-blocking on purpose -- that instance is still
-	// usable, and locking the owner out of the UI they need to diagnose
-	// it would be the second harm, not the fix -- so the log line has
-	// to carry the whole story by itself: refused, why, scanned,
-	// removed 0.
-	orphans, err := maintenance.SweepOrphanOriginals(ctx, queries, cfg.DataDir,
-		orphanOriginalsMinAge, time.Now())
-	switch {
-	case errors.Is(err, maintenance.ErrOrphanSweepRefused):
-		logger.Error("the boot orphan sweep was refused -- check whether the database lost its rows",
-			"error", err, "scanned", orphans.Scanned, "removed", orphans.Removed)
-	case err != nil:
-		logger.Error("orphan originals sweep failed", "error", err,
-			"scanned", orphans.Scanned, "removed", orphans.Removed)
-	default:
-		logger.Info("orphan originals swept",
-			"scanned", orphans.Scanned, "removed", orphans.Removed)
-	}
-
 	// The event bus is the SSE activity stream's backbone and the
 	// plugin seam: handlers publish domain events (the session
 	// lifecycle) and every connected stream follows them.
@@ -282,6 +270,49 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	logger.Info("job queue started", "models_dir", modelsDir, "models_hf_mirror", os.Getenv(envModelsHfMirror))
+
+	// The boot adoption of unreferenced originals: every file in
+	// originals/ that no blob row names gets its row rebuilt from the
+	// bytes. The premise is the upload path's own -- a placed file
+	// becomes unreferenced only when "the link landed, the row insert
+	// failed", and the code keeps that file deliberately (a commit
+	// error is not proof the rows did not land) -- so a LARGE
+	// population of such files means the catalog lost its rows: a
+	// recreated volume, a mistaken deletion, a machine move that
+	// carried the photos but not the database. The answer is to
+	// rebuild, never to delete and never to stop at a threshold.
+	//
+	// It runs before the HTTP server starts (and after the queue, so
+	// the pipeline it dispatches starts at once), so the first client
+	// request already sees the restored library instead of an empty
+	// wall that is about to repopulate. The run is batched and
+	// idempotent: a 30k-file library reports progress per batch, a
+	// cancelled boot abandons at most one batch -- the committed rows
+	// stay, the next boot continues from them, no duplicates -- and
+	// its failure does not fail the boot.
+	//
+	// dims is media.ImageDimensions, the pipeline's own decoder, so an
+	// image this build cannot decode is skipped rather than adopted
+	// into a thumbnail job that could never finish. dispatch is the
+	// upload handler's job fan-out; the requeue sweep below follows it
+	// and is the second chance for any adopted row whose enqueue
+	// failed.
+	adopted, adoptErr := maintenance.AdoptOrphanOriginals(ctx, pool, cfg.DataDir,
+		media.ImageDimensions, adoptDispatch(queue), logger)
+	// The run's counts plus the skip breakdown: a total says something
+	// was left alone, and the reasons tell an operator whether that is
+	// the ordinary noise (.DS_Store) or an account whose rows are gone.
+	fields := append([]any{
+		"scanned", adopted.Scanned, "adopted", adopted.Adopted,
+		"referenced", adopted.Referenced, "skipped", adopted.Skipped.Total(),
+		"batches", adopted.Batches,
+	}, adopted.Skipped.LogArgs()...)
+	if adoptErr != nil {
+		logger.Error("the boot originals adoption stopped early -- the next boot resumes",
+			append(fields, "error", adoptErr)...)
+	} else {
+		logger.Info("orphan originals adopted", fields...)
+	}
 
 	// The boot requeue sweep: the recovery of the pipeline assets stuck
 	// by a previous run (an enqueue insert failure, or a crash in the

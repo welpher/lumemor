@@ -28,6 +28,40 @@ INSERT INTO assets (
 )
 RETURNING *;
 
+-- name: CreateAdoptedAsset :one
+-- The originals-adoption insert: the row a boot rebuild gives back to a
+-- file in the originals tree that no blob row names. The COLUMN SET is
+-- CreateAsset's, column for column -- storage_kind 'blob', no Live
+-- Photo link, not a component, no device identity, pending_jobs
+-- counting the pipeline the caller enqueues (2 image, 3 video) -- so
+-- the rebuilt row is the row the upload would have written and no
+-- reader or job sees a second shape. Only VALUES differ, and only
+-- where the disk says more than an upload's request did:
+--
+--   width/height     the decodable image's own pixels. The upload
+--                    writes 0 and lets the metadata job refine;
+--                    adoption already decoded the file to prove it
+--                    can be adopted, so the values ride and the
+--                    timeline has a real aspect ratio immediately.
+--   taken_at_source  'exif' or 'file' -- the truthful provenance of
+--                    the instant adoption resolved. The upload writes
+--                    'import' because its instant came from the
+--                    device's report, which adoption does not have.
+--
+-- taken_at is the instant of that provenance. The metadata job then
+-- refines the row exactly as it refines an upload's: an 'exif' row
+-- stays 'exif', and a 'file' row whose bytes carry a resolvable EXIF
+-- capture time is upgraded to it.
+INSERT INTO assets (
+    id, owner_id, storage_kind, file_path, checksum, original_filename,
+    file_size, mime_type, media_kind, live_photo_video_id, is_component,
+    device_asset_id, width, height, taken_at, taken_at_source, pending_jobs
+) VALUES (
+    $1, $2, 'blob', $3, $4, $5, $6, $7, $8, NULL, false,
+    NULL, $9, $10, $11, sqlc.arg('taken_at_source')::taken_at_source, $12
+)
+RETURNING *;
+
 -- name: GetAssetByOwnerChecksum :one
 -- The three-state lookup behind the upload idempotency: the row of
 -- this owner and checksum, live first. After a unique violation the
@@ -68,15 +102,17 @@ ORDER BY deleted_at NULLS FIRST
 LIMIT 1;
 
 -- name: ListBlobFilePaths :many
--- The referenced-originals set of the boot orphan sweep: every stored
--- file path any blob row names, whatever its state. The sweep walks
--- the originals tree and removes a file NO row mentions -- the leak an
--- ambiguous upload commit leaves behind (the placed originals stay
--- when the commit's outcome is unknown, because a leak is
--- recoverable and a deletion is not). Trashed rows count: their file
--- waits for the trash lifecycle, not for this sweep. The external
--- rows are absent by construction -- their file_path names a family
--- folder outside the managed tree, never an originals entry.
+-- The referenced-originals set of the boot ADOPTION: every stored file
+-- path any blob row names, whatever its state. The adoption walks the
+-- originals tree and rebuilds the row of a file NO row mentions -- the
+-- leak an ambiguous upload commit leaves behind (the placed originals
+-- stay when the commit's outcome is unknown, because a leak is
+-- recoverable and a deletion is not), and, in the large population, the
+-- catalog rows a lost database took with it. Trashed rows count: their
+-- file waits for the trash lifecycle and must never come back as a new
+-- live row. The external rows are absent by construction -- their
+-- file_path names a family folder outside the managed tree, never an
+-- originals entry.
 SELECT DISTINCT file_path
 FROM assets
 WHERE storage_kind = 'blob';

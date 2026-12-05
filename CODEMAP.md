@@ -17,8 +17,9 @@ One page so you can add a feature without spelunking.
 - `internal/storage/` — the blob tree (`originals/<userId>/…`, the storage
   template engine, `data/trash/` lifecycle).
 - `internal/maintenance/` — the boot-time repairs no request owns: the
-  orphan-originals sweep that reclaims files a never-committed upload left
-  behind (the price of keeping placed files on an ambiguous commit).
+  originals adoption that gives back the catalog rows a file in
+  `originals/` names but no row does (the answer to a lost database, and
+  to the leak an ambiguous upload commit leaves behind).
 - `internal/geodata/` — the baked GeoNames loader and the in-memory
   resolution grid.
 - `internal/ml/` — the onnxruntime inference layer (model registry, slots).

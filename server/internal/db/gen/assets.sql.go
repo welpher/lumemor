@@ -66,6 +66,115 @@ func (q *Queries) CountAssetIDsByKind(ctx context.Context, mediaKind MediaKind) 
 	return count, err
 }
 
+const createAdoptedAsset = `-- name: CreateAdoptedAsset :one
+INSERT INTO assets (
+    id, owner_id, storage_kind, file_path, checksum, original_filename,
+    file_size, mime_type, media_kind, live_photo_video_id, is_component,
+    device_asset_id, width, height, taken_at, taken_at_source, pending_jobs
+) VALUES (
+    $1, $2, 'blob', $3, $4, $5, $6, $7, $8, NULL, false,
+    NULL, $9, $10, $11, $13::taken_at_source, $12
+)
+RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status
+`
+
+type CreateAdoptedAssetParams struct {
+	ID               pgtype.UUID        `json:"id"`
+	OwnerID          pgtype.UUID        `json:"owner_id"`
+	FilePath         string             `json:"file_path"`
+	Checksum         string             `json:"checksum"`
+	OriginalFilename string             `json:"original_filename"`
+	FileSize         int64              `json:"file_size"`
+	MimeType         string             `json:"mime_type"`
+	MediaKind        MediaKind          `json:"media_kind"`
+	Width            int32              `json:"width"`
+	Height           int32              `json:"height"`
+	TakenAt          pgtype.Timestamptz `json:"taken_at"`
+	PendingJobs      int32              `json:"pending_jobs"`
+	TakenAtSource    TakenAtSource      `json:"taken_at_source"`
+}
+
+// The originals-adoption insert: the row a boot rebuild gives back to a
+// file in the originals tree that no blob row names. The COLUMN SET is
+// CreateAsset's, column for column -- storage_kind 'blob', no Live
+// Photo link, not a component, no device identity, pending_jobs
+// counting the pipeline the caller enqueues (2 image, 3 video) -- so
+// the rebuilt row is the row the upload would have written and no
+// reader or job sees a second shape. Only VALUES differ, and only
+// where the disk says more than an upload's request did:
+//
+//	width/height     the decodable image's own pixels. The upload
+//	                 writes 0 and lets the metadata job refine;
+//	                 adoption already decoded the file to prove it
+//	                 can be adopted, so the values ride and the
+//	                 timeline has a real aspect ratio immediately.
+//	taken_at_source  'exif' or 'file' -- the truthful provenance of
+//	                 the instant adoption resolved. The upload writes
+//	                 'import' because its instant came from the
+//	                 device's report, which adoption does not have.
+//
+// taken_at is the instant of that provenance. The metadata job then
+// refines the row exactly as it refines an upload's: an 'exif' row
+// stays 'exif', and a 'file' row whose bytes carry a resolvable EXIF
+// capture time is upgraded to it.
+func (q *Queries) CreateAdoptedAsset(ctx context.Context, arg CreateAdoptedAssetParams) (Asset, error) {
+	row := q.db.QueryRow(ctx, createAdoptedAsset,
+		arg.ID,
+		arg.OwnerID,
+		arg.FilePath,
+		arg.Checksum,
+		arg.OriginalFilename,
+		arg.FileSize,
+		arg.MimeType,
+		arg.MediaKind,
+		arg.Width,
+		arg.Height,
+		arg.TakenAt,
+		arg.PendingJobs,
+		arg.TakenAtSource,
+	)
+	var i Asset
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.StorageKind,
+		&i.FilePath,
+		&i.Checksum,
+		&i.OriginalFilename,
+		&i.FileSize,
+		&i.MimeType,
+		&i.MediaKind,
+		&i.LivePhotoVideoID,
+		&i.IsComponent,
+		&i.Width,
+		&i.Height,
+		&i.DurationMs,
+		&i.TakenAt,
+		&i.TakenAtSource,
+		&i.PlaceID,
+		&i.Blurhash,
+		&i.Phash,
+		&i.IsHidden,
+		&i.Description,
+		&i.DeletedAt,
+		&i.OriginalPath,
+		&i.TrashPath,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeviceAssetID,
+		&i.PendingJobs,
+		&i.ReadyAt,
+		&i.FileMtime,
+		&i.TakenAtZone,
+		&i.LocationLat,
+		&i.LocationLon,
+		&i.MotionExtracted,
+		&i.LivePhotoCid,
+		&i.Status,
+	)
+	return i, err
+}
+
 const createAsset = `-- name: CreateAsset :one
 
 INSERT INTO assets (
@@ -783,15 +892,17 @@ FROM assets
 WHERE storage_kind = 'blob'
 `
 
-// The referenced-originals set of the boot orphan sweep: every stored
-// file path any blob row names, whatever its state. The sweep walks
-// the originals tree and removes a file NO row mentions -- the leak an
-// ambiguous upload commit leaves behind (the placed originals stay
-// when the commit's outcome is unknown, because a leak is
-// recoverable and a deletion is not). Trashed rows count: their file
-// waits for the trash lifecycle, not for this sweep. The external
-// rows are absent by construction -- their file_path names a family
-// folder outside the managed tree, never an originals entry.
+// The referenced-originals set of the boot ADOPTION: every stored file
+// path any blob row names, whatever its state. The adoption walks the
+// originals tree and rebuilds the row of a file NO row mentions -- the
+// leak an ambiguous upload commit leaves behind (the placed originals
+// stay when the commit's outcome is unknown, because a leak is
+// recoverable and a deletion is not), and, in the large population, the
+// catalog rows a lost database took with it. Trashed rows count: their
+// file waits for the trash lifecycle and must never come back as a new
+// live row. The external rows are absent by construction -- their
+// file_path names a family folder outside the managed tree, never an
+// originals entry.
 func (q *Queries) ListBlobFilePaths(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, listBlobFilePaths)
 	if err != nil {

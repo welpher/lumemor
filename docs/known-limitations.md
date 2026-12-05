@@ -50,9 +50,30 @@ outgrows that.
 
 ## One instance per data directory
 
-The boot sweeps (upload staging and orphaned originals) assume a single
+The boot sweeps (upload staging and the originals adoption) assume a single
 process owns the data directory. Two instances sharing one would clear
 each other's in-flight uploads.
+
+## A rebuilt catalog restores photos, not their context
+
+If the database loses its rows while `originals/` keeps the files, the next
+boot rebuilds an asset row for every file nothing names -- owner, file name,
+size, checksum, format, dimensions and capture time all come back from the
+bytes. So do the pictures themselves: the timeline, search by content, and
+the AI features (faces re-cluster, places re-resolve) return.
+
+What the disk cannot give back was only ever in the database:
+
+- **Face names.** Detection and clustering re-run, so the boxes and the
+  groups come back, but every name has to be typed in again.
+- **Album membership** beyond the sync album. Rebuilt photos land in
+  "My photos" (the timeline); the albums they were sorted into are gone.
+- **Descriptions and tags**, and any manual location edit.
+
+If a file's path names an account that no longer exists, its row is not
+rebuilt and the file is left in place: the server will not guess who a
+photo belongs to. A deleted account's directory therefore stays on disk,
+unadopted, until an operator decides what to do with it.
 
 ## A person's avatar can stay stale across sessions
 
