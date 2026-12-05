@@ -9,7 +9,10 @@ One page so you can add a feature without spelunking.
   generated contract types (`gen/` — never hand-edit).
 - `internal/jobs/` — the River workers: the ingest pipeline fan-out
   (metadata/thumbnail/transcode), the scan job (`album_rescan.go`), the
-  trash expiry, the models download. Job progress writes `job_runs`.
+  originals verifier (`verify_originals.go` — the managed tree's
+  periodic content check, the one thing that converges a row whose file
+  was rewritten but whose commit failed), the trash expiry, the models
+  download. Job progress writes `job_runs`.
 - `internal/db/` — sqlc: queries (`gen/`), migrations
   (`00001_extensions.sql` …), the settings accessors.
 - `internal/media/` — the media toolchain wrappers (probe, transcode,
