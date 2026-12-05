@@ -15,11 +15,14 @@ One page so you can add a feature without spelunking.
 - `internal/media/` — the media toolchain wrappers (probe, transcode,
   thumbnails).
 - `internal/storage/` — the blob tree (`originals/<userId>/…`, the storage
-  template engine, `data/trash/` lifecycle).
+  template engine, the `data/upload/` staging that every received file
+  lands in before its committed row moves it into the tree, and the boot
+  recovery that finishes a move a crash interrupted; `data/trash/`
+  lifecycle).
 - `internal/maintenance/` — the boot-time repairs no request owns: the
   originals adoption that gives back the catalog rows a file in
-  `originals/` names but no row does (the answer to a lost database, and
-  to the leak an ambiguous upload commit leaves behind).
+  `originals/` names but no row does (the answer to a genuinely lost
+  database; the upload path no longer strands files there).
 - `internal/geodata/` — the baked GeoNames loader and the in-memory
   resolution grid.
 - `internal/ml/` — the onnxruntime inference layer (model registry, slots).
