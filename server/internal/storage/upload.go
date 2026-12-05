@@ -14,6 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+
+	"github.com/google/uuid"
 )
 
 // ErrTooLarge reports an upload whose payload exceeded the configured
@@ -183,14 +186,22 @@ func hasFTYPBrand(head []byte, brands map[string]bool) bool {
 }
 
 // receiverState tracks the upload state machine: a fresh receiver is
-// staged, Seal validates the payload and seals the staged file, Place
-// links it into the originals tree, and every failure path rejects.
+// staged, Seal validates the payload and seals the staged file,
+// ResolveTarget claims the final path, MoveIntoPlace lands the bytes
+// there, and every failure path rejects.
 type receiverState int
 
 const (
 	stateStaged receiverState = iota
 	stateSealed
+	stateResolved
 	statePlaced
+	// stateMoveFailed is a resolved receiver whose move could not
+	// complete. The distinction from stateRejected matters: the row
+	// is COMMITTED, so the staged bytes belong to the boot recovery
+	// and must not be discarded, while Discard's ordinary rejection
+	// path exists for requests that never committed anything.
+	stateMoveFailed
 	stateRejected
 )
 
@@ -200,8 +211,12 @@ func (s receiverState) String() string {
 		return "staged"
 	case stateSealed:
 		return "sealed"
+	case stateResolved:
+		return "resolved"
 	case statePlaced:
 		return "placed"
+	case stateMoveFailed:
+		return "move-failed"
 	case stateRejected:
 		return "rejected"
 	default:
@@ -214,14 +229,53 @@ func (s receiverState) String() string {
 // instance, not a placement to keep grinding through.
 const maxCollisionAttempts = 1000
 
+// targetClaims is the in-flight reservation table of the resolved
+// final paths: the name half of a placement's exclusivity. A landed
+// file is visible to the file system, but a row whose move has not
+// run yet is not, so two concurrent uploads rendering one name would
+// otherwise both resolve it, commit two rows onto one path, and let
+// the second move replace the first file. The reservations are
+// process-local, the same single-server-per-data-root assumption the
+// boot sweep makes: the durable half of the claim is the committed
+// row, which the boot recovery reads.
+var targetClaims = struct {
+	sync.Mutex
+	paths map[string]struct{}
+}{paths: make(map[string]struct{})}
+
+// claimTarget reserves abs for one receiver. false means another
+// in-flight receiver already holds it.
+func claimTarget(abs string) bool {
+	targetClaims.Lock()
+	defer targetClaims.Unlock()
+	if _, taken := targetClaims.paths[abs]; taken {
+		return false
+	}
+	targetClaims.paths[abs] = struct{}{}
+	return true
+}
+
+// releaseTarget drops a reservation; releasing an unclaimed path is a
+// no-op (a discard may follow a failed resolve).
+func releaseTarget(abs string) {
+	if abs == "" {
+		return
+	}
+	targetClaims.Lock()
+	defer targetClaims.Unlock()
+	delete(targetClaims.paths, abs)
+}
+
 // Receiver stages and finalizes one uploaded file. NewReceiver
-// creates the staged temp file; Seal streams the payload into it
-// while hashing and sniffing; Header reads the EXIF capture context
-// of the sealed file; Place links it into the per-owner originals
-// tree under a template-rendered path, appending collision suffixes
-// when the target exists. Every failed step removes what the receiver
-// had put on disk, so only a placed receiver leaves a file behind --
-// and Discard removes even that for the upload's failure paths.
+// creates the staged file named after the asset it will become; Seal
+// streams the payload into it while hashing and sniffing; Header
+// reads the EXIF capture context of the sealed file; ResolveTarget
+// claims the per-owner originals path the row will name, appending
+// collision suffixes when the name is taken; MoveIntoPlace lands the
+// bytes there once the row committed. Every failed step before the
+// move removes what the receiver had put on disk, so only a placed
+// receiver leaves a file behind -- and Discard removes even that for
+// the upload's failure paths.
 type Receiver struct {
 	staged     *os.File
 	stagedPath string
@@ -230,25 +284,39 @@ type Receiver struct {
 	state      receiverState
 	checksum   string
 	size       int64
-	// placedRel is the stored relative path once Place linked the
-	// file; the failure-path cleanup removes it.
-	placedRel string
+	// assetID is the asset row the staged file belongs to. It names
+	// the staged file, which is how the boot recovery maps a file
+	// found in staging back to the row that owns its bytes: the row
+	// carries the final path, the staged file carries the id.
+	assetID uuid.UUID
+	// targetRel is the stored relative path ResolveTarget claimed;
+	// targetAbs is the same path resolved against the data root (the
+	// reservation key). Both empty until a successful resolve.
+	targetRel string
+	targetAbs string
 }
 
-// NewReceiver prepares to receive one upload: the staged temp file is
-// created under tmpDir immediately, so staging failures such as a
-// missing or unwritable directory surface before the source is read
-// at all. limit is the maximum payload size in bytes; r is the
-// payload source, streamed into the staged file without buffering it
-// in memory.
-func NewReceiver(tmpDir string, limit int64, r io.Reader) (*Receiver, error) {
-	staged, err := os.CreateTemp(tmpDir, "upload-*")
+// NewReceiver prepares to receive one upload: the staged file is
+// created under stagingDir immediately, named after the asset row the
+// upload will become, so staging failures such as a missing or
+// unwritable directory surface before the source is read at all, and
+// the boot recovery can map a file left behind to the row that owns
+// its bytes. The name is exclusive: two receivers for one asset id
+// cannot share a staged file. limit is the maximum payload size in
+// bytes; r is the payload source, streamed into the staged file
+// without buffering it in memory.
+func NewReceiver(stagingDir string, assetID uuid.UUID, limit int64, r io.Reader) (*Receiver, error) {
+	stagedPath := filepath.Join(stagingDir, assetID.String())
+	// CreateTemp would invent a random name; the recovery needs the
+	// asset id, so the name is the id and O_EXCL keeps it exclusive.
+	staged, err := os.OpenFile(stagedPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return nil, fmt.Errorf("storage: create staged upload in %s: %w", tmpDir, err)
+		return nil, fmt.Errorf("storage: create staged upload %s: %w", stagedPath, err)
 	}
 	return &Receiver{
 		staged:     staged,
-		stagedPath: staged.Name(),
+		stagedPath: stagedPath,
+		assetID:    assetID,
 		source:     r,
 		limit:      limit,
 		state:      stateStaged,
@@ -256,29 +324,35 @@ func NewReceiver(tmpDir string, limit int64, r io.Reader) (*Receiver, error) {
 }
 
 // Checksum returns the sha256 hex digest of the uploaded payload. It
-// is valid after a successful Seal and empty before.
+// is valid after a successful Seal and empty before -- including after
+// a failed move, whose bytes and digest still belong to the committed
+// row's recovery.
 func (rec *Receiver) Checksum() string {
-	if rec.state != stateSealed && rec.state != statePlaced {
+	switch rec.state {
+	case stateSealed, stateResolved, statePlaced, stateMoveFailed:
+		return rec.checksum
+	default:
 		return ""
 	}
-	return rec.checksum
 }
 
 // Size returns the byte count of the uploaded payload, as streamed
 // during Seal. It is valid after a successful Seal and zero before;
 // the caller records it as the asset's file_size.
 func (rec *Receiver) Size() int64 {
-	if rec.state != stateSealed && rec.state != statePlaced {
+	switch rec.state {
+	case stateSealed, stateResolved, statePlaced, stateMoveFailed:
+		return rec.size
+	default:
 		return 0
 	}
-	return rec.size
 }
 
 // Header reads the media header -- the EXIF capture wall clock and
 // camera identity -- of the sealed staged file. It is valid between
-// Seal and Place (Place consumes the staged file); outside that
-// window it answers the zero header and the caller's fallback chain
-// governs.
+// Seal and MoveIntoPlace (the move consumes the staged file); outside
+// that window it answers the zero header and the caller's fallback
+// chain governs.
 func (rec *Receiver) Header() MediaHeader {
 	if rec.state != stateSealed {
 		return MediaHeader{}
@@ -288,11 +362,11 @@ func (rec *Receiver) Header() MediaHeader {
 }
 
 // Seal streams the payload into the staged file and validates it,
-// leaving the receiver ready for Place: the staged file is closed and
-// the checksum and size are recorded. No placement happens here -- the
-// destination is a template render the caller computes from the
-// checksum, the header and the asset identity, none of which exist
-// before the payload has streamed.
+// leaving the receiver ready for ResolveTarget: the staged file is
+// closed and the checksum and size are recorded. No placement happens
+// here -- the destination is a template render the caller computes
+// from the checksum, the header and the asset identity, none of which
+// exist before the payload has streamed.
 //
 // ext is the lowercase, dotless file extension. Validation runs in a
 // fixed order: the extension must be in the upload format whitelist
@@ -308,7 +382,7 @@ func (rec *Receiver) Header() MediaHeader {
 //
 // Seal requires a successful EnsureLayout: the layout probe that
 // proved staging and the originals tree share a filesystem is what
-// makes Place's link step safe.
+// makes MoveIntoPlace's rename safe.
 func (rec *Receiver) Seal(ext string) error {
 	if rec.state != stateStaged {
 		return fmt.Errorf("storage: Seal on a receiver that is already %s", rec.state)
@@ -349,8 +423,8 @@ func (rec *Receiver) Seal(ext string) error {
 	rec.checksum = hex.EncodeToString(src.digest.Sum(nil))
 	rec.size = copied
 	// The stream is complete: close the staged file so Header can
-	// read it and Place can link it. The path stays until Place (or
-	// the failure paths) remove it.
+	// read it and MoveIntoPlace can rename it. The path stays until
+	// the move (or the failure paths) remove it.
 	if err := rec.staged.Close(); err != nil {
 		return rec.fail(fmt.Errorf("storage: seal upload: close staged file %s: %w", rec.stagedPath, err))
 	}
@@ -359,93 +433,147 @@ func (rec *Receiver) Seal(ext string) error {
 	return nil
 }
 
-// Place finalizes the sealed upload into the per-owner originals
-// tree: originals/<ownerID>/<rendered>.<ext>, where rendered is the
-// template engine's output (slash-separated directories plus the file
-// stem, structurally validated) and ext is normalized. It returns the
-// stored relative path -- the portable slash-separated form recorded
-// in file_path.
+// ResolveTarget claims the per-owner originals path the committed row
+// will name: originals/<ownerID>/<rendered>.<ext>, where rendered is
+// the template engine's output (slash-separated directories plus the
+// file stem, structurally validated) and ext is normalized. It
+// returns the stored relative path -- the portable slash-separated
+// form recorded in file_path -- and touches no file: the bytes stay
+// in staging until the row commits and MoveIntoPlace runs, so a crash
+// before the commit leaves nothing in originals/ at all.
 //
-// The placement is OVERWRITE-PROOF: a hard link from the staged file
-// to the target, which fails with EEXIST when anything already sits
-// at the target, never replaces it. A collision bumps the stem with
-// ~1, ~2, ... before the extension and retries; the (owner+checksum)
-// dedup of the upload pipeline runs before any placement, so true
-// duplicates never even reach this loop. os.Rename is deliberately
-// NOT used: on Unix it silently replaces the target, and a template
-// path names a file the owner can recognize -- replacing it would
-// eat a previously committed original.
+// The claim is EXCLUSIVE for the life of the receiver: a name another
+// upload holds (an in-flight receiver's reservation, or a file
+// already at the target) is skipped and the stem bumped with ~1, ~2,
+// ... before the extension, exactly the collision shape the
+// placement has always produced. The (owner+checksum) dedup of the
+// upload pipeline runs before any resolve, so true duplicates never
+// even reach this loop, and the reservation is what makes "the target
+// is free" true across the commit-to-move window: the file is not on
+// disk yet, so only this table can say the name is taken.
 //
-// The link and the staged-file removal leave a crash window (the file
-// exists at both paths): boot's staging sweep cleans the staged side,
-// and the placed side is a complete file whose row either commits or
-// leaves an honest orphan.
-func (rec *Receiver) Place(ownerID, rendered, ext string) (string, error) {
+// A failure releases nothing but the receiver (it holds no claim yet)
+// and moves it to the rejected state: the caller's failure path
+// discards the staged bytes.
+func (rec *Receiver) ResolveTarget(ownerID, rendered, ext string) (string, error) {
 	if rec.state != stateSealed {
-		return "", fmt.Errorf("storage: Place on a receiver that is %s", rec.state)
+		return "", fmt.Errorf("storage: ResolveTarget on a receiver that is %s", rec.state)
 	}
-	requireDataRoot("Receiver.Place")
+	requireDataRoot("Receiver.ResolveTarget")
 	ext = NormalizeExt(ext)
 	if !isExtension(ext) {
-		return "", rec.fail(fmt.Errorf("storage: place upload: extension %q must be one to five alphanumeric characters without a dot", ext))
+		return "", rec.fail(fmt.Errorf("storage: resolve upload target: extension %q must be one to five alphanumeric characters without a dot", ext))
 	}
 	rendered = strings.Trim(rendered, "/")
 	if rendered == "" {
-		return "", rec.fail(fmt.Errorf("storage: place upload: rendered path is empty"))
+		return "", rec.fail(fmt.Errorf("storage: resolve upload target: rendered path is empty"))
 	}
 	segments := strings.Split(rendered, "/")
 	stem := segments[len(segments)-1]
 	dir := filepath.Join(append([]string{dataRoot, "originals", ownerID}, segments[:len(segments)-1]...)...)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", rec.fail(fmt.Errorf("storage: place upload: create %s: %w", dir, err))
-	}
 
 	candidate := stem + "." + ext
 	for attempt := 0; ; attempt++ {
 		target := filepath.Join(dir, candidate)
-		err := os.Link(rec.stagedPath, target)
-		if err == nil {
-			// The link landed; the staged copy must go. Failing to
-			// remove it means the receiver cannot guarantee a clean
-			// state, so the link unwinds too and the upload fails.
-			if err := os.Remove(rec.stagedPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				_ = os.Remove(target)
-				return "", rec.fail(fmt.Errorf("storage: place upload: remove staged file %s: %w", rec.stagedPath, err))
+		// The reservation FIRST, the file system's answer after it.
+		// A claim this receiver holds cannot be taken by another
+		// in-flight resolve, so the existence check below reads a
+		// path nobody else can be moving into right now. The reverse
+		// order has a race: a path freed a moment ago (a move
+		// released it, the file is not visible yet) would pass the
+		// stat and be claimed by two racers.
+		if !claimTarget(target) {
+			if attempt >= maxCollisionAttempts {
+				return "", rec.fail(fmt.Errorf("storage: resolve upload target: %s exhausted %d collision suffixes", target, maxCollisionAttempts))
 			}
-			rec.placedRel = relativeToDataRoot(target)
-			rec.state = statePlaced
-			return rec.placedRel, nil
+			candidate = fmt.Sprintf("%s~%d.%s", stem, attempt+1, ext)
+			continue
 		}
-		if !errors.Is(err, fs.ErrExist) {
-			return "", rec.fail(fmt.Errorf("storage: place upload: link %s: %w", target, err))
+		// A landed file keeps its name: the claim is dropped and the
+		// next suffix tried.
+		if _, err := os.Lstat(target); err == nil {
+			releaseTarget(target)
+			if attempt >= maxCollisionAttempts {
+				return "", rec.fail(fmt.Errorf("storage: resolve upload target: %s exhausted %d collision suffixes", target, maxCollisionAttempts))
+			}
+			candidate = fmt.Sprintf("%s~%d.%s", stem, attempt+1, ext)
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			releaseTarget(target)
+			return "", rec.fail(fmt.Errorf("storage: resolve upload target: stat %s: %w", target, err))
 		}
-		if attempt >= maxCollisionAttempts {
-			return "", rec.fail(fmt.Errorf("storage: place upload: %s exhausted %d collision suffixes", target, maxCollisionAttempts))
-		}
-		candidate = fmt.Sprintf("%s~%d.%s", stem, attempt+1, ext)
+		rec.targetRel = relativeToDataRoot(target)
+		rec.targetAbs = target
+		rec.state = stateResolved
+		return rec.targetRel, nil
 	}
 }
 
+// MoveIntoPlace lands the sealed bytes at the path ResolveTarget
+// claimed: originals/<ownerID>/<rendered>.<ext>, created by rename
+// from the staging directory (same filesystem, proved by
+// EnsureLayout -- the rename is atomic, so a reader never sees a
+// partial file).
+//
+// The move happens AFTER the row transaction commits, in the
+// opposite order from the retired link-then-insert flow: a crash
+// between the two leaves a row whose bytes still sit in staging,
+// which the boot recovery completes. The reverse state -- a file in
+// originals/ no row names -- is the one this order eliminates.
+//
+// The digest is verified on both sides of the rename (moveVerified),
+// as an accident vaccine against a wrong-source read under
+// concurrency. Any failure releases the reservation and leaves the
+// staged bytes where they are: the row is already committed and names
+// the final path, so deleting the bytes here would be the loss this
+// order exists to prevent. The caller logs the error and the boot
+// recovery retries the move.
+func (rec *Receiver) MoveIntoPlace() error {
+	if rec.state != stateResolved {
+		return fmt.Errorf("storage: MoveIntoPlace on a receiver that is %s", rec.state)
+	}
+	err := moveVerified(rec.stagedPath, rec.targetRel, rec.targetAbs, rec.checksum)
+	releaseTarget(rec.targetAbs)
+	if err == nil {
+		rec.stagedPath = ""
+		rec.state = statePlaced
+		return nil
+	}
+	rec.state = stateMoveFailed
+	return fmt.Errorf("storage: move upload into place: %w", err)
+}
+
 // Discard removes the receiver's on-disk artifact on the upload's
-// failure paths: the staged file before placement, the placed
-// original after. The placed path is safe to remove because the link
-// only succeeds on a target that did not exist, so no row other than
-// this request's (which never committed, or the caller would not be
-// discarding) can reference it. Already-gone is success -- a
-// concurrent discard may have removed it first.
+// failure paths: the staged file before the move, the placed
+// original after.
+//
+// The placed path is safe to remove because the claim only succeeds
+// on a name that was free (a landed file or another in-flight
+// receiver reserves it), so no row other than this request's (which
+// never committed, or the caller would not be discarding) can
+// reference it. Already-gone is success -- a concurrent discard may
+// have removed it first.
+//
+// A receiver in stateMoveFailed is left alone: its row committed, so
+// its staged bytes are the boot recovery's to place, never this
+// request's to delete.
 func (rec *Receiver) Discard() {
 	switch rec.state {
 	case stateStaged:
 		// A caller that discards before Seal: the staged file goes now
-		// (the boot sweep would have caught it, but no caller should
+		// (the boot recovery would have caught it, but no caller should
 		// rely on the next boot).
 		rec.discardStaged()
 		rec.state = stateRejected
 	case stateSealed:
 		rec.discardStaged()
 		rec.state = stateRejected
+	case stateResolved:
+		rec.discardStaged()
+		releaseTarget(rec.targetAbs)
+		rec.state = stateRejected
 	case statePlaced:
-		if abs, err := ResolveStoredPath(dataRoot, rec.placedRel); err == nil {
+		if abs, err := ResolveStoredPath(dataRoot, rec.targetRel); err == nil {
 			_ = removeFileIfPresent(abs)
 		}
 		rec.state = stateRejected

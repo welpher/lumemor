@@ -13,6 +13,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"image/color"
 	"io"
@@ -882,6 +883,54 @@ func TestGetAssetOriginalDownload(t *testing.T) {
 		map[string]string{"If-None-Match": `"` + checksum[:16] + `"`})
 	if conditional.Code != http.StatusNotModified {
 		t.Fatalf("conditional original status = %d, want %d", conditional.Code, http.StatusNotModified)
+	}
+}
+
+// TestGetAssetOriginalMissingBytesAnswerNotReady pins the upload's
+// commit-to-move gap at the download face: a committed row whose bytes
+// have not arrived yet answers 404 ASSET_NOT_READY -- the asset exists,
+// the client waits -- and never a 500 or somebody else's file.
+func TestGetAssetOriginalMissingBytesAnswerNotReady(t *testing.T) {
+	env := newAssetEnv(t, testUploadLimit)
+	payload := jpegFixture(t)
+	created := decodeAsset(t, env.postUpload(t, map[string]string{
+		"deviceAssetId": "device-gap-1",
+		"fileName":      "IMG_GAP.jpg",
+	}, []assetUploadFile{{field: "photo", name: "IMG_GAP.jpg", content: payload}}))
+
+	// The gap: the row is committed, its bytes are back in staging.
+	row := env.assetByChecksum(t, sha256Hex(payload))
+	from := filepath.Join(env.dataDir, filepath.FromSlash(row.FilePath))
+	to := filepath.Join(storage.StagingDir(env.dataDir), uuid.UUID(row.ID.Bytes).String())
+	if err := os.Rename(from, to); err != nil {
+		t.Fatalf("recreate the commit-to-move gap: %v", err)
+	}
+
+	rec := env.serveGet(t, "/api/v1/assets/"+created.Id.String()+"/original", env.cookie, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("gap download status = %d, want %d (body %q)", rec.Code, http.StatusNotFound, rec.Body.String())
+	}
+	apiErr, _ := decodeError(t, rec)
+	if apiErr.Code != apigen.ASSETNOTREADY {
+		t.Errorf("gap download code = %q, want %q", apiErr.Code, apigen.ASSETNOTREADY)
+	}
+
+	// The boot recovery closes the gap, and the same request serves the
+	// bytes.
+	counts, err := storage.RecoverUploads(context.Background(), env.dataDir,
+		maintenanceUploadLookup(env), quietTestLogger())
+	if err != nil {
+		t.Fatalf("recover uploads: %v", err)
+	}
+	if counts.Moved != 1 {
+		t.Fatalf("recovery counts = %+v, want the one committed file moved", counts)
+	}
+	after := env.serveGet(t, "/api/v1/assets/"+created.Id.String()+"/original", env.cookie, nil)
+	if after.Code != http.StatusOK {
+		t.Fatalf("post-recovery download status = %d, want %d (body %q)", after.Code, http.StatusOK, after.Body.String())
+	}
+	if !bytes.Equal(after.Body.Bytes(), payload) {
+		t.Errorf("post-recovery body = %d bytes, want the %d uploaded bytes", after.Body.Len(), len(payload))
 	}
 }
 

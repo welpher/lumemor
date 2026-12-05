@@ -50,9 +50,9 @@ outgrows that.
 
 ## One instance per data directory
 
-The boot sweeps (upload staging and the originals adoption) assume a single
-process owns the data directory. Two instances sharing one would clear
-each other's in-flight uploads.
+The boot repairs (the upload-staging recovery and the originals adoption)
+assume a single process owns the data directory. Two instances sharing one
+would settle each other's in-flight uploads.
 
 ## A rebuilt catalog restores photos, not their context
 

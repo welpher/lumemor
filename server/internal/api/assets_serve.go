@@ -239,9 +239,21 @@ func (s *server) GetAssetOriginal(w http.ResponseWriter, r *http.Request, id ope
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		// A row whose blob is gone is a server-side storage
-		// inconsistency, not a state the client can retry into: 500,
-		// logged, never a 404 (the asset does exist).
+		if errors.Is(err, fs.ErrNotExist) {
+			// The row exists and its path is the final one, but the
+			// bytes are not there yet: the upload's commit-to-move
+			// window (the response waits for the move, so a client
+			// only sees this if the process died inside it), or a
+			// crash between a committed row and its file, which the
+			// boot recovery completes. 404 ASSET_NOT_READY -- never a
+			// 500 (the asset does exist) and never a wrong file (the
+			// path is the only one the row names).
+			s.writeError(w, http.StatusNotFound, apigen.ASSETNOTREADY,
+				"asset media is not ready yet", nil)
+			return
+		}
+		// Any other open failure is a server-side storage problem, not
+		// a state the client can retry into.
 		s.internalError(w, r, "open original file", err)
 		return
 	}

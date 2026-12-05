@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // errClientAborted stands in for the read error a request body
@@ -45,13 +47,13 @@ func (fr failingReader) Read([]byte) (int, error) { return 0, fr.err }
 
 // setupLayout creates a fresh data layout and returns its data root
 // and upload staging directory.
-func setupLayout(t *testing.T) (dataDir, tmpDir string) {
+func setupLayout(t *testing.T) (dataDir, stagingDir string) {
 	t.Helper()
 	dataDir = t.TempDir()
 	if err := EnsureLayout(dataDir, t.TempDir()); err != nil {
 		t.Fatalf("EnsureLayout() error = %v", err)
 	}
-	return dataDir, filepath.Join(dataDir, "tmp")
+	return dataDir, StagingDir(dataDir)
 }
 
 // requireEmptyDir fails the test when dir holds any entry.
@@ -219,36 +221,55 @@ func rejectionOf(err error) *ErrRejected {
 // uuid whose string form lands in the per-owner originals root.
 const testOwnerID = "0197a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b"
 
-// sealReceiver streams payload through a fresh receiver and seals it,
-// failing the test on any error.
-func sealReceiver(t *testing.T, tmpDir string, payload []byte, ext string) *Receiver {
+// newTestReceiver opens a receiver for payload under stagingDir with a
+// fresh asset id, failing the test on error.
+func newTestReceiver(t *testing.T, stagingDir string, limit int64, payload io.Reader) *Receiver {
 	t.Helper()
-	rec, err := NewReceiver(tmpDir, 1<<20, bytes.NewReader(payload))
+	rec, err := NewReceiver(stagingDir, uuid.Must(uuid.NewV7()), limit, payload)
 	if err != nil {
 		t.Fatalf("NewReceiver() error = %v", err)
 	}
+	return rec
+}
+
+// sealReceiver streams payload through a fresh receiver and seals it,
+// failing the test on any error.
+func sealReceiver(t *testing.T, stagingDir string, payload []byte, ext string) *Receiver {
+	t.Helper()
+	rec := newTestReceiver(t, stagingDir, 1<<20, bytes.NewReader(payload))
 	if err := rec.Seal(ext); err != nil {
 		t.Fatalf("Seal(%q) error = %v", ext, err)
 	}
 	return rec
 }
 
-// placeSealed seals payload and places it at
-// originals/<ownerID>/<rendered>.<ext>, failing the test on any error;
-// it answers the receiver (for the discard tests) and the stored
-// relative path.
-func placeSealed(t *testing.T, tmpDir string, payload []byte, ext, ownerID, rendered string) (*Receiver, string) {
+// landSealed resolves the receiver's final path and moves the bytes
+// there -- the production order minus the committed row, which these
+// placement tests do not need.
+func landSealed(t *testing.T, rec *Receiver, payload []byte, ext, ownerID, rendered string) string {
 	t.Helper()
-	rec := sealReceiver(t, tmpDir, payload, ext)
-	relPath, err := rec.Place(ownerID, rendered, ext)
+	relPath, err := rec.ResolveTarget(ownerID, rendered, ext)
 	if err != nil {
-		t.Fatalf("Place(%q, %q) error = %v", rendered, ext, err)
+		t.Fatalf("ResolveTarget(%q, %q) error = %v", rendered, ext, err)
 	}
-	return rec, relPath
+	if err := rec.MoveIntoPlace(); err != nil {
+		t.Fatalf("MoveIntoPlace() error = %v", err)
+	}
+	return relPath
+}
+
+// placeSealed seals payload, resolves its final path at
+// originals/<ownerID>/<rendered>.<ext> and moves the bytes there,
+// failing the test on any error; it answers the receiver (for the
+// discard tests) and the stored relative path.
+func placeSealed(t *testing.T, stagingDir string, payload []byte, ext, ownerID, rendered string) (*Receiver, string) {
+	t.Helper()
+	rec := sealReceiver(t, stagingDir, payload, ext)
+	return rec, landSealed(t, rec, payload, ext, ownerID, rendered)
 }
 
 func TestSealPlaceAcceptsEveryWhitelistedFormat(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 	jpegBytes := jpegFixture(t)
 	pngBytes := pngFixture(t)
 	mp4Bytes := readFixture(t, "minimal.mp4")
@@ -280,7 +301,7 @@ func TestSealPlaceAcceptsEveryWhitelistedFormat(t *testing.T) {
 			// Each format places under its own rendered name so the
 			// subtests sharing one layout do not collide.
 			rendered := "2026/01/photo-" + strconv.Itoa(i)
-			rec, relPath := placeSealed(t, tmpDir, tt.data, tt.ext, testOwnerID, rendered)
+			rec, relPath := placeSealed(t, stagingDir, tt.data, tt.ext, testOwnerID, rendered)
 
 			checksum := sha256Hex(tt.data)
 			if got := rec.Checksum(); got != checksum {
@@ -292,7 +313,7 @@ func TestSealPlaceAcceptsEveryWhitelistedFormat(t *testing.T) {
 			wantExt := NormalizeExt(tt.ext)
 			wantRel := "originals/" + testOwnerID + "/2026/01/photo-" + strconv.Itoa(i) + "." + wantExt
 			if relPath != wantRel {
-				t.Errorf("Place() relPath = %q, want %q", relPath, wantRel)
+				t.Errorf("resolved relPath = %q, want %q", relPath, wantRel)
 			}
 			committed, err := os.ReadFile(filepath.Join(dataDir, filepath.FromSlash(relPath)))
 			if err != nil {
@@ -303,16 +324,16 @@ func TestSealPlaceAcceptsEveryWhitelistedFormat(t *testing.T) {
 			}
 
 			// A finished upload leaves no staged file behind.
-			requireEmptyDir(t, tmpDir)
+			requireEmptyDir(t, stagingDir)
 		})
 	}
 }
 
 func TestChecksumMatchesIndependentDigestOnMultiChunkStream(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 	data := largeJPEGFixture(t)
 
-	rec, relPath := placeSealed(t, tmpDir, data, "jpg", testOwnerID, "big/payload")
+	rec, relPath := placeSealed(t, stagingDir, data, "jpg", testOwnerID, "big/payload")
 
 	if got := rec.Checksum(); got != sha256Hex(data) {
 		t.Errorf("Checksum() = %q, want the sha256 of the payload", got)
@@ -324,15 +345,12 @@ func TestChecksumMatchesIndependentDigestOnMultiChunkStream(t *testing.T) {
 	if !bytes.Equal(committed, data) {
 		t.Errorf("placed file differs from the payload (%d vs %d bytes)", len(committed), len(data))
 	}
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 }
 
 func TestChecksumEmptyBeforeSeal(t *testing.T) {
-	_, tmpDir := setupLayout(t)
-	rec, err := NewReceiver(tmpDir, 1<<20, bytes.NewReader(pngFixture(t)))
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
+	_, stagingDir := setupLayout(t)
+	rec := newTestReceiver(t, stagingDir, 1<<20, bytes.NewReader(pngFixture(t)))
 	if got := rec.Checksum(); got != "" {
 		t.Errorf("Checksum() before Seal = %q, want empty", got)
 	}
@@ -356,13 +374,10 @@ func TestSealRejectsDisguisedPayloads(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			dataDir, tmpDir := setupLayout(t)
-			rec, err := NewReceiver(tmpDir, 1<<20, bytes.NewReader(tt.data))
-			if err != nil {
-				t.Fatalf("NewReceiver() error = %v", err)
-			}
+			dataDir, stagingDir := setupLayout(t)
+			rec := newTestReceiver(t, stagingDir, 1<<20, bytes.NewReader(tt.data))
 
-			err = rec.Seal(tt.ext)
+			err := rec.Seal(tt.ext)
 			rej := rejectionOf(err)
 			if rej == nil {
 				t.Fatalf("Seal(%q) error = %v, want *ErrRejected", tt.ext, err)
@@ -376,7 +391,7 @@ func TestSealRejectsDisguisedPayloads(t *testing.T) {
 
 			// A rejected upload leaves no trace on disk, in staging
 			// and in the originals tree alike.
-			requireEmptyDir(t, tmpDir)
+			requireEmptyDir(t, stagingDir)
 			if n := countFiles(t, filepath.Join(dataDir, "originals")); n != 0 {
 				t.Errorf("originals holds %d files after a rejection, want 0", n)
 			}
@@ -390,16 +405,13 @@ func TestSealRejectsDisguisedPayloads(t *testing.T) {
 }
 
 func TestSealRejectsUnknownExtensionBeforeReading(t *testing.T) {
-	_, tmpDir := setupLayout(t)
+	_, stagingDir := setupLayout(t)
 	for _, ext := range []string{"exe", "txt", "svg", "zip", "cr2", "JPG"} {
 		t.Run(ext, func(t *testing.T) {
 			cr := &countingReader{r: bytes.NewReader(textPayload)}
-			rec, err := NewReceiver(tmpDir, 1<<20, cr)
-			if err != nil {
-				t.Fatalf("NewReceiver() error = %v", err)
-			}
+			rec := newTestReceiver(t, stagingDir, 1<<20, cr)
 
-			err = rec.Seal(ext)
+			err := rec.Seal(ext)
 			rej := rejectionOf(err)
 			if rej == nil {
 				t.Fatalf("Seal(%q) error = %v, want *ErrRejected", ext, err)
@@ -410,13 +422,13 @@ func TestSealRejectsUnknownExtensionBeforeReading(t *testing.T) {
 			if cr.n != 0 {
 				t.Errorf("source was read for %d bytes before the whitelist rejection, want 0", cr.n)
 			}
-			requireEmptyDir(t, tmpDir)
+			requireEmptyDir(t, stagingDir)
 		})
 	}
 }
 
 func TestSealAbortsWhenPayloadExceedsLimit(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 	const limit = 1024
 	// Four times the limit; the payload itself never needs to be valid
 	// media because the size check aborts before content validation.
@@ -427,11 +439,8 @@ func TestSealAbortsWhenPayloadExceedsLimit(t *testing.T) {
 	}
 	cr := &countingReader{r: bytes.NewReader(payload)}
 
-	rec, err := NewReceiver(tmpDir, limit, cr)
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
-	err = rec.Seal("jpg")
+	rec := newTestReceiver(t, stagingDir, limit, cr)
+	err := rec.Seal("jpg")
 	if !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("Seal() error = %v, want ErrTooLarge", err)
 	}
@@ -449,7 +458,7 @@ func TestSealAbortsWhenPayloadExceedsLimit(t *testing.T) {
 	}
 
 	// The partial file is gone, from staging and originals alike.
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 	if n := countFiles(t, filepath.Join(dataDir, "originals")); n != 0 {
 		t.Errorf("originals holds %d files after an aborted upload, want 0", n)
 	}
@@ -464,16 +473,13 @@ func TestSealAbortsWhenPayloadExceedsLimit(t *testing.T) {
 }
 
 func TestSealRemovesStagedFileWhenSourceFails(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 	// A stream that delivers a valid JPEG header and then fails, like
 	// a client aborting its request body mid-transfer.
 	src := io.MultiReader(bytes.NewReader(jpegFixture(t)), failingReader{err: errClientAborted})
 
-	rec, err := NewReceiver(tmpDir, 1<<20, src)
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
-	err = rec.Seal("jpg")
+	rec := newTestReceiver(t, stagingDir, 1<<20, src)
+	err := rec.Seal("jpg")
 	if !errors.Is(err, errClientAborted) {
 		t.Fatalf("Seal() error = %v, want the wrapped reader error", err)
 	}
@@ -482,7 +488,7 @@ func TestSealRemovesStagedFileWhenSourceFails(t *testing.T) {
 	}
 
 	// The half-written staged file left no residue.
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 	if n := countFiles(t, filepath.Join(dataDir, "originals")); n != 0 {
 		t.Errorf("originals holds %d files after a client abort, want 0", n)
 	}
@@ -492,38 +498,32 @@ func TestSealRemovesStagedFileWhenSourceFails(t *testing.T) {
 }
 
 func TestSealAfterRejectionFails(t *testing.T) {
-	_, tmpDir := setupLayout(t)
-	rec, err := NewReceiver(tmpDir, 1<<20, bytes.NewReader(textPayload))
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
+	_, stagingDir := setupLayout(t)
+	rec := newTestReceiver(t, stagingDir, 1<<20, bytes.NewReader(textPayload))
 	if err := rec.Seal("jpg"); rejectionOf(err) == nil {
 		t.Fatalf("Seal(\"jpg\") error = %v, want *ErrRejected", err)
 	}
 
-	err = rec.Seal("jpg")
+	err := rec.Seal("jpg")
 	if err == nil {
 		t.Fatal("Seal() after a rejection succeeded, want failure")
 	}
 	if rejectionOf(err) != nil {
 		t.Errorf("double Seal error = %v, want a state error, not another rejection", err)
 	}
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 }
 
 func TestDoubleSealFails(t *testing.T) {
-	_, tmpDir := setupLayout(t)
+	_, stagingDir := setupLayout(t)
 	data := pngFixture(t)
-	rec, err := NewReceiver(tmpDir, 1<<20, bytes.NewReader(data))
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
+	rec := newTestReceiver(t, stagingDir, 1<<20, bytes.NewReader(data))
 	if err := rec.Seal("png"); err != nil {
 		t.Fatalf("Seal(\"png\") error = %v", err)
 	}
 	checksum := rec.Checksum()
 
-	err = rec.Seal("png")
+	err := rec.Seal("png")
 	if err == nil {
 		t.Fatal("second Seal() succeeded, want failure")
 	}
@@ -538,60 +538,107 @@ func TestDoubleSealFails(t *testing.T) {
 	}
 }
 
-func TestDoublePlaceFails(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+func TestDoubleResolveFails(t *testing.T) {
+	dataDir, stagingDir := setupLayout(t)
 	data := pngFixture(t)
-	rec := sealReceiver(t, tmpDir, data, "png")
+	rec := sealReceiver(t, stagingDir, data, "png")
 
-	relPath, err := rec.Place(testOwnerID, "2026/01/twin", "png")
+	relPath, err := rec.ResolveTarget(testOwnerID, "2026/01/twin", "png")
 	if err != nil {
-		t.Fatalf("Place() error = %v", err)
+		t.Fatalf("ResolveTarget() error = %v", err)
 	}
-	if _, err := rec.Place(testOwnerID, "2026/01/twin", "png"); err == nil {
-		t.Fatal("second Place() succeeded, want failure")
+	if err := rec.MoveIntoPlace(); err != nil {
+		t.Fatalf("MoveIntoPlace() error = %v", err)
+	}
+	if _, err := rec.ResolveTarget(testOwnerID, "2026/01/twin", "png"); err == nil {
+		t.Fatal("second ResolveTarget() succeeded, want failure")
 	}
 	// The first placement stands.
 	if _, err := os.Stat(filepath.Join(dataDir, filepath.FromSlash(relPath))); err != nil {
-		t.Fatalf("placed file did not survive a double Place: %v", err)
+		t.Fatalf("placed file did not survive a double resolve: %v", err)
 	}
 }
 
-func TestPlaceFailsWhenOwnerDirectoryCannotBeCreated(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+// TestMoveFailsWhenOwnerDirectoryCannotBeCreated pins the move's
+// failure after the row committed: a regular file squatting on the
+// owner directory path makes the directory creation impossible. The
+// staged bytes MUST stay -- the row is committed and the boot
+// recovery owns the retry -- so the test asserts the file is still in
+// staging and the receiver is terminal.
+func TestMoveFailsWhenOwnerDirectoryCannotBeCreated(t *testing.T) {
+	dataDir, stagingDir := setupLayout(t)
 	data := pngFixture(t)
 
-	// A regular file squatting on the owner directory path makes the
-	// placement fail after the payload already streamed.
+	rec := sealReceiver(t, stagingDir, data, "png")
+	if _, err := rec.ResolveTarget(testOwnerID, "2026/01/photo", "png"); err != nil {
+		t.Fatalf("ResolveTarget() error = %v", err)
+	}
+	// The obstruction lands after the resolve: a regular file where
+	// the owner directory must be. This is the crash-window analogue
+	// of the row committing and the move then failing.
 	blocked := filepath.Join(dataDir, "originals", testOwnerID)
 	if err := os.WriteFile(blocked, []byte("blocked"), 0o644); err != nil {
 		t.Fatalf("block owner directory: %v", err)
 	}
-
-	rec := sealReceiver(t, tmpDir, data, "png")
-	_, err := rec.Place(testOwnerID, "2026/01/photo", "png")
-	if err == nil {
-		t.Fatal("Place() succeeded although the owner directory cannot exist, want failure")
+	if err := rec.MoveIntoPlace(); err == nil {
+		t.Fatal("MoveIntoPlace() succeeded although the owner directory cannot exist, want failure")
 	}
-	requireEmptyDir(t, tmpDir)
-	if got := rec.Checksum(); got != "" {
-		t.Errorf("Checksum() after a failed Place = %q, want empty", got)
+	// The bytes are still staged and the digest survives: nothing was
+	// lost, and the boot recovery retries the move once the
+	// obstruction is gone.
+	if _, err := os.Stat(filepath.Join(stagingDir, rec.assetID.String())); err != nil {
+		t.Fatalf("staged file did not survive a failed move: %v", err)
+	}
+	if got := rec.Checksum(); got == "" {
+		t.Error("Checksum() after a failed move = empty, want the sealed digest kept")
+	}
+	// A discard after the failed move must NOT delete the bytes: the
+	// row is committed, so they are the recovery's.
+	rec.Discard()
+	if _, err := os.Stat(filepath.Join(stagingDir, rec.assetID.String())); err != nil {
+		t.Fatalf("the failed move's staged bytes did not survive the discard: %v", err)
 	}
 }
 
 func TestNewReceiverFailsWhenStagingDirectoryIsUnusable(t *testing.T) {
-	_, err := NewReceiver(filepath.Join(t.TempDir(), "missing"), 1<<20, strings.NewReader("x"))
+	_, err := NewReceiver(filepath.Join(t.TempDir(), "missing"), uuid.Must(uuid.NewV7()), 1<<20, strings.NewReader("x"))
 	if err == nil {
 		t.Fatal("NewReceiver() error = nil, want an error for an unusable staging directory")
 	}
 }
 
-func TestSealPanicsBeforeEnsureLayout(t *testing.T) {
-	resetDataRoot(t)
-	cr := &countingReader{r: bytes.NewReader(pngFixture(t))}
-	rec, err := NewReceiver(t.TempDir(), 1<<20, cr)
+// TestNewReceiverNamesTheStagedFileAfterTheAsset pins the naming
+// contract the boot recovery rides on: the staged file is named with
+// the asset id alone, exclusively -- so two receivers for one id
+// cannot share a file, and a file found in staging names the row that
+// owns its bytes.
+func TestNewReceiverNamesTheStagedFileAfterTheAsset(t *testing.T) {
+	dataDir, stagingDir := setupLayout(t)
+	assetID := uuid.Must(uuid.NewV7())
+
+	rec, err := NewReceiver(stagingDir, assetID, 1<<20, strings.NewReader("x"))
 	if err != nil {
 		t.Fatalf("NewReceiver() error = %v", err)
 	}
+	if want := filepath.Join(stagingDir, assetID.String()); rec.stagedPath != want {
+		t.Errorf("staged path = %q, want %q", rec.stagedPath, want)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "upload", assetID.String())); err != nil {
+		t.Fatalf("staged file is not where StagingDir names: %v", err)
+	}
+
+	// The name is exclusive: a second receiver for the same asset id
+	// fails instead of sharing the file.
+	if _, err := NewReceiver(stagingDir, assetID, 1<<20, strings.NewReader("x")); err == nil {
+		t.Error("second NewReceiver() for one asset id succeeded, want the exclusive-name failure")
+	}
+	rec.Discard()
+}
+
+func TestSealPanicsBeforeEnsureLayout(t *testing.T) {
+	resetDataRoot(t)
+	cr := &countingReader{r: bytes.NewReader(pngFixture(t))}
+	rec := newTestReceiver(t, t.TempDir(), 1<<20, cr)
 
 	defer func() {
 		panicValue := recover()
@@ -616,7 +663,7 @@ func TestSealPanicsBeforeEnsureLayout(t *testing.T) {
 // one target land at the base name, ~1 and ~2 -- no error, no
 // overwrite -- and every stored file holds its own bytes.
 func TestPlaceAppendsCollisionSuffixesSequentially(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 
 	colors := []color.RGBA{
 		{R: 0x10, G: 0x10, B: 0x10, A: 0xff},
@@ -630,7 +677,7 @@ func TestPlaceAppendsCollisionSuffixesSequentially(t *testing.T) {
 	}
 	for i, pixel := range colors {
 		payload := jpegColorUpload(t, pixel)
-		_, relPath := placeSealed(t, tmpDir, payload, "jpg", testOwnerID, "2026/01/IMG_0001")
+		_, relPath := placeSealed(t, stagingDir, payload, "jpg", testOwnerID, "2026/01/IMG_0001")
 		if relPath != want[i] {
 			t.Errorf("placement %d = %q, want %q", i, relPath, want[i])
 		}
@@ -667,7 +714,7 @@ func jpegColorUpload(t *testing.T, pixel color.RGBA) []byte {
 // have replaced the existing file silently; the link discipline
 // cannot.
 func TestPlaceNeverOverwritesAnExistingFile(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 
 	// The squatter: an earlier upload's file at the exact target.
 	target := filepath.Join(dataDir, "originals", testOwnerID, "2026", "01", "IMG_9.jpg")
@@ -680,7 +727,7 @@ func TestPlaceNeverOverwritesAnExistingFile(t *testing.T) {
 	}
 
 	payload := jpegFixture(t)
-	_, relPath := placeSealed(t, tmpDir, payload, "jpg", testOwnerID, "2026/01/IMG_9")
+	_, relPath := placeSealed(t, stagingDir, payload, "jpg", testOwnerID, "2026/01/IMG_9")
 	if want := "originals/" + testOwnerID + "/2026/01/IMG_9~1.jpg"; relPath != want {
 		t.Errorf("collision placement = %q, want %q", relPath, want)
 	}
@@ -708,7 +755,7 @@ func TestPlaceNeverOverwritesAnExistingFile(t *testing.T) {
 // racer either the base name or its own suffix -- and every stored
 // file holds its own bytes.
 func TestPlaceConcurrentSameTarget(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
+	dataDir, stagingDir := setupLayout(t)
 	const racers = 8
 
 	colors := make([]color.RGBA, racers)
@@ -723,7 +770,7 @@ func TestPlaceConcurrentSameTarget(t *testing.T) {
 	outcomes := make([]outcome, racers)
 	sealed := make([]*Receiver, racers)
 	for i := range sealed {
-		sealed[i] = sealReceiver(t, tmpDir, jpegColorUpload(t, colors[i]), "jpg")
+		sealed[i] = sealReceiver(t, stagingDir, jpegColorUpload(t, colors[i]), "jpg")
 	}
 
 	start := make(chan struct{})
@@ -733,7 +780,10 @@ func TestPlaceConcurrentSameTarget(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			rel, err := sealed[i].Place(testOwnerID, "2026/01/race", "jpg")
+			rel, err := sealed[i].ResolveTarget(testOwnerID, "2026/01/race", "jpg")
+			if err == nil {
+				err = sealed[i].MoveIntoPlace()
+			}
 			outcomes[i] = outcome{relPath: rel, err: err}
 		}(i)
 	}
@@ -766,18 +816,18 @@ func TestPlaceConcurrentSameTarget(t *testing.T) {
 // before placement: an upload whose request failed between Seal and
 // Place leaves no staged file behind.
 func TestDiscardRemovesTheStagedSealedFile(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
-	rec := sealReceiver(t, tmpDir, jpegFixture(t), "jpg")
+	dataDir, stagingDir := setupLayout(t)
+	rec := sealReceiver(t, stagingDir, jpegFixture(t), "jpg")
 
 	rec.Discard()
 
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 	if got := countFiles(t, filepath.Join(dataDir, "originals")); got != 0 {
 		t.Errorf("originals holds %d files after a discard, want 0", got)
 	}
 	// Discard is idempotent: a second call is a no-op.
 	rec.Discard()
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 }
 
 // TestDiscardRemovesThePlacedFile pins the failure-path hygiene after
@@ -785,15 +835,15 @@ func TestDiscardRemovesTheStagedSealedFile(t *testing.T) {
 // conflict path) removes the file it placed, because the link proved
 // the path did not exist before it -- nothing else can reference it.
 func TestDiscardRemovesThePlacedFile(t *testing.T) {
-	dataDir, tmpDir := setupLayout(t)
-	rec, relPath := placeSealed(t, tmpDir, jpegFixture(t), "jpg", testOwnerID, "2026/01/lost")
+	dataDir, stagingDir := setupLayout(t)
+	rec, relPath := placeSealed(t, stagingDir, jpegFixture(t), "jpg", testOwnerID, "2026/01/lost")
 
 	rec.Discard()
 
 	if _, err := os.Stat(filepath.Join(dataDir, filepath.FromSlash(relPath))); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("placed file %s survived the discard (stat error = %v), want it gone", relPath, err)
 	}
-	requireEmptyDir(t, tmpDir)
+	requireEmptyDir(t, stagingDir)
 	// A discard never removes anything else: the squatter test above
 	// covers the neighbor; here the tree is empty.
 	if got := countFiles(t, filepath.Join(dataDir, "originals")); got != 0 {
@@ -805,7 +855,7 @@ func TestDiscardRemovesThePlacedFile(t *testing.T) {
 // sealed JPEG with EXIF answers its capture context, an unsealed
 // receiver answers the zero header.
 func TestReceiverHeaderReadsTheSealedFile(t *testing.T) {
-	_, tmpDir := setupLayout(t)
+	_, stagingDir := setupLayout(t)
 	tiff := buildExifTIFF(binary.LittleEndian,
 		[]exifEntry{{tag: tagMake, value: "Lumemor"}},
 		[]exifEntry{
@@ -814,10 +864,7 @@ func TestReceiverHeaderReadsTheSealedFile(t *testing.T) {
 		})
 	payload := buildExifJPEG(t, tiff)
 
-	rec, err := NewReceiver(tmpDir, 1<<20, bytes.NewReader(payload))
-	if err != nil {
-		t.Fatalf("NewReceiver() error = %v", err)
-	}
+	rec := newTestReceiver(t, stagingDir, 1<<20, bytes.NewReader(payload))
 	if got := rec.Header(); got.DateTimeOriginal != "" {
 		t.Errorf("Header() before Seal = %+v, want the zero header", got)
 	}
@@ -828,8 +875,11 @@ func TestReceiverHeaderReadsTheSealedFile(t *testing.T) {
 	if header.DateTimeOriginal != "2023:07:14 10:15:30" || header.OffsetTime != "+05:30" || header.Make != "Lumemor" {
 		t.Errorf("Header() after Seal = %+v, want the fixture's capture context", header)
 	}
-	// The header read leaves the staged file in place for Place.
-	if _, err := rec.Place(testOwnerID, "2026/01/photo", "jpg"); err != nil {
-		t.Fatalf("Place() after Header() error = %v", err)
+	// The header read leaves the staged file in place for the move.
+	if _, err := rec.ResolveTarget(testOwnerID, "2026/01/photo", "jpg"); err != nil {
+		t.Fatalf("ResolveTarget() after Header() error = %v", err)
+	}
+	if err := rec.MoveIntoPlace(); err != nil {
+		t.Fatalf("MoveIntoPlace() after Header() error = %v", err)
 	}
 }

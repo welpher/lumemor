@@ -17,7 +17,7 @@ func TestEnsureLayoutCreatesDirectoryTree(t *testing.T) {
 
 	for _, dir := range []string{
 		filepath.Join(dataDir, "originals"),
-		filepath.Join(dataDir, "tmp"),
+		filepath.Join(dataDir, "upload"),
 		filepath.Join(dataDir, "trash"),
 		filepath.Join(dataDir, "storage", "thumbs"),
 		filepath.Join(dataDir, "storage", "encoded"),
@@ -51,7 +51,7 @@ func TestEnsureLayoutProbeCleansUpAfterItself(t *testing.T) {
 	// A successful rename round-trip must leave the probe file in
 	// neither directory.
 	for _, dir := range []string{
-		filepath.Join(dataDir, "tmp"),
+		filepath.Join(dataDir, "upload"),
 		filepath.Join(dataDir, "originals"),
 	} {
 		entries, err := os.ReadDir(dir)
@@ -79,7 +79,7 @@ func TestEnsureLayoutReportsRenameProbeFailure(t *testing.T) {
 	// but not renamed across, which exercises the same error path as a
 	// cross-device layout.
 	originals := filepath.Join(dataDir, "originals")
-	tmp := filepath.Join(dataDir, "tmp")
+	tmp := StagingDir(dataDir)
 	if err := os.Chmod(originals, 0o555); err != nil {
 		t.Fatalf("chmod %s read-only: %v", originals, err)
 	}
