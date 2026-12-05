@@ -488,6 +488,9 @@ func run(logger *slog.Logger) error {
 		// The instance-wide rescan sweep's endpoint enqueues
 		// through the same queue.
 		AlbumRescanAlls: queue,
+		// The originals verification endpoint enqueues through the
+		// same queue.
+		OriginalsVerifications: queue,
 		// The release check face reads and runs the checker the
 		// schedule above drives.
 		UpdateChecks: releaseChecker,

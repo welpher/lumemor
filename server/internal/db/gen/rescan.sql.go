@@ -115,7 +115,7 @@ INSERT INTO assets (
     $1, $2, 'external', $3, $4, $5, $6, $7, $8, false,
     0, 0, $9, 'file', $10, $11
 )
-RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status
+RETURNING id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status, content_revision
 `
 
 type CreateExternalAssetParams struct {
@@ -198,12 +198,13 @@ func (q *Queries) CreateExternalAsset(ctx context.Context, arg CreateExternalAss
 		&i.MotionExtracted,
 		&i.LivePhotoCid,
 		&i.Status,
+		&i.ContentRevision,
 	)
 	return i, err
 }
 
 const getExternalAssetByOwnerFilePath = `-- name: GetExternalAssetByOwnerFilePath :one
-SELECT id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status FROM assets
+SELECT id, owner_id, storage_kind, file_path, checksum, original_filename, file_size, mime_type, media_kind, live_photo_video_id, is_component, width, height, duration_ms, taken_at, taken_at_source, place_id, blurhash, phash, is_hidden, description, deleted_at, original_path, trash_path, created_at, updated_at, device_asset_id, pending_jobs, ready_at, file_mtime, taken_at_zone, location_lat, location_lon, motion_extracted, live_photo_cid, status, content_revision FROM assets
 WHERE owner_id = $1
   AND file_path = $2
   AND storage_kind = 'external'
@@ -265,6 +266,7 @@ func (q *Queries) GetExternalAssetByOwnerFilePath(ctx context.Context, arg GetEx
 		&i.MotionExtracted,
 		&i.LivePhotoCid,
 		&i.Status,
+		&i.ContentRevision,
 	)
 	return i, err
 }

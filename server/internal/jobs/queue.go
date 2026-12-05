@@ -331,6 +331,18 @@ func Start(ctx context.Context, cfg Config) (*Queue, error) {
 		logger:    logger,
 	}
 	river.AddWorker(workers, folderSyncWorker)
+	// The originals verifier: the managed tree's periodic content
+	// check. Its metadata re-dispatch is wired to the queue below,
+	// after the client exists (the same discipline every other
+	// dispatch seam follows).
+	verifyWorker := &VerifyOriginalsWorker{
+		pool:    cfg.Pool,
+		bus:     cfg.Bus,
+		dataDir: cfg.DataDir,
+		logger:  logger,
+		budget:  budget,
+	}
+	river.AddWorker(workers, verifyWorker)
 	faceDetectWorker := &FaceDetectWorker{
 		pool:     cfg.Pool,
 		dataDir:  cfg.DataDir,
@@ -463,6 +475,11 @@ func Start(ctx context.Context, cfg Config) (*Queue, error) {
 	// The sweep shares the per-album diff's dispatch: one ingest
 	// pipeline for the single scan and the instance-wide sweep.
 	albumRescanAllWorker.dispatch = rescanWorker.dispatch
+	// The verifier's metadata re-dispatch: a corrected asset's
+	// derivations are stale against the bytes its row now records, so
+	// the pass re-runs the pipeline's own idempotent metadata job.
+	// Wired before the client starts, like every other seam.
+	verifyWorker.dispatch = queue.EnqueueMetadata
 	// The folder sync's enqueue: the periodic diff starts an album's
 	// scan through the queue's own enqueue (the job_runs row and the
 	// River job in one transaction), the same call the rescan endpoint

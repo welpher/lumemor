@@ -17,6 +17,7 @@ const JobRunKind _$albumRescan = const JobRunKind._('albumRescan');
 const JobRunKind _$albumRescanAll = const JobRunKind._('albumRescanAll');
 const JobRunKind _$rebuildDerivatives =
     const JobRunKind._('rebuildDerivatives');
+const JobRunKind _$verifyOriginals = const JobRunKind._('verifyOriginals');
 
 JobRunKind _$valueOf(String name) {
   switch (name) {
@@ -38,6 +39,8 @@ JobRunKind _$valueOf(String name) {
       return _$albumRescanAll;
     case 'rebuildDerivatives':
       return _$rebuildDerivatives;
+    case 'verifyOriginals':
+      return _$verifyOriginals;
     default:
       throw ArgumentError(name);
   }
@@ -53,6 +56,7 @@ final BuiltSet<JobRunKind> _$values = BuiltSet<JobRunKind>(const <JobRunKind>[
   _$albumRescan,
   _$albumRescanAll,
   _$rebuildDerivatives,
+  _$verifyOriginals,
 ]);
 
 class _$JobRunKindMeta {
@@ -66,6 +70,7 @@ class _$JobRunKindMeta {
   JobRunKind get albumRescan => _$albumRescan;
   JobRunKind get albumRescanAll => _$albumRescanAll;
   JobRunKind get rebuildDerivatives => _$rebuildDerivatives;
+  JobRunKind get verifyOriginals => _$verifyOriginals;
   JobRunKind valueOf(String name) => _$valueOf(name);
   BuiltSet<JobRunKind> get values => _$values;
 }
@@ -88,6 +93,7 @@ class _$JobRunKindSerializer implements PrimitiveSerializer<JobRunKind> {
     'albumRescan': 'album_rescan',
     'albumRescanAll': 'album_rescan_all',
     'rebuildDerivatives': 'rebuild_derivatives',
+    'verifyOriginals': 'verify_originals',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
     'model_download': 'modelDownload',
@@ -99,6 +105,7 @@ class _$JobRunKindSerializer implements PrimitiveSerializer<JobRunKind> {
     'album_rescan': 'albumRescan',
     'album_rescan_all': 'albumRescanAll',
     'rebuild_derivatives': 'rebuildDerivatives',
+    'verify_originals': 'verifyOriginals',
   };
 
   @override

@@ -51,6 +51,7 @@ Method | HTTP request | Description
 [**updateTrashSettings**](AdminApi.md#updatetrashsettings) | **PUT** /admin/settings/trash | Save the trash retention setting.
 [**updateUpdateCheckSettings**](AdminApi.md#updateupdatechecksettings) | **PUT** /admin/settings/update-check | Save the release check settings.
 [**updateUser**](AdminApi.md#updateuser) | **PATCH** /admin/users/{id} | Toggle one account&#39;s disabled switch.
+[**verifyOriginals**](AdminApi.md#verifyoriginals) | **POST** /admin/originals/verify | Start (or join) the originals verification run.
 
 
 # **activateModel**
@@ -1957,6 +1958,49 @@ Name | Type | Description  | Notes
 ### HTTP request headers
 
  - **Content-Type**: application/json
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **verifyOriginals**
+> VerifyOriginalsResponse verifyOriginals()
+
+Start (or join) the originals verification run.
+
+The managed tree's periodic content check, triggered by the administrator. The app rewrites originals in place (the capture-time write-back), and a failed row commit leaves the file's bytes disagreeing with the row's recorded `checksum` with nothing to notice it: the folder sync never touches `originals/` by design and no pipeline job recomputes a stored blob's checksum. This run is what converges that drift, in the file's favour.  The judgement is two-level, mirroring the directory rescan's own \"never pre-read\" discipline: each row's recorded `file_size` and `file_mtime` are compared against the file's stat first, and only a differing snapshot earns the full read that recomputes the checksum. An unchanged library therefore pays one stat per row and no reads. A row resolves as:  - snapshot equal -- skipped, no read, no write; - checksum equal (the file was only touched) -- `file_mtime`   re-stamped, no event: nothing about the photo changed; - checksum differs, the new value free -- the row takes the   file's facts, the metadata pipeline re-runs, and   `asset.updated` fires; - checksum differs, the new value already held by another   live row of the owner -- the row's `content_revision`   advances so both may coexist, then the update lands   (below); - the file cannot be read -- skipped and logged, the row   UNTOUCHED: it is the only remaining record of what the file   held.  The run's kind is `verify_originals` and its `total` is the live blob row count. `done` counts rows walked, `failed` the rows that could not be resolved.  `content_revision` is an internal mechanism and the user's view does not change: the column advances ONLY when a verified content change collides with another live row, so a library of ordinary rows stays at 1 and upload duplicate detection is exactly what it was. The library faces keep grouping by `(owner, checksum)`, so two rows sharing content still render as one tile and both stay reachable by id.  The endpoint is idempotent the way the other batch runs are: a `verify_originals` run still in flight (`queued` or `running`) answers 200 with its identifier and starts nothing; a finished run never blocks a new one. The pass is pausable through the metadata class's pause switch and stops at a batch boundary, keeping the corrections it already committed. 
+
+### Example
+```dart
+import 'package:lumemor_api/api.dart';
+// TODO Configure API key authorization: cookieAuth
+//defaultApiClient.getAuthentication<ApiKeyAuth>('cookieAuth').apiKey = 'YOUR_API_KEY';
+// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
+//defaultApiClient.getAuthentication<ApiKeyAuth>('cookieAuth').apiKeyPrefix = 'Bearer';
+
+final api = LumemorApi().getAdminApi();
+
+try {
+    final response = api.verifyOriginals();
+    print(response);
+} on DioException catch (e) {
+    print('Exception when calling AdminApi->verifyOriginals: $e\n');
+}
+```
+
+### Parameters
+This endpoint does not need any parameter.
+
+### Return type
+
+[**VerifyOriginalsResponse**](VerifyOriginalsResponse.md)
+
+### Authorization
+
+[cookieAuth](../README.md#cookieAuth), [bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
  - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

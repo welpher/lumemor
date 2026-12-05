@@ -643,6 +643,7 @@ const (
 	OcrRerun           JobRunKind = "ocr_rerun"
 	PlacesRerun        JobRunKind = "places_rerun"
 	RebuildDerivatives JobRunKind = "rebuild_derivatives"
+	VerifyOriginals    JobRunKind = "verify_originals"
 )
 
 // Valid indicates whether the value is a known member of the JobRunKind enum.
@@ -665,6 +666,8 @@ func (e JobRunKind) Valid() bool {
 	case PlacesRerun:
 		return true
 	case RebuildDerivatives:
+		return true
+	case VerifyOriginals:
 		return true
 	default:
 		return false
@@ -3563,6 +3566,12 @@ type LatestJobRuns struct {
 
 	// RebuildDerivatives The latest derivative rebuild run, or null.
 	RebuildDerivatives *JobRunSummary `json:"rebuildDerivatives"`
+
+	// VerifyOriginals The latest originals verification run, or null. Its
+	// `done` counts stored originals walked and `failed` the
+	// rows the pass could not resolve (an unreadable file
+	// leaves its row untouched).
+	VerifyOriginals *JobRunSummary `json:"verifyOriginals"`
 }
 
 // LoginRequest Credentials of `POST /auth/login`.
@@ -5845,6 +5854,18 @@ type UserSummary struct {
 // immediately.
 type UserTheme string
 
+// VerifyOriginalsResponse The identifier of one originals verification run: the single
+// `job_runs` row the walk drives and the `job.*` events
+// announce. The run's `total` is the instance's live blob row
+// count; `done` counts rows walked and `failed` the rows the
+// pass could not resolve.
+type VerifyOriginalsResponse struct {
+	// JobRunId UUIDv7 identifier of the run's `job_runs` row. `202`
+	// carries the freshly created run; `200` the in-flight one
+	// the request joined instead.
+	JobRunId openapi_types.UUID `json:"jobRunId"`
+}
+
 // YearFacetCount One year of the time-range facet.
 type YearFacetCount struct {
 	// AssetCount The number of assets of the current filtered set (minus
@@ -6354,6 +6375,9 @@ type ServerInterface interface {
 	// SwitchModelSource Switch a slot onto a probed source.
 	// (POST /admin/models/{slot}/source)
 	SwitchModelSource(w http.ResponseWriter, r *http.Request, slot ModelSlot)
+	// VerifyOriginals Start (or join) the originals verification run.
+	// (POST /admin/originals/verify)
+	VerifyOriginals(w http.ResponseWriter, r *http.Request)
 	// GetPlacesDatabase Read the loaded place database and the re-resolution scopes' sizes.
 	// (GET /admin/places)
 	GetPlacesDatabase(w http.ResponseWriter, r *http.Request)
@@ -6738,6 +6762,12 @@ func (_ Unimplemented) ProbeModelSource(w http.ResponseWriter, r *http.Request, 
 // SwitchModelSource Switch a slot onto a probed source.
 // (POST /admin/models/{slot}/source)
 func (_ Unimplemented) SwitchModelSource(w http.ResponseWriter, r *http.Request, slot ModelSlot) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// VerifyOriginals Start (or join) the originals verification run.
+// (POST /admin/originals/verify)
+func (_ Unimplemented) VerifyOriginals(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7638,6 +7668,20 @@ func (siw *ServerInterfaceWrapper) SwitchModelSource(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SwitchModelSource(w, r, slot)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyOriginals operation middleware
+func (siw *ServerInterfaceWrapper) VerifyOriginals(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyOriginals(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10275,6 +10319,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/admin/albums/rescan", wrapper.RescanAllAlbums)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/originals/verify", wrapper.VerifyOriginals)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/jobs/summary", wrapper.GetJobsSummary)

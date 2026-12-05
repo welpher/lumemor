@@ -30,6 +30,8 @@ class JobRunKind extends EnumClass {
   static const JobRunKind albumRescanAll = _$albumRescanAll;
   @BuiltValueEnumConst(wireName: r'rebuild_derivatives')
   static const JobRunKind rebuildDerivatives = _$rebuildDerivatives;
+  @BuiltValueEnumConst(wireName: r'verify_originals')
+  static const JobRunKind verifyOriginals = _$verifyOriginals;
 
   static Serializer<JobRunKind> get serializer => _$jobRunKindSerializer;
 

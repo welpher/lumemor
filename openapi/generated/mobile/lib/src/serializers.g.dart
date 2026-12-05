@@ -211,6 +211,7 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(UserSelfResponse.serializer)
       ..add(UserSummary.serializer)
       ..add(UserTheme.serializer)
+      ..add(VerifyOriginalsResponse.serializer)
       ..add(YearFacetCount.serializer)
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(AdminUserResponse)]),

@@ -4372,6 +4372,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/originals/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start (or join) the originals verification run.
+         * @description The managed tree's periodic content check, triggered by the
+         *     administrator. The app rewrites originals in place (the
+         *     capture-time write-back), and a failed row commit leaves the
+         *     file's bytes disagreeing with the row's recorded `checksum`
+         *     with nothing to notice it: the folder sync never touches
+         *     `originals/` by design and no pipeline job recomputes a
+         *     stored blob's checksum. This run is what converges that
+         *     drift, in the file's favour.
+         *
+         *     The judgement is two-level, mirroring the directory rescan's
+         *     own "never pre-read" discipline: each row's recorded
+         *     `file_size` and `file_mtime` are compared against the file's
+         *     stat first, and only a differing snapshot earns the full read
+         *     that recomputes the checksum. An unchanged library therefore
+         *     pays one stat per row and no reads. A row resolves as:
+         *
+         *     - snapshot equal -- skipped, no read, no write;
+         *     - checksum equal (the file was only touched) -- `file_mtime`
+         *       re-stamped, no event: nothing about the photo changed;
+         *     - checksum differs, the new value free -- the row takes the
+         *       file's facts, the metadata pipeline re-runs, and
+         *       `asset.updated` fires;
+         *     - checksum differs, the new value already held by another
+         *       live row of the owner -- the row's `content_revision`
+         *       advances so both may coexist, then the update lands
+         *       (below);
+         *     - the file cannot be read -- skipped and logged, the row
+         *       UNTOUCHED: it is the only remaining record of what the file
+         *       held.
+         *
+         *     The run's kind is `verify_originals` and its `total` is the
+         *     live blob row count. `done` counts rows walked, `failed` the
+         *     rows that could not be resolved.
+         *
+         *     `content_revision` is an internal mechanism and the user's
+         *     view does not change: the column advances ONLY when a
+         *     verified content change collides with another live row, so a
+         *     library of ordinary rows stays at 1 and upload duplicate
+         *     detection is exactly what it was. The library faces keep
+         *     grouping by `(owner, checksum)`, so two rows sharing content
+         *     still render as one tile and both stay reachable by id.
+         *
+         *     The endpoint is idempotent the way the other batch runs are:
+         *     a `verify_originals` run still in flight (`queued` or
+         *     `running`) answers 200 with its identifier and starts
+         *     nothing; a finished run never blocks a new one. The pass is
+         *     pausable through the metadata class's pause switch and stops
+         *     at a batch boundary, keeping the corrections it already
+         *     committed.
+         */
+        post: operations["verifyOriginals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/jobs/summary": {
         parameters: {
             query?: never;
@@ -5982,6 +6050,22 @@ export interface components {
             jobRunId: string;
         };
         /**
+         * @description The identifier of one originals verification run: the single
+         *     `job_runs` row the walk drives and the `job.*` events
+         *     announce. The run's `total` is the instance's live blob row
+         *     count; `done` counts rows walked and `failed` the rows the
+         *     pass could not resolve.
+         */
+        VerifyOriginalsResponse: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier of the run's `job_runs` row. `202`
+             *     carries the freshly created run; `200` the in-flight one
+             *     the request joined instead.
+             */
+            jobRunId: string;
+        };
+        /**
          * @description The identifier of one model download run: the `job_runs` row
          *     the download drives and the `job.*` events announce.
          */
@@ -6097,7 +6181,7 @@ export interface components {
          *     settings.
          * @enum {string}
          */
-        JobRunKind: "model_download" | "face_detect_rerun" | "face_recognize_rerun" | "clip_embed_rerun" | "ocr_rerun" | "places_rerun" | "album_rescan" | "album_rescan_all" | "rebuild_derivatives";
+        JobRunKind: "model_download" | "face_detect_rerun" | "face_recognize_rerun" | "clip_embed_rerun" | "ocr_rerun" | "places_rerun" | "album_rescan" | "album_rescan_all" | "rebuild_derivatives" | "verify_originals";
         /**
          * @description The lifecycle of a job run: `queued` from creation until the
          *     driver picks it up, `running` while it works, then
@@ -6234,6 +6318,13 @@ export interface components {
             folderSync: components["schemas"]["JobRunSummary"] | null;
             /** @description The latest model download run, or null. */
             modelDownload: components["schemas"]["JobRunSummary"] | null;
+            /**
+             * @description The latest originals verification run, or null. Its
+             *     `done` counts stored originals walked and `failed` the
+             *     rows the pass could not resolve (an unreadable file
+             *     leaves its row untouched).
+             */
+            verifyOriginals: components["schemas"]["JobRunSummary"] | null;
         };
         /**
          * @description One batch run's latest-state summary: enough for the
@@ -16130,6 +16221,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlbumRescanAllResponse"];
+                };
+            };
+            /**
+             * @description Authentication is missing or no longer valid: the cookie
+             *     or bearer token is absent, expired or revoked.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description The caller is authenticated but their role is not
+             *     `admin`.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description The run could not be started: no job queue is wired to
+             *     the API surface, or creating the run failed. The run
+             *     itself, once started, reports its own failures through
+             *     its `job_runs` row.
+             */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    verifyOriginals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description A verification run is already in flight (`queued` or
+             *     `running`); its identifier is returned and NO new run is
+             *     created or enqueued.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifyOriginalsResponse"];
+                };
+            };
+            /**
+             * @description The run was created (state `queued`, `total` carrying the
+             *     live blob row count) and its job enqueued. The worker
+             *     flips the run to `running` when the walk begins.
+             */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifyOriginalsResponse"];
                 };
             };
             /**

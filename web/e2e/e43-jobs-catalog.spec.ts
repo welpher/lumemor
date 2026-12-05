@@ -156,6 +156,7 @@ test('scene 1: the catalog is the default face and ?tab=runs opens the history',
 		'places',
 		'rebuild',
 		'rescan',
+		'verify',
 		'foldersync',
 		'models'
 	]) {
