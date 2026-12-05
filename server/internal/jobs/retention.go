@@ -81,6 +81,10 @@ func (w *RetentionWorker) Work(ctx context.Context, job *river.Job[RetentionArgs
 func periodicJobs(folderSyncInterval time.Duration) []*river.PeriodicJob {
 	jobs := append(sweepPeriodicJobs(), retentionPeriodicJobs()...)
 	jobs = append(jobs, livePhotoSweepPeriodicJobs()...)
+	// The originals verifier's weekly pass: the one registration that
+	// reads the managed tree (originals/ has no other periodic
+	// verification -- the folder sync never touches it by design).
+	jobs = append(jobs, verifyOriginalsPeriodicJobs()...)
 	if folderSyncInterval > 0 {
 		jobs = append(jobs, folderSyncPeriodicJobs(folderSyncInterval)...)
 	}
