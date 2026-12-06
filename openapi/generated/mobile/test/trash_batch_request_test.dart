@@ -7,7 +7,7 @@ void main() {
   // TODO add properties to the builder and call build()
 
   group(TrashBatchRequest, () {
-    // The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset, the external row's file moving back to its recorded original location); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
+    // The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset; an external row's record clears in place, its file untouched); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
     // String action
     test('to test the property `action`', () async {
       // TODO
