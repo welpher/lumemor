@@ -546,6 +546,69 @@ func TestDeleteUserTransferFoldsDuplicate(t *testing.T) {
 	}
 }
 
+// TestDeleteUserTransferFoldsDuplicateKeepsSharedMotion pins the
+// permanent delete's "the last still keeps the motion" rule inside the
+// disposal's fold: two of the departing account's stills play one
+// component (a burst shares a motion), and one of them collides with
+// the receiver's copy and folds away. The motion must survive the fold
+// -- its row and its bytes -- because the sibling still keeps playing
+// it; before the reference count, the component went with the first
+// folded still and the sibling's link nulled through the schema, which
+// is the silent loss this test pins.
+func TestDeleteUserTransferFoldsDuplicateKeepsSharedMotion(t *testing.T) {
+	env := newAssetEnv(t, testUploadLimit)
+	graceID, _ := env.newMember(t, "grace@example.com")
+	adminID := env.sessionUserID(t)
+
+	const shared = "shared-motion-checksum"
+	keepID := uuid.MustParse("42000000-0000-0000-0000-000000000001")
+	dupID := uuid.MustParse("42000000-0000-0000-0000-000000000002")
+	siblingID := uuid.MustParse("42000000-0000-0000-0000-000000000003")
+	componentID := uuid.MustParse("42000000-0000-0000-0000-000000000004")
+
+	// The component's bytes are real, so a purge that removes them is
+	// visible: the file half follows the reference count, not just the
+	// row.
+	motionRel := "originals/fixtures/" + componentID.String() + ".mov"
+	motionPath := filepath.Join(env.dataDir, filepath.FromSlash(motionRel))
+	if err := os.MkdirAll(filepath.Dir(motionPath), 0o755); err != nil {
+		t.Fatalf("create the motion fixture directory: %v", err)
+	}
+	if err := os.WriteFile(motionPath, []byte("the burst's one motion"), 0o644); err != nil {
+		t.Fatalf("write the motion fixture: %v", err)
+	}
+	env.insertRemovalAsset(t, componentID, graceID, removalAssetOpts{
+		checksum: "shared-motion-bytes", component: true, filePath: motionRel,
+	})
+	env.insertRemovalAsset(t, keepID, adminID, removalAssetOpts{checksum: shared})
+	env.insertRemovalAsset(t, dupID, graceID, removalAssetOpts{checksum: shared, livePhoto: componentID})
+	env.insertRemovalAsset(t, siblingID, graceID, removalAssetOpts{
+		checksum: "burst-sibling-checksum", livePhoto: componentID,
+	})
+
+	rec := env.deleteUser(t, env.cookie, graceID, transferBody(t, adminID))
+	requireStatus(t, rec, http.StatusNoContent, "")
+
+	if got := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1", pgUUID(dupID)); got != 0 {
+		t.Errorf("the folded duplicate's row survived")
+	}
+	if got := env.queryInt(t, "SELECT count(*) FROM assets WHERE id = $1", pgUUID(componentID)); got != 1 {
+		t.Fatalf("the shared motion's row = %d, want it kept for the sibling still", got)
+	}
+	if link := env.queryText(t, "SELECT live_photo_video_id::text FROM assets WHERE id = $1", pgUUID(siblingID)); link != componentID.String() {
+		t.Errorf("the sibling still's motion link = %s, want %s", link, componentID)
+	}
+	if owner := env.queryText(t, "SELECT owner_id::text FROM assets WHERE id = $1", pgUUID(componentID)); owner != adminID.String() {
+		t.Errorf("the shared motion's owner = %s, want the receiver", owner)
+	}
+	if _, err := os.Stat(motionPath); err != nil {
+		t.Errorf("the shared motion's bytes went with the folded still: %v", err)
+	}
+	// The fold still announces exactly the row it purged; the component
+	// it kept stays silent like every component.
+	requireAssetDeleted(t, env.bus, dupID)
+}
+
 // TestDeleteUserTransferFoldsEveryStatePair pins the collision rule
 // over the four state pairs the total (owner, checksum) index allows
 // -- live/live, live/trashed, trashed/live and trashed/trashed. The
