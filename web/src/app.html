@@ -65,6 +65,16 @@
 				   topmost at 120): the launch state covers the whole shell,
 				   dialogs included. */
 				z-index: 200;
+				/* A PICTURE, NOT A SURFACE (2026-12-06): the overlay is
+				   decoration that happens to cover the viewport, so it must
+				   not absorb the pointer. Without this, every pointer event
+				   in the first ~900ms of a page load landed on the launch
+				   state instead of the app -- real users lost their first
+				   click, and the e2e suites that interact immediately after
+				   `goto` (e28's pointer-driven month axis among them) saw
+				   nothing happen. Only the splash spec knew the overlay
+				   existed; nothing else should have had to. */
+				pointer-events: none;
 				display: grid;
 				place-items: center;
 				background: #fbf7f2;
