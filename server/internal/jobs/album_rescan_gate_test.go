@@ -1,32 +1,30 @@
-// The third root guard's tests: a walk that matches NONE of the
-// album's live members refuses the run instead of marking the whole
-// album vanished.
+// The rescan's disappearance tests.
 //
-// The background is the state a photo-loss audit found: a directory
-// album points at a mount that did not come up. The mount point
-// exists (the kernel created it, or the desktop runtime did) and is
-// an empty directory, so EvalSymlinks resolves the root, the walk
-// succeeds with zero files, and before this guard every member went
-// to the vanish arm -- and the retention window then cleared the
-// rows: face names, album structure, descriptions. The photographs
-// themselves stayed on the NAS, unreadable to an album that had
-// forgotten they exist.
+// These began as the tests for a guard that refused any scan whose
+// walk matched none of an album's members, written after a photo-loss
+// audit described a mount that did not come up: the mount point exists
+// and is empty, the walk succeeds with zero files, and every member
+// went to the vanish arm. The guard was removed the next day, because
+// it also refused the ordinary case of deleting the last photo in a
+// small album (e42 scene 5) -- the album kept a tile for a file that
+// was gone.
 //
-// The gate has a deliberate false positive: a family that really does
-// delete every photo in an album gets a failed scan. These tests pin
-// the deliberate trade-off -- the all-zero case fails, and the partial
-// case (the normal way photos leave an album) keeps vanishing exactly
-// as before.
+// Why removing it is safe, which the guard's own comment overstated:
+// the source files are never touched, a face NAME lives on the cluster
+// (user_face_labels) rather than on the asset, and a file that returns
+// revives its soft-deleted row with its albums, description and tags
+// intact. A wrong guess toward "the mount went away" costs a re-scan;
+// a wrong guess toward "refuse" leaves a photo the owner cannot delete.
+//
+// What still refuses is at the root guards proper: an unresolvable
+// root, and a root swapped for a symlink. Both are pinned below.
 package jobs
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -34,25 +32,6 @@ import (
 
 	dbgen "github.com/welpher/lumemor/server/internal/db/gen"
 )
-
-// syncBuffer is a log sink the test may read while the worker writes:
-// a plain bytes.Buffer races the queue's goroutine.
-type syncBuffer struct {
-	mu     sync.Mutex
-	buffer bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buffer.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buffer.String()
-}
 
 // rescanAssetStatus loads one asset row's status by id.
 func (e *env) rescanAssetStatus(t *testing.T, id uuid.UUID) dbgen.AssetStatus {
@@ -90,113 +69,6 @@ func (e *env) seedRescanAlbum(t *testing.T, source string) (uuid.UUID, []string)
 	return albumID, paths
 }
 
-// TestAlbumRescanRefusesAllZeroMatch is G2-1: the mount that did not
-// come up. The directory is still there and still empty; the walk
-// succeeds; the diff must refuse rather than mark three members
-// vanished.
-//
-// The pre-fix failure, for the review: without the guard this run
-// closes succeeded, all three rows carry deleted_at (status missing),
-// and the next month's retention sweep deletes them -- the fixture
-// below would read (succeeded, 3 dead) instead of (failed, 3 live).
-// With the gate, the run reads failed and every member is untouched.
-func TestAlbumRescanRefusesAllZeroMatch(t *testing.T) {
-	// The log is the operator's only way to tell "the mount went
-	// away" from "the family deleted everything": the test pins the
-	// line and its two populations.
-	logs := &syncBuffer{}
-	e := newEnvLogger(t, nil, slog.New(slog.NewTextHandler(logs, nil)), nil, nil)
-
-	root := t.TempDir()
-	source := filepath.Join(root, "nas", "photos")
-	if err := os.MkdirAll(source, 0o755); err != nil {
-		t.Fatalf("create the source directory: %v", err)
-	}
-	album, paths := e.seedRescanAlbum(t, source)
-
-	// The unmount: the directory survives, its contents do not.
-	for _, path := range paths {
-		if err := os.Remove(path); err != nil {
-			t.Fatalf("empty the album directory: %v", err)
-		}
-	}
-
-	run := e.rescan(t, album)
-	if state := e.waitRescanFinished(t, run); state != "failed" {
-		t.Fatalf("the all-zero rescan closed %s, want failed (the gate must refuse)", state)
-	}
-	for _, path := range paths {
-		row, ok := e.rescanAssetByPath(t, e.ownerID, path)
-		if !ok {
-			t.Fatalf("the refused run removed the row of %s, want every row kept", path)
-		}
-		if row.deletedAt.Valid {
-			t.Errorf("%s is marked dead after the refused run, want it untouched", path)
-		}
-		if status := e.rescanAssetStatus(t, row.id); status != dbgen.AssetStatusLive {
-			t.Errorf("status of %s = %q, want live", path, status)
-		}
-	}
-	if got := countEvents(e.bus, "asset.trashed"); got != 0 {
-		t.Errorf("asset.trashed events = %d, want 0 (the vanish arm never ran)", got)
-	}
-	line := logs.String()
-	if !strings.Contains(line, "the rescan matched none of the album's members") {
-		t.Errorf("the refused run's log does not name the refusal; got %q", line)
-	}
-	for _, want := range []string{"members=3", "walked=0"} {
-		if !strings.Contains(line, want) {
-			t.Errorf("the refused run's log lacks %q; got %q", want, line)
-		}
-	}
-}
-
-// TestAlbumRescanAllZeroMatchDoesNotAccumulate is G2-2: a second scan
-// over the same empty directory fails the same way and marks nothing.
-// The gate is not a one-shot -- a mount that stays down keeps the
-// album alive for as long as the mount is broken.
-func TestAlbumRescanAllZeroMatchDoesNotAccumulate(t *testing.T) {
-	e := newEnv(t)
-
-	root := t.TempDir()
-	source := filepath.Join(root, "nas", "photos")
-	if err := os.MkdirAll(source, 0o755); err != nil {
-		t.Fatalf("create the source directory: %v", err)
-	}
-	album, paths := e.seedRescanAlbum(t, source)
-	for _, path := range paths {
-		if err := os.Remove(path); err != nil {
-			t.Fatalf("empty the album directory: %v", err)
-		}
-	}
-
-	for attempt := 1; attempt <= 2; attempt++ {
-		if state := e.waitRescanFinished(t, e.rescan(t, album)); state != "failed" {
-			t.Fatalf("rescan attempt %d closed %s, want failed", attempt, state)
-		}
-		for _, path := range paths {
-			row, ok := e.rescanAssetByPath(t, e.ownerID, path)
-			if !ok || row.deletedAt.Valid {
-				t.Fatalf("after attempt %d, %s = (present %v, deleted %v), want it present and live",
-					attempt, path, ok, row.deletedAt.Valid)
-			}
-		}
-	}
-	// The membership rows never moved either: the gate returns before
-	// every arm, the convergence included.
-	if got := e.albumMemberCount(t, album); got != 3 {
-		t.Errorf("membership rows after two refused runs = %d, want 3", got)
-	}
-}
-
-// TestAlbumRescanVanishesPartialDisappearance is G2-3, the review's
-// second focus: three members, two files deleted -- the normal way a
-// family edits an album. The gate must NOT catch this: the two gone
-// files vanish, the third stays live, and the run succeeds.
-//
-// The pre-fix risk this test guards is the gate overshooting into "a
-// rescan that finds fewer files than the database refuses" -- that
-// would turn every ordinary deletion into a failed scan.
 func TestAlbumRescanVanishesPartialDisappearance(t *testing.T) {
 	e := newEnv(t)
 
@@ -327,5 +199,135 @@ func TestAlbumRescanAllZeroMatchRootGuardIsUnchanged(t *testing.T) {
 	}
 	if got := countEvents(e.bus, "asset.trashed"); got != 0 {
 		t.Errorf("asset.trashed events = %d, want 0", got)
+	}
+}
+
+// TestAlbumRescanVanishesTheLastFileOfASmallAlbum is e42 scene 5's
+// shape, and the reason the empty-walk guard was removed.
+//
+// A one-photo album whose owner deletes that photo empties its
+// directory. For a day a guard here read "the walk found nothing" as
+// a mount that did not come up and refused the run, which left the
+// album holding a tile for a file that was gone -- a deletion the
+// owner could not complete. The damage that guard was preventing is
+// reversible (the source files are never touched, a face name lives
+// on the cluster, and a returning file revives its soft-deleted row),
+// so the recoverable mistake is the one to allow.
+//
+// The second, non-media file is kept in the fixture anyway: it is the
+// family's own noise (the walk's whitelist skips it) and it shows the
+// deletion works whether or not the directory happens to hold a
+// README.
+func TestAlbumRescanVanishesTheLastFileOfASmallAlbum(t *testing.T) {
+	e := newEnv(t)
+
+	root := t.TempDir()
+	source := filepath.Join(root, "family")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatalf("create the source directory: %v", err)
+	}
+	stamp := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+	only := filepath.Join(source, "only.jpg")
+	writeSourceFile(t, only, jpegBytes(t), stamp)
+	// The family's own noise keeps the directory non-empty after the
+	// photo goes -- and the walk still sees zero media candidates.
+	writeSourceFile(t, filepath.Join(source, "README.txt"), []byte("the family's folder\n"), stamp)
+
+	album := e.createDirectoryAlbum(t, "One photo", source)
+	e.waitCreationScan(t, album)
+	if got := e.albumMemberCount(t, album); got != 1 {
+		t.Fatalf("the creation scan landed %d members, want 1", got)
+	}
+
+	if err := os.Remove(only); err != nil {
+		t.Fatalf("remove the album's only photo: %v", err)
+	}
+
+	// The ordinary deletion: the run succeeds and the member vanishes.
+	if state := e.waitRescanFinished(t, e.rescan(t, album)); state != "succeeded" {
+		t.Fatalf("the rescan closed %s, want succeeded (deleting the last photo is not a mount fault)", state)
+	}
+	row, ok := e.rescanAssetByPath(t, e.ownerID, only)
+	if !ok || !row.deletedAt.Valid {
+		t.Errorf("the deleted photo = (present %v, deleted %v), want it marked vanished", ok, row.deletedAt.Valid)
+	}
+	if status := e.rescanAssetStatus(t, row.id); status != dbgen.AssetStatusMissing {
+		t.Errorf("status = %q, want missing", status)
+	}
+	if got := countEvents(e.bus, "asset.trashed"); got != 1 {
+		t.Errorf("asset.trashed events = %d, want the one vanished file", got)
+	}
+}
+
+// TestAlbumRescanVanishesAnEmptyDirectoryAndRevivesOnReturn is the
+// other half of removing the guard: an entirely empty source folder
+// marks its members missing like any other disappearance, and the rows
+// come back by themselves when the files return.
+//
+// That reversibility is the whole argument for not refusing here. The
+// scan cannot tell "the mount went away" from "the family deleted the
+// last photo", and the wrong guess in the first direction costs a
+// re-scan; the wrong guess in the second leaves a photo the owner
+// cannot delete. It also documents what survives a wrong guess: the
+// row's albums, description and tags ride the same row, so the revive
+// puts them back rather than rebuilding the photo from scratch.
+func TestAlbumRescanVanishesAnEmptyDirectoryAndRevivesOnReturn(t *testing.T) {
+	e := newEnv(t)
+
+	root := t.TempDir()
+	source := filepath.Join(root, "family")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatalf("create the source directory: %v", err)
+	}
+	stamp := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
+	only := filepath.Join(source, "only.jpg")
+	content := jpegBytes(t)
+	writeSourceFile(t, only, content, stamp)
+
+	album := e.createDirectoryAlbum(t, "One photo", source)
+	e.waitCreationScan(t, album)
+	if got := e.albumMemberCount(t, album); got != 1 {
+		t.Fatalf("the creation scan landed %d members, want 1", got)
+	}
+
+	// The mount that came up empty, or the owner who deleted the last
+	// photo -- the scan cannot tell, and does not refuse.
+	if err := os.Remove(only); err != nil {
+		t.Fatalf("empty the directory: %v", err)
+	}
+	if state := e.waitRescanFinished(t, e.rescan(t, album)); state != "succeeded" {
+		t.Fatalf("the empty-directory rescan closed %s, want succeeded", state)
+	}
+	row, ok := e.rescanAssetByPath(t, e.ownerID, only)
+	if !ok || !row.deletedAt.Valid {
+		t.Fatalf("the member = (present %v, deleted %v), want it marked vanished", ok, row.deletedAt.Valid)
+	}
+	if status := e.rescanAssetStatus(t, row.id); status != dbgen.AssetStatusMissing {
+		t.Errorf("status = %q, want missing", status)
+	}
+	if got := countEvents(e.bus, "asset.trashed"); got != 1 {
+		t.Errorf("asset.trashed events = %d, want 1", got)
+	}
+
+	// The return: the same bytes at the same position revive the same
+	// row -- not a new one -- so the album membership and the row's own
+	// facts survive the round trip.
+	writeSourceFile(t, only, content, stamp)
+	if state := e.waitRescanFinished(t, e.rescan(t, album)); state != "succeeded" {
+		t.Fatalf("the return rescan closed %s, want succeeded", state)
+	}
+	back, ok := e.rescanAssetByPath(t, e.ownerID, only)
+	if !ok {
+		t.Fatal("the returning file created no row")
+	}
+	if back.deletedAt.Valid {
+		t.Error("the returning file's row is still dead, want it revived")
+	}
+	if back.id != row.id {
+		t.Errorf("the return revived row %s, want the same row %s (a new row would have lost the album)",
+			back.id, row.id)
+	}
+	if got := e.albumMemberCount(t, album); got != 1 {
+		t.Errorf("membership rows after the return = %d, want 1", got)
 	}
 }

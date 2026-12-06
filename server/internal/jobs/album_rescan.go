@@ -483,31 +483,34 @@ func (d *albumDiffer) diffAlbum(ctx context.Context, albumID uuid.UUID, opts alb
 		}
 		progress()
 	}
-	// The third root guard, beside the two above (the root cannot be
-	// resolved, the root was swapped for a symlink): the album holds
-	// live members and this walk matched NONE of them. That state is
-	// almost never "the family deleted every photo" -- it is a mount
-	// that did not come up (the mount point exists and is an empty
-	// directory, so the walk succeeds with zero files), a share that
-	// went away, a root pointed at the wrong tree. The vanish arm
-	// below would mark the whole album and the retention window would
-	// then clear the rows: face names, album structure, descriptions,
-	// all of it, for photographs that are still sitting on the NAS.
-	// A failed run costs the owner one look and one re-scan; the
-	// alternative costs the album's memory. Partial disappearances
-	// (a thousand members, three files left) are normal family
-	// behaviour and stay with the vanish arm -- this gates the all-zero
-	// case only. The log carries both populations, so the operator can
-	// read "the database says 100, the disk says 0" at a glance.
-	if len(members) > 0 && matched == 0 && !cancelledWalk {
-		d.logger.Error("the rescan matched none of the album's members",
-			"job_run_id", jobRunID,
-			"album_id", albumID,
-			"root", root,
-			"members", len(members),
-			"walked", len(files))
-		return albumDiffOutcome{fatal: true}, nil
-	}
+	// THE EMPTY WALK IS NOT A GUARD (2026-12-06, the second revision of
+	// this decision). A guard lived here for a day: "the album holds
+	// members but the walk found no media file -- refuse, it is a mount
+	// that did not come up". It read a normal deletion as a fault. A
+	// one-photo album whose owner deletes that photo empties its
+	// directory, which is exactly the shape the guard treated as a
+	// missing mount, so the album kept a tile for a file that was gone
+	// (e42 scene 5). Keying on the match count instead was no better:
+	// it caught the same case.
+	//
+	// It came out because the damage it was preventing is reversible and
+	// small, which the first version of the comment overstated:
+	//
+	//   - the source files are never touched -- external rows are the
+	//     family's own folder, and the app only ever marks rows;
+	//   - a face NAME lives on the cluster (user_face_labels), not on
+	//     the asset, so names survive even a full purge;
+	//   - a file that comes back revives its row through the add arm's
+	//     position-key resolution, with its albums, description and tags
+	//     intact (the row was soft-deleted, never deleted).
+	//
+	// So a mount that comes up empty costs a bad scan whose rows return
+	// by themselves when the mount returns. A deletion that cannot be
+	// completed costs the owner a photo they cannot get rid of. The
+	// cheaper mistake is the recoverable one.
+	//
+	// The genuine mount faults still refuse, at the root guards above:
+	// an unresolvable root, and a root swapped for a symlink.
 
 	// The vanish arm: every member left unmatched by the walk. The
 	// map's iteration order is random; the arms are independent, but
