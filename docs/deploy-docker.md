@@ -49,7 +49,7 @@ services:
       start_period: 5s
 
   lumemor:
-    image: ghcr.io/welpher/lumemor:latest   # or pin: ghcr.io/welpher/lumemor:v0.1.0-alpha.1
+    image: ghcr.io/welpher/lumemor:latest   # or pin a release: ghcr.io/welpher/lumemor:v0.1.0-alpha.5
     ports:
       - "8244:8244"
     volumes:
