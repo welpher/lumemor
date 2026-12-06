@@ -243,10 +243,22 @@ func RunExpiry(ctx context.Context, pool *pgxpool.Pool, dataDir string, bus *eve
 // purpose: the SOURCE file is the family's, so it goes before the row
 // -- a removal the operating system refuses must leave the record
 // standing, or the family loses its last trace of a photo that is
-// still on disk. So one transaction holds the state lock (a restore
-// racing the run waits, then finds nothing), the source removal, the
-// face cluster sweep and the guarded row delete; a refusal rolls the
-// whole thing back and the caller keeps the row for the next run.
+// still on disk. So one transaction holds the state lock, the source
+// removal, the face cluster sweep and the guarded row delete; a
+// refusal rolls the whole thing back and the caller keeps the row for
+// the next run.
+//
+// The lock's answer is the run's authority, not the listing's. A
+// restore that committed between the listing and this lock has
+// already flipped the row live; this transaction waits for it to
+// commit, reads 'live', and leaves the row and its file alone -- the
+// stale listing must never send os.Remove at a row the family just
+// restored. ExpireAsset's deleted_at guard would then match zero rows
+// and roll the sweep back, but the source removal would not roll
+// back. The blob arm is safe without this check only because its file
+// removal follows a delete that the same guard already refused; the
+// external arm removes the file first, so the guard has to happen
+// before it.
 //
 // removedSource reports whether a file actually left the disk: false
 // for a MISSING orphan mark (its source went on its own, nothing to
@@ -262,13 +274,20 @@ func expireExternalAsset(ctx context.Context, pool *pgxpool.Pool, row dbgen.List
 
 	// The state lock first: the file removal below must not race a
 	// restore that would put the row back in the library.
-	_, err = queries.LockAssetForPurge(ctx, row.ID)
+	locked, err := queries.LockAssetForPurge(ctx, row.ID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The row left (a purge or a restore raced the listing).
 			return 0, false, nil
 		}
 		return 0, false, fmt.Errorf("lock the expired external asset: %w", err)
+	}
+	if locked.Status == dbgen.AssetStatusLive {
+		// The listing is stale: the row was restored between it and
+		// this lock, and the restore won. Nothing of a live row is
+		// the expiry's to remove, and the rollback undoes nothing
+		// because nothing ran yet.
+		return 0, false, nil
 	}
 
 	// The source, against the roots the album rows name. A row inside
@@ -285,7 +304,7 @@ func expireExternalAsset(ctx context.Context, pool *pgxpool.Pool, row dbgen.List
 	if err != nil {
 		return 0, false, fmt.Errorf("read the album roots of the expired asset: %w", err)
 	}
-	if row.Status != dbgen.AssetStatusMissing {
+	if locked.Status != dbgen.AssetStatusMissing {
 		if err := storage.RemoveExternalSourceFileAmong(roots, row.FilePath); err != nil {
 			return 0, false, fmt.Errorf("remove the source file: %w", err)
 		}

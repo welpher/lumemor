@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/welpher/lumemor/server/internal/db"
@@ -397,6 +398,90 @@ func TestExpiryRestoredRowSurvives(t *testing.T) {
 	}
 	if events := e.assetDeletedEvents(t); len(events) != 0 {
 		t.Errorf("asset.deleted events = %d, want none over the restored row", len(events))
+	}
+}
+
+// TestExpiryExternalRestoredRowSurvives pins the external arm's half
+// of the restore race: the candidate listing said trashed, the
+// restore commits before the purge's state lock, and the lock's
+// answer -- live -- must stop the source removal. The stale listing
+// would otherwise unlink the family's file while the guarded delete
+// matched nothing and rolled back around it: the file removal is not
+// part of the transaction it would roll back.
+func TestExpiryExternalRestoredRowSurvives(t *testing.T) {
+	e := newEnv(t)
+	owner := e.insertUser(t, 1)
+
+	// A directory album whose root holds the referenced photo: the
+	// album root is what authorises the removal, so the race needs it.
+	root := t.TempDir()
+	source := filepath.Join(root, "IMG_0001.jpg")
+	if err := os.WriteFile(source, []byte("the family's photo"), 0o644); err != nil {
+		t.Fatalf("write the external source: %v", err)
+	}
+	id := uuid.MustParse("00000000-0000-0000-0006-000000000001")
+	albumID := uuid.MustParse("00000000-0000-0000-0006-000000000002")
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO albums (id, owner_id, title, type, root_path)
+		VALUES ($1, $2, 'Camera', 'directory', $3)`,
+		albumID, owner, root); err != nil {
+		t.Fatalf("insert the directory album: %v", err)
+	}
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO assets (
+			id, owner_id, storage_kind, file_path, checksum, original_filename,
+			file_size, mime_type, media_kind, width, height, taken_at,
+			taken_at_source, deleted_at, status, original_path
+		) VALUES (
+			$1, $2, 'external', $3, 'external-expiry-checksum', 'IMG_0001.jpg',
+			21, 'image/jpeg', 'image', 40, 30, now(), 'import',
+			now() - make_interval(days => 31), 'trashed', $3
+		)`, id, owner, source); err != nil {
+		t.Fatalf("insert the external fixture row: %v", err)
+	}
+	if _, err := e.pool.Exec(context.Background(),
+		"INSERT INTO album_items (album_id, asset_id, added_by) VALUES ($1, $2, $3)",
+		albumID, id, owner); err != nil {
+		t.Fatalf("join the fixture to its album: %v", err)
+	}
+
+	// The listing, then the restore, then the purge: the exact
+	// interleaving the lock exists for. The listing's copy of the row
+	// stays 'trashed' -- that is the stale answer the purge must not
+	// trust.
+	rows, err := e.queries.ListExpiredAssets(context.Background(), dbgen.ListExpiredAssetsParams{
+		RetentionDays: 30,
+		LimitCount:    ExpiryBatchLimit,
+	})
+	if err != nil {
+		t.Fatalf("list the expired assets: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expired candidates = %d, want the one fixture row", len(rows))
+	}
+	restored, err := e.queries.RestoreExternalAsset(context.Background(), dbgen.RestoreExternalAssetParams{
+		ID:      pgtype.UUID{Bytes: id, Valid: true},
+		OwnerID: pgtype.UUID{Bytes: owner, Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("restore the fixture row: %v", err)
+	}
+	if restored != 1 {
+		t.Fatalf("restored rows = %d, want 1", restored)
+	}
+
+	deleted, removedSource, err := expireExternalAsset(context.Background(), e.pool, rows[0], 30)
+	if err != nil {
+		t.Fatalf("expire the restored row: %v", err)
+	}
+	if deleted != 0 || removedSource {
+		t.Fatalf("counts = deleted %d source %v, want the zero no-op over the restored row", deleted, removedSource)
+	}
+	if !e.rowExists(t, id) {
+		t.Fatal("the restored row was purged, want it alive")
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the restored row's source was removed, want it in place: %v", err)
 	}
 }
 
