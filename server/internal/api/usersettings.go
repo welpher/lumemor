@@ -316,6 +316,16 @@ func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParam
 	var params dbgen.UpdateUserSelfParams
 	var invalid []string
 
+	// The contract's minProperties: 1. An empty body -- or one of pure
+	// nulls, which the decoder turns into absent fields -- is a client
+	// bug, not a no-op: the COALESCE update would answer 200 with a
+	// bumped updated_at and write nothing.
+	if req.Name == nil && req.Email == nil && req.Theme == nil && req.Locale == nil &&
+		req.DownloadFormat == nil && req.DownloadIncludeVideos == nil &&
+		req.DownloadIncludeSidecars == nil && req.DownloadIncludeEmbeddedVideos == nil {
+		return params, []string{"body"}
+	}
+
 	if req.Name != nil {
 		name := strings.TrimSpace(*req.Name)
 		if name == "" || utf8.RuneCountInString(name) > maxNameRunes {

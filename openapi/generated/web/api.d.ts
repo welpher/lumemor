@@ -7781,10 +7781,11 @@ export interface components {
              * @description The manual location edit's latitude, in degrees
              *     (-90..90). It rides with `longitude` (the pair is the
              *     location; one half alone answers 400
-             *     `VALIDATION_FAILED`). Writing the pair replaces the
-             *     asset's location: the info panel renders these
-             *     coordinates and the resolved place follows the pin. The
-             *     camera-recorded GPS in `exif` keeps the file's own
+             *     `VALIDATION_FAILED`; a value outside the range answers 400
+             *     the same way, before any write). Writing the pair
+             *     replaces the asset's location: the info panel renders
+             *     these coordinates and the resolved place follows the pin.
+             *     The camera-recorded GPS in `exif` keeps the file's own
              *     reading and is not touched.
              * @example 36.0671
              */
@@ -7793,7 +7794,7 @@ export interface components {
              * Format: double
              * @description The manual location edit's longitude, in degrees
              *     (-180..180). It rides with `latitude` (see there for the
-             *     pair's semantics).
+             *     pair's semantics, the range refusal included).
              * @example 120.3826
              */
             longitude?: number;

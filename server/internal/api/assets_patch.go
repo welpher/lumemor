@@ -97,6 +97,17 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 		s.writeValidationError(w, "the location edit must carry latitude and longitude together", []string{"latitude"})
 		return
 	}
+	// The range the schema's CHECK enforces: without this door the
+	// out-of-range pair would reach the statement and answer 500 for
+	// what is a client bug (the contract declares the bounds).
+	if request.Latitude != nil && (*request.Latitude < -90 || *request.Latitude > 90) {
+		s.writeValidationError(w, "latitude must be between -90 and 90", []string{"latitude"})
+		return
+	}
+	if request.Longitude != nil && (*request.Longitude < -180 || *request.Longitude > 180) {
+		s.writeValidationError(w, "longitude must be between -180 and 180", []string{"longitude"})
+		return
+	}
 
 	// The owner-scoped read decides the 404: unknown and foreign ids
 	// resolve to no row and answer the byte-identical envelope, so

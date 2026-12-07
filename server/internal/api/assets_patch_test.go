@@ -310,6 +310,19 @@ func TestPatchAssetValidation(t *testing.T) {
 	rec := env.patchAssetRaw(t, env.cookie, id, patchAssetBody(t, map[string]any{"description": overBound}))
 	requirePatchValidation(t, rec, "description")
 
+	// The coordinate range: the schema's CHECK would turn an
+	// out-of-range half into a 500; the door refuses it as the
+	// client bug it is, naming the field.
+	for body, field := range map[string]string{
+		`{"latitude": 200, "longitude": 10}`:  "latitude",
+		`{"latitude": -91, "longitude": 10}`:  "latitude",
+		`{"latitude": 10, "longitude": 181}`:  "longitude",
+		`{"latitude": 10, "longitude": -181}`: "longitude",
+	} {
+		rec := env.patchAssetRaw(t, env.cookie, id, []byte(body))
+		requirePatchValidation(t, rec, field)
+	}
+
 	// The door sits before any database access: the same malformed
 	// body answers 400 for an id that does not exist too (no
 	// existence leak -- the refusal never consults the rows).

@@ -25,13 +25,13 @@ void main() {
       // TODO
     });
 
-    // The manual location edit's latitude, in degrees (-90..90). It rides with `longitude` (the pair is the location; one half alone answers 400 `VALIDATION_FAILED`). Writing the pair replaces the asset's location: the info panel renders these coordinates and the resolved place follows the pin. The camera-recorded GPS in `exif` keeps the file's own reading and is not touched. 
+    // The manual location edit's latitude, in degrees (-90..90). It rides with `longitude` (the pair is the location; one half alone answers 400 `VALIDATION_FAILED`; a value outside the range answers 400 the same way, before any write). Writing the pair replaces the asset's location: the info panel renders these coordinates and the resolved place follows the pin. The camera-recorded GPS in `exif` keeps the file's own reading and is not touched. 
     // double latitude
     test('to test the property `latitude`', () async {
       // TODO
     });
 
-    // The manual location edit's longitude, in degrees (-180..180). It rides with `latitude` (see there for the pair's semantics). 
+    // The manual location edit's longitude, in degrees (-180..180). It rides with `latitude` (see there for the pair's semantics, the range refusal included). 
     // double longitude
     test('to test the property `longitude`', () async {
       // TODO
