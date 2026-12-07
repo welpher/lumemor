@@ -1013,6 +1013,12 @@ func walkSource(root string) ([]sourceFile, error) {
 		if !d.Type().IsRegular() {
 			return nil
 		}
+		if storage.IsTempOriginal(path) {
+			// The app's own capture-time staging file (a crashed
+			// rewrite's residue in the family's folder): never a
+			// source photo, whatever its extension says.
+			return nil
+		}
 		if _, known := storage.LookupUploadFormat(extensionOf(path)); !known {
 			return nil
 		}

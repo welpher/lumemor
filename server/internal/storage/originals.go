@@ -74,6 +74,22 @@ type OriginalFile struct {
 	Header MediaHeader
 }
 
+// TempOriginalPrefix names the app's own staging files for a capture-
+// time rewrite (metawrite's staged copy): a file carrying it is never
+// an original -- it is either in flight or crash residue -- so no
+// listing, adoption, verification or source scan may treat it as
+// media. Managed originals stage outside the tree; a directory album's
+// source must stage beside itself (the family's folder may be another
+// filesystem, and the commit is a rename), which is why the name --
+// not the location -- is what every reader filters on.
+const TempOriginalPrefix = ".lumemor-meta-"
+
+// IsTempOriginal reports whether a name is one of the app's staging
+// files (see TempOriginalPrefix).
+func IsTempOriginal(name string) bool {
+	return strings.HasPrefix(filepath.Base(filepath.FromSlash(name)), TempOriginalPrefix)
+}
+
 // ListOriginals walks <dataDir>/originals and returns every regular
 // file's portable relative path, in the lexical order the walk yields.
 // The listing is deliberately dumb: it classifies nothing, so the
@@ -97,6 +113,11 @@ func ListOriginals(dataDir string) ([]string, error) {
 			return err
 		}
 		if !entry.Type().IsRegular() {
+			return nil
+		}
+		if IsTempOriginal(entry.Name()) {
+			// A crashed capture-time rewrite's staged copy: never an
+			// original, whatever its extension says.
 			return nil
 		}
 		rel, err := filepath.Rel(dataDir, path)
@@ -134,6 +155,9 @@ func ParseOriginalOwner(rel string) (uuid.UUID, error) {
 // from the name alone. It answers exactly the extensions InspectOriginal
 // accepts a format for; a false answer there and here never disagree.
 func IsMediaOriginal(rel string) bool {
+	if IsTempOriginal(rel) {
+		return false
+	}
 	_, ok := uploadFormats[originalExt(rel)]
 	return ok
 }

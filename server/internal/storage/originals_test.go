@@ -232,3 +232,31 @@ func TestCaptureInstantZoneChain(t *testing.T) {
 		t.Error("a bare wall clock resolved an instant, want a refusal (the caller's fallback governs)")
 	}
 }
+
+// TestListOriginalsSkipsTheStagingPrefix pins the capture-time
+// rewrite's temp name out of every originals listing: adoption and the
+// verifier must never read a crashed rewrite's residue as a photo.
+func TestListOriginalsSkipsTheStagingPrefix(t *testing.T) {
+	dataDir := t.TempDir()
+	dir := filepath.Join(dataDir, "originals", testOwnerID, "2026", "01")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("create the originals tree: %v", err)
+	}
+	real := filepath.Join(dir, "photo.jpg")
+	temp := filepath.Join(dir, TempOriginalPrefix+"123456"+".jpg")
+	for _, path := range []string{real, temp} {
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+	listed, err := ListOriginals(dataDir)
+	if err != nil {
+		t.Fatalf("ListOriginals: %v", err)
+	}
+	if len(listed) != 1 || listed[0] != "originals/"+testOwnerID+"/2026/01/photo.jpg" {
+		t.Errorf("ListOriginals() = %v, want only the real original", listed)
+	}
+	if IsMediaOriginal(temp) {
+		t.Error("IsMediaOriginal(staging name) = true, want false")
+	}
+}

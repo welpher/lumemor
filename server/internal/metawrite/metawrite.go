@@ -27,6 +27,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/welpher/lumemor/server/internal/storage"
 )
 
 // ErrUnsupported reports a format with no standard capture-time field
@@ -59,10 +61,21 @@ type Staged struct {
 	Target string
 }
 
-// Stage writes the modified copy beside the original. The caller
-// decides when to commit (after the database write is ready) or to
-// discard the staging file. It runs no database work.
-func Stage(ctx context.Context, target, mime string, at time.Time) (*Staged, error) {
+// Stage writes the modified copy beside the original -- or, when
+// stagingDir is non-empty, inside that directory. The caller decides
+// when to commit (after the database write is ready) or to discard the
+// staging file. It runs no database work.
+//
+// A managed original passes the app's own staging directory: the
+// commit's rename needs the same filesystem (EnsureLayout proves the
+// staging directory and originals/ share one), and a crash between
+// stage and commit must not leave the copy inside originals/, where
+// the boot adoption would read it as a photo. A directory album's
+// source passes "" and stages beside itself: the family's folder may
+// be another filesystem, so the rename has no other way to stay
+// atomic, and the source scan skips the staging name (storage's
+// TempOriginalPrefix) so a crash's residue is never ingested.
+func Stage(ctx context.Context, stagingDir, target, mime string, at time.Time) (*Staged, error) {
 	if !Supported(mime) {
 		return nil, ErrUnsupported
 	}
@@ -73,7 +86,11 @@ func Stage(ctx context.Context, target, mime string, at time.Time) (*Staged, err
 	// The extension rides the staging name: ffmpeg's muxer is chosen
 	// from the output file, and an extension-less temp has none.
 	ext := filepath.Ext(target)
-	f, err := os.CreateTemp(filepath.Dir(target), ".lumemor-meta-*"+ext)
+	dir := filepath.Dir(target)
+	if stagingDir != "" {
+		dir = stagingDir
+	}
+	f, err := os.CreateTemp(dir, storage.TempOriginalPrefix+"*"+ext)
 	if err != nil {
 		return nil, fmt.Errorf("create the staging file: %w", err)
 	}

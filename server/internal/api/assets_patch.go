@@ -161,7 +161,16 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 			}
 			// The subprocess runs BEFORE the transaction: no database
 			// connection and no row lock is held across it.
-			staged, err := metawrite.Stage(ctx, target, row.MimeType, at)
+			//
+			// A managed original stages in the app's own staging
+			// directory (same filesystem, and never inside originals/,
+			// where a crash's residue would be adopted as a photo); a
+			// directory album's source must stage beside itself.
+			stageDir := ""
+			if row.StorageKind == dbgen.StorageKindBlob {
+				stageDir = storage.StagingDir(s.dataDir)
+			}
+			staged, err := metawrite.Stage(ctx, stageDir, target, row.MimeType, at)
 			if err != nil {
 				s.logger.Error("write the capture time into the file", "asset_id", id, "error", err)
 				s.writeError(w, http.StatusInternalServerError, apigen.ASSETMETADATAWRITEFAILED,
