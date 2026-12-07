@@ -40,6 +40,20 @@ RETURNING *;
 -- returns them to the same name.
 SELECT EXISTS (SELECT 1 FROM assets WHERE file_path = sqlc.arg('file_path')) AS taken;
 
+-- name: MarkAssetPipelineOwed :execrows
+-- The re-enqueue failure's compensation: a row whose pipeline jobs
+-- never reached the queue is exactly the requeue sweep's predicate
+-- (pending_jobs > 0, ready_at NULL), so rewinding the readiness pair
+-- hands the row to the sweep instead of leaving it converged-but-stale
+-- forever. The caller answers the job count its media kind owes (the
+-- same numbers CreateAsset and CreateExternalAsset initialize).
+UPDATE assets SET
+    pending_jobs = sqlc.arg('pending_jobs'),
+    ready_at     = NULL,
+    updated_at   = now()
+WHERE id = sqlc.arg('id')
+  AND deleted_at IS NULL;
+
 -- name: CreateAdoptedAsset :one
 -- The originals-adoption insert: the row a boot rebuild gives back to a
 -- file in the originals tree that no blob row names. The COLUMN SET is

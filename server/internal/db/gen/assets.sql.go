@@ -1010,6 +1010,34 @@ func (q *Queries) ListStuckAssets(ctx context.Context) ([]ListStuckAssetsRow, er
 	return items, nil
 }
 
+const markAssetPipelineOwed = `-- name: MarkAssetPipelineOwed :execrows
+UPDATE assets SET
+    pending_jobs = $1,
+    ready_at     = NULL,
+    updated_at   = now()
+WHERE id = $2
+  AND deleted_at IS NULL
+`
+
+type MarkAssetPipelineOwedParams struct {
+	PendingJobs int32       `json:"pending_jobs"`
+	ID          pgtype.UUID `json:"id"`
+}
+
+// The re-enqueue failure's compensation: a row whose pipeline jobs
+// never reached the queue is exactly the requeue sweep's predicate
+// (pending_jobs > 0, ready_at NULL), so rewinding the readiness pair
+// hands the row to the sweep instead of leaving it converged-but-stale
+// forever. The caller answers the job count its media kind owes (the
+// same numbers CreateAsset and CreateExternalAsset initialize).
+func (q *Queries) MarkAssetPipelineOwed(ctx context.Context, arg MarkAssetPipelineOwedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markAssetPipelineOwed, arg.PendingJobs, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const refineAssetFromMetadata = `-- name: RefineAssetFromMetadata :exec
 UPDATE assets SET
     taken_at        = COALESCE($1, taken_at),

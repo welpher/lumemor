@@ -15,6 +15,9 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	apigen "github.com/welpher/lumemor/server/internal/api/gen"
+	dbgen "github.com/welpher/lumemor/server/internal/db/gen"
 )
 
 // rescanAssetRow loads the pipeline- and rescan-relevant columns of
@@ -878,4 +882,170 @@ func TestAlbumRescanRootGuard(t *testing.T) {
 			t.Errorf("asset rows after the symlinked-root run = %d, want the unchanged 1", got)
 		}
 	})
+}
+
+// TestRescanChangeArmOwesThePipelineWhenDispatchFails pins the change
+// arm's compensation: the snapshot has already advanced, so without
+// the write the row would keep its stale derivations forever -- no
+// scan would see a change and no upload would pass through again. The
+// row must read as "jobs owed" (the requeue sweep's predicate)
+// instead.
+func TestRescanChangeArmOwesThePipelineWhenDispatchFails(t *testing.T) {
+	e := newEnv(t)
+	source := t.TempDir()
+	path := filepath.Join(source, "IMG_CHANGED.jpg")
+	content := jpegBytes(t)
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		t.Fatalf("write the changed source: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat the changed source: %v", err)
+	}
+	mtime := info.ModTime().Truncate(time.Microsecond)
+
+	id := uuid.New()
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO assets (
+			id, owner_id, storage_kind, file_path, checksum, original_filename,
+			file_size, mime_type, media_kind, width, height, taken_at,
+			taken_at_source, pending_jobs, ready_at, file_mtime
+		) VALUES (
+			$1, $2, 'external', $3, 'stale-checksum', 'IMG_CHANGED.jpg',
+			1, 'image/jpeg', 'image', 0, 0, now(), 'file', 0, now(), now() - interval '1 hour'
+		)`, pgUUID(id), pgUUID(e.ownerID), path); err != nil {
+		t.Fatalf("insert the stale member row: %v", err)
+	}
+
+	d := &albumDiffer{
+		pool:   e.pool,
+		bus:    e.bus,
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		dispatch: func(context.Context, uuid.UUID, dbgen.MediaKind) error {
+			return errors.New("queue unavailable")
+		},
+	}
+	member := rescanMember{id: id, kind: dbgen.MediaKindImage, size: info.Size(), mtime: mtime, hasSnap: true}
+	wrote, err := d.changeArm(context.Background(), e.queries, e.ownerID, member, path, mtime, info.Size())
+	if err == nil {
+		t.Fatal("changeArm() succeeded although dispatch failed, want the error")
+	}
+	if !wrote {
+		t.Fatal("changeArm() reported no write although the snapshot advanced")
+	}
+
+	var pending int32
+	var readyAt pgtype.Timestamptz
+	if err := e.pool.QueryRow(context.Background(),
+		"SELECT pending_jobs, ready_at FROM assets WHERE id = $1", pgUUID(id)).Scan(&pending, &readyAt); err != nil {
+		t.Fatalf("read the compensated row: %v", err)
+	}
+	if pending != 2 {
+		t.Errorf("pending_jobs = %d, want 2 (an image owes metadata + thumbnail)", pending)
+	}
+	if readyAt.Valid {
+		t.Error("ready_at is set, want NULL -- the row must read as stuck so the requeue sweep owns it")
+	}
+}
+
+// TestRescanReviveArmOwesThePipelineWhenDispatchFails pins the same
+// compensation on the returning-file path: the revive committed and
+// the membership is back, so a failed re-enqueue must leave the row
+// for the sweep rather than converged and stale.
+func TestRescanReviveArmOwesThePipelineWhenDispatchFails(t *testing.T) {
+	e := newEnv(t)
+	source := t.TempDir()
+	path := filepath.Join(source, "IMG_RETURNED.jpg")
+	content := jpegBytes(t)
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		t.Fatalf("write the returned source: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat the returned source: %v", err)
+	}
+	mtime := info.ModTime().Truncate(time.Microsecond)
+
+	albumID := uuid.New()
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO albums (id, owner_id, title, type, root_path)
+		VALUES ($1, $2, 'Returned', 'directory', $3)`,
+		pgUUID(albumID), pgUUID(e.ownerID), source); err != nil {
+		t.Fatalf("insert the album: %v", err)
+	}
+	id := uuid.New()
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO assets (
+			id, owner_id, storage_kind, file_path, checksum, original_filename,
+			file_size, mime_type, media_kind, width, height, taken_at,
+			taken_at_source, pending_jobs, ready_at, deleted_at, status
+		) VALUES (
+			$1, $2, 'external', $3, 'old-checksum', 'IMG_RETURNED.jpg',
+			1, 'image/jpeg', 'image', 0, 0, now(), 'file', 0, now(),
+			now() - interval '1 day', 'missing'
+		)`, pgUUID(id), pgUUID(e.ownerID), path); err != nil {
+		t.Fatalf("insert the missing member row: %v", err)
+	}
+
+	d := &albumDiffer{
+		pool:   e.pool,
+		bus:    e.bus,
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		dispatch: func(context.Context, uuid.UUID, dbgen.MediaKind) error {
+			return errors.New("queue unavailable")
+		},
+	}
+	ingest := dbgen.CreateExternalAssetParams{
+		ID:               pgUUID(id),
+		OwnerID:          pgUUID(e.ownerID),
+		FilePath:         path,
+		Checksum:         sha256Hex(content),
+		OriginalFilename: "IMG_RETURNED.jpg",
+		FileSize:         info.Size(),
+		MimeType:         "image/jpeg",
+		MediaKind:        dbgen.MediaKindImage,
+		TakenAt:          pgtype.Timestamptz{Time: mtime, Valid: true},
+		PendingJobs:      2,
+		FileMtime:        pgtype.Timestamptz{Time: mtime, Valid: true},
+	}
+	ok, err := d.resolvePositionCollision(context.Background(), e.queries, albumID, e.ownerID, ingest, uuid.New())
+	if err == nil {
+		t.Fatal("resolvePositionCollision() succeeded although dispatch failed, want the error")
+	}
+	if ok {
+		t.Fatal("resolvePositionCollision() reported an addition although dispatch failed")
+	}
+
+	var pending int32
+	var readyAt pgtype.Timestamptz
+	var status string
+	if err := e.pool.QueryRow(context.Background(),
+		"SELECT pending_jobs, ready_at, status::text FROM assets WHERE id = $1", pgUUID(id)).Scan(&pending, &readyAt, &status); err != nil {
+		t.Fatalf("read the revived row: %v", err)
+	}
+	if status != "live" {
+		t.Errorf("status = %q, want live (the revive committed before the dispatch failed)", status)
+	}
+	if pending != 2 || readyAt.Valid {
+		t.Errorf("(pending_jobs, ready_at) = (%d, %v), want (2, NULL) so the requeue sweep owns the row", pending, readyAt.Valid)
+	}
+}
+
+// TestWalkSourceSkipsTheStagingPrefix pins the app's own capture-time
+// staging name out of the source walk: a crashed rewrite's residue in
+// the family's folder must never be ingested as a photo.
+func TestWalkSourceSkipsTheStagingPrefix(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"real.jpg", ".lumemor-meta-abc123.jpg"} {
+		if err := os.WriteFile(filepath.Join(root, name), jpegBytes(t), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	files, err := walkSource(root)
+	if err != nil {
+		t.Fatalf("walkSource: %v", err)
+	}
+	if len(files) != 1 || filepath.Base(files[0].path) != "real.jpg" {
+		t.Errorf("walkSource() = %v, want only the real source", files)
+	}
 }
