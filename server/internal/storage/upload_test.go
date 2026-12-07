@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -248,7 +249,7 @@ func sealReceiver(t *testing.T, stagingDir string, payload []byte, ext string) *
 // placement tests do not need.
 func landSealed(t *testing.T, rec *Receiver, payload []byte, ext, ownerID, rendered string) string {
 	t.Helper()
-	relPath, err := rec.ResolveTarget(ownerID, rendered, ext)
+	relPath, err := rec.ResolveTarget(context.Background(), ownerID, rendered, ext, nil)
 	if err != nil {
 		t.Fatalf("ResolveTarget(%q, %q) error = %v", rendered, ext, err)
 	}
@@ -543,14 +544,14 @@ func TestDoubleResolveFails(t *testing.T) {
 	data := pngFixture(t)
 	rec := sealReceiver(t, stagingDir, data, "png")
 
-	relPath, err := rec.ResolveTarget(testOwnerID, "2026/01/twin", "png")
+	relPath, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/01/twin", "png", nil)
 	if err != nil {
 		t.Fatalf("ResolveTarget() error = %v", err)
 	}
 	if err := rec.MoveIntoPlace(); err != nil {
 		t.Fatalf("MoveIntoPlace() error = %v", err)
 	}
-	if _, err := rec.ResolveTarget(testOwnerID, "2026/01/twin", "png"); err == nil {
+	if _, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/01/twin", "png", nil); err == nil {
 		t.Fatal("second ResolveTarget() succeeded, want failure")
 	}
 	// The first placement stands.
@@ -570,7 +571,7 @@ func TestMoveFailsWhenOwnerDirectoryCannotBeCreated(t *testing.T) {
 	data := pngFixture(t)
 
 	rec := sealReceiver(t, stagingDir, data, "png")
-	if _, err := rec.ResolveTarget(testOwnerID, "2026/01/photo", "png"); err != nil {
+	if _, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/01/photo", "png", nil); err != nil {
 		t.Fatalf("ResolveTarget() error = %v", err)
 	}
 	// The obstruction lands after the resolve: a regular file where
@@ -597,6 +598,71 @@ func TestMoveFailsWhenOwnerDirectoryCannotBeCreated(t *testing.T) {
 	rec.Discard()
 	if _, err := os.Stat(filepath.Join(stagingDir, rec.assetID.String())); err != nil {
 		t.Fatalf("the failed move's staged bytes did not survive the discard: %v", err)
+	}
+
+	// The failed move keeps the reservation: the row still names this
+	// path, so once the obstruction is gone a concurrent resolve must
+	// still step around it -- the boot recovery will land the first
+	// row's bytes there.
+	if err := os.Remove(blocked); err != nil {
+		t.Fatalf("clear the obstruction: %v", err)
+	}
+	next := sealReceiver(t, stagingDir, data, "png")
+	rel, err := next.ResolveTarget(context.Background(), testOwnerID, "2026/01/photo", "png", nil)
+	if err != nil {
+		t.Fatalf("ResolveTarget() after the failed move: %v", err)
+	}
+	want := "originals/" + testOwnerID + "/2026/01/photo~1.png"
+	if rel != want {
+		t.Errorf("ResolveTarget() after a failed move = %q, want %q (the failed move's row still owns its name)", rel, want)
+	}
+}
+
+// TestResolveTargetSkipsARowNamedPath pins the durable half of the
+// claim: a committed row owns its stored path even while the bytes are
+// still staging, so the resolver must step to the next suffix without
+// asking the file system first.
+func TestResolveTargetSkipsARowNamedPath(t *testing.T) {
+	_, stagingDir := setupLayout(t)
+	rec := sealReceiver(t, stagingDir, pngFixture(t), "png")
+
+	base := "originals/" + testOwnerID + "/2026/01/photo.png"
+	asked := make([]string, 0, 2)
+	rel, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/01/photo", "png", func(_ context.Context, relPath string) (bool, error) {
+		asked = append(asked, relPath)
+		return relPath == base, nil
+	})
+	if err != nil {
+		t.Fatalf("ResolveTarget() error = %v", err)
+	}
+	if want := "originals/" + testOwnerID + "/2026/01/photo~1.png"; rel != want {
+		t.Fatalf("ResolveTarget() = %q, want %q (the row already names the base)", rel, want)
+	}
+	if len(asked) != 2 || asked[0] != base {
+		t.Errorf("named() asks = %v, want the base first and then the bumped name", asked)
+	}
+}
+
+// TestResolveTargetFailsWhenTheRowReadFails pins the read's failure:
+// the resolver holds no claim afterwards, so the name is free for the
+// next attempt, and the receiver is rejected (nothing was committed).
+func TestResolveTargetFailsWhenTheRowReadFails(t *testing.T) {
+	_, stagingDir := setupLayout(t)
+	rec := sealReceiver(t, stagingDir, pngFixture(t), "png")
+
+	_, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/01/photo", "png", func(context.Context, string) (bool, error) {
+		return false, errors.New("database unavailable")
+	})
+	if err == nil {
+		t.Fatal("ResolveTarget() succeeded although the row read failed, want an error")
+	}
+	next := sealReceiver(t, stagingDir, pngFixture(t), "png")
+	rel, err := next.ResolveTarget(context.Background(), testOwnerID, "2026/01/photo", "png", nil)
+	if err != nil {
+		t.Fatalf("ResolveTarget() after the failed read: %v", err)
+	}
+	if want := "originals/" + testOwnerID + "/2026/01/photo.png"; rel != want {
+		t.Errorf("ResolveTarget() after a failed read = %q, want the unreserved base %q", rel, want)
 	}
 }
 
@@ -780,7 +846,7 @@ func TestPlaceConcurrentSameTarget(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			rel, err := sealed[i].ResolveTarget(testOwnerID, "2026/01/race", "jpg")
+			rel, err := sealed[i].ResolveTarget(context.Background(), testOwnerID, "2026/01/race", "jpg", nil)
 			if err == nil {
 				err = sealed[i].MoveIntoPlace()
 			}
@@ -876,7 +942,7 @@ func TestReceiverHeaderReadsTheSealedFile(t *testing.T) {
 		t.Errorf("Header() after Seal = %+v, want the fixture's capture context", header)
 	}
 	// The header read leaves the staged file in place for the move.
-	if _, err := rec.ResolveTarget(testOwnerID, "2026/01/photo", "jpg"); err != nil {
+	if _, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/01/photo", "jpg", nil); err != nil {
 		t.Fatalf("ResolveTarget() after Header() error = %v", err)
 	}
 	if err := rec.MoveIntoPlace(); err != nil {

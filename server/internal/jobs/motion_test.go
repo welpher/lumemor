@@ -12,6 +12,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+
+	dbgen "github.com/welpher/lumemor/server/internal/db/gen"
+	"github.com/welpher/lumemor/server/internal/storage"
 )
 
 // The single-file motion photo's pins: the four container shapes are
@@ -525,4 +530,61 @@ func differentMotionVideo(t *testing.T, dir string) []byte {
 	}
 	_ = os.Remove(path)
 	return data
+}
+
+// TestMotionPlacementSkipsANamedOrClaimedPath pins the extracted
+// motion's exclusivity: the placement must see a committed row that
+// names the path (its bytes may still be staged, so no stat can) and
+// an in-flight claim, the same two answers the upload resolver reads.
+// Without them a standalone video upload and a burst's motion can
+// resolve one path, and whichever moves second refuses the occupied
+// target -- the row points at someone else's bytes.
+func TestMotionPlacementSkipsANamedOrClaimedPath(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	rel := "originals/" + e.ownerID.String() + "/2026/03/IMG_BURST.jpg"
+	dir := filepath.Join(e.dataDir, filepath.Dir(rel))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("create the still's directory: %v", err)
+	}
+
+	// A row names the base motion path although no file sits there: the
+	// shape a committed upload's failed move leaves behind.
+	if _, err := e.pool.Exec(ctx, `
+		INSERT INTO assets (
+			id, owner_id, storage_kind, file_path, checksum, original_filename,
+			file_size, mime_type, media_kind, width, height, taken_at,
+			taken_at_source, pending_jobs
+		) VALUES (
+			$1, $2, 'blob', $3, 'named-motion-checksum', 'IMG_BURST.mp4',
+			1, 'video/mp4', 'video', 0, 0, now(), 'import', 1
+		)`, pgUUID(uuid.New()), pgUUID(e.ownerID),
+		"originals/"+e.ownerID.String()+"/2026/03/IMG_BURST.mp4"); err != nil {
+		t.Fatalf("insert the row naming the base path: %v", err)
+	}
+	// And an in-flight placement holds the first suffixed name.
+	claimed, ok, err := storage.ClaimStoredPath(e.dataDir, "originals/"+e.ownerID.String()+"/2026/03/IMG_BURST (1).mp4")
+	if err != nil || !ok {
+		t.Fatalf("claim the suffixed path: ok=%v err=%v", ok, err)
+	}
+	t.Cleanup(func() { storage.ReleaseStoredPath(claimed) })
+
+	still := dbgen.GetAssetForMotionPhotoRow{FilePath: rel}
+	placed, release, err := placeMotionFile(ctx, e.dataDir, e.queries, still, []byte("the burst's motion"))
+	if err != nil {
+		t.Fatalf("placeMotionFile: %v", err)
+	}
+	defer release()
+
+	want := "originals/" + e.ownerID.String() + "/2026/03/IMG_BURST (2).mp4"
+	if placed != want {
+		t.Fatalf("placed = %q, want %q (the base is row-named and the first suffix is claimed)", placed, want)
+	}
+	stored, err := os.ReadFile(filepath.Join(e.dataDir, filepath.FromSlash(placed)))
+	if err != nil {
+		t.Fatalf("read the placed motion: %v", err)
+	}
+	if string(stored) != "the burst's motion" {
+		t.Errorf("placed bytes = %q, want the extracted motion", stored)
+	}
 }

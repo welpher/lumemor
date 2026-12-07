@@ -569,14 +569,19 @@ func (s *server) rejectUpload(w http.ResponseWriter, photo, liveVideo *sealedUpl
 // template and reserves the final path --
 // originals/<ownerID>/<rendered>.<ext> -- without touching a byte: the
 // reservation normalizes the extension and appends the collision
-// suffix when the name is taken. The bytes move there only after the
-// rows commit (MoveIntoPlace).
-func resolveSealedPart(receiver *storage.Receiver, template *storage.Template, owner uuid.UUID, vars storage.RenderVars) (string, error) {
+// suffix when the name is taken, by an in-flight placement OR by a
+// committed row. The row arm is the durable one: a row whose bytes are
+// still staged (a failed move, a crash before the move) still owns its
+// name, so a later upload must never resolve onto it. The bytes move
+// there only after the rows commit (MoveIntoPlace).
+func (s *server) resolveSealedPart(ctx context.Context, receiver *storage.Receiver, template *storage.Template, owner uuid.UUID, vars storage.RenderVars) (string, error) {
 	rendered, err := template.Render(vars)
 	if err != nil {
 		return "", fmt.Errorf("render storage template: %w", err)
 	}
-	return receiver.ResolveTarget(owner.String(), rendered, vars.Ext)
+	return receiver.ResolveTarget(ctx, owner.String(), rendered, vars.Ext, func(ctx context.Context, relPath string) (bool, error) {
+		return s.queries.AssetPathTaken(ctx, relPath)
+	})
 }
 
 // uploadTemplate loads the instance's storage template, compiled
@@ -739,7 +744,7 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 		LensModel: photo.header.LensModel,
 		AssetID:   photoID.String(),
 	}
-	relPath, err := resolveSealedPart(photo.receiver, template, owner, photoVars)
+	relPath, err := s.resolveSealedPart(ctx, photo.receiver, template, owner, photoVars)
 	if err != nil {
 		discardUpload(photo, video)
 		return dbgen.Asset{}, "", nil, fmt.Errorf("resolve photo path: %w", err)
@@ -753,7 +758,7 @@ func (s *server) insertUpload(r *http.Request, owner uuid.UUID, form uploadForm,
 			TakenAt:  takenAt,
 			AssetID:  uuid.UUID(videoID.Bytes).String(),
 		}
-		relPath, err := resolveSealedPart(video.receiver, template, owner, videoVars)
+		relPath, err := s.resolveSealedPart(ctx, video.receiver, template, owner, videoVars)
 		if err != nil {
 			discardUpload(photo, video)
 			return dbgen.Asset{}, "", nil, fmt.Errorf("resolve live photo video path: %w", err)

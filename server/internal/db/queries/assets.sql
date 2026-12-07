@@ -28,6 +28,18 @@ INSERT INTO assets (
 )
 RETURNING *;
 
+-- name: AssetPathTaken :one
+-- The durable occupancy check of a placement: whether any row already
+-- names this stored path. The upload resolver's in-flight claim is
+-- process-local and dies with the process (or with a failed move), but
+-- a committed row outlives both -- and a row whose move did not land
+-- still owns its name, because the boot recovery will land its bytes
+-- there. Without this read, a renderer colliding a moment after such a
+-- failure would resolve the same name and its move would put different
+-- bytes under the first row's path. Trashed rows count too: a restore
+-- returns them to the same name.
+SELECT EXISTS (SELECT 1 FROM assets WHERE file_path = sqlc.arg('file_path')) AS taken;
+
 -- name: CreateAdoptedAsset :one
 -- The originals-adoption insert: the row a boot rebuild gives back to a
 -- file in the originals tree that no blob row names. The COLUMN SET is
