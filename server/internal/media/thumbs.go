@@ -159,7 +159,7 @@ func GenerateThumbnailsWithOptions(originalPath, assetID string, opts DeriveOpti
 		return "", fmt.Errorf("start libvips: %w", err)
 	}
 
-	image, err := vips.NewImageFromFile(originalPath)
+	image, err := openImage(originalPath)
 	if err != nil {
 		return "", fmt.Errorf("decode %s: %w", originalPath, err)
 	}
@@ -276,7 +276,7 @@ func ImageDimensions(path string) (int, int, error) {
 	if err := vips.Startup(nil); err != nil {
 		return 0, 0, fmt.Errorf("start libvips: %w", err)
 	}
-	ref, err := vips.NewImageFromFile(path)
+	ref, err := openImage(path)
 	if err != nil {
 		return 0, 0, fmt.Errorf("decode %s: %w", path, err)
 	}
@@ -303,7 +303,7 @@ func FaceCropThumbnail(viewPath string, bboxX, bboxY, bboxW, bboxH int) ([]byte,
 		return nil, fmt.Errorf("start libvips: %w", err)
 	}
 
-	image, err := vips.NewImageFromFile(viewPath)
+	image, err := openImage(viewPath)
 	if err != nil {
 		return nil, fmt.Errorf("decode %s: %w", viewPath, err)
 	}
@@ -338,7 +338,7 @@ func ImageAverageColor(path string) (float64, float64, float64, error) {
 	if err := vips.Startup(nil); err != nil {
 		return 0, 0, 0, fmt.Errorf("start libvips: %w", err)
 	}
-	ref, err := vips.NewImageFromFile(path)
+	ref, err := openImage(path)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("decode %s: %w", path, err)
 	}
