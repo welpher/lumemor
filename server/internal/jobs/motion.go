@@ -218,14 +218,22 @@ func extractBinaryTag(ctx context.Context, path, tag string) ([]byte, error) {
 	}
 	cmd.WaitDelay = 5 * time.Second
 
-	out, err := cmd.Output()
+	// The binary tag's bytes ride the same bounded capture as the
+	// JSON arm: a tag whose declared length is a lie must fail the
+	// job, not grow the process.
+	out := &cappedBuffer{limit: maxToolStdout, onOverflow: cancel}
+	cmd.Stdout = out
+	err := cmd.Run()
+	if out.overflow {
+		return nil, fmt.Errorf("exiftool wrote more than the %d byte output limit for tag %s", maxToolStdout, tag)
+	}
 	if runCtx.Err() != nil {
 		return nil, fmt.Errorf("exiftool exceeded its %s budget and its process group was killed: %w", exiftoolTimeout, runCtx.Err())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read binary tag %s: %w: %s", tag, err, stderrOf(err))
 	}
-	return out, nil
+	return out.buf.Bytes(), nil
 }
 
 // applyMotionPhoto runs the extraction for one still inside the
