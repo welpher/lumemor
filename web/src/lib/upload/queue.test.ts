@@ -243,6 +243,24 @@ test('a created answer waits for the SSE ready event; duplicate completes immedi
 	expect(eventBox.listeners).toHaveLength(0);
 });
 
+test('reset aborts the in-flight uploads and drops every row with the session', () => {
+	const rig = buildQueue();
+	rig.queue.enqueueFiles([photoFile('one.jpg'), photoFile('two.jpg'), photoFile('three.jpg')]);
+	const inFlight = xhrsOf(rig);
+	expect(inFlight).toHaveLength(3); // every row is in flight
+	expect(rig.queue.items()).toHaveLength(3);
+
+	rig.queue.reset();
+
+	// Every in-flight upload was aborted, and every row is gone: the
+	// filename of the account that left must not outlive its session.
+	expect(inFlight.every((xhr) => xhr.aborted)).toBe(true);
+	expect(rig.queue.items()).toHaveLength(0);
+	expect(rig.queue.conflictItemId()).toBeNull();
+	// The event subscription the queue opened goes with it.
+	expect(eventBox.listeners).toHaveLength(0);
+});
+
 // The created/duplicate split reads the response body's `state`, not
 // the status code: every success answers 200, so the number no longer
 // discriminates a fresh asset (still processing) from a live one

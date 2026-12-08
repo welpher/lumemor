@@ -199,6 +199,9 @@ export type UploadQueue = {
 	retry: (itemId: string) => void;
 	/** Remove one row, aborting an in-flight upload first. */
 	dismiss: (itemId: string) => void;
+	/** Drop every row and the open dialog: the session that owned them
+	 * ended, and their filenames must not outlive it. */
+	reset: () => void;
 };
 
 /** Build one isolated queue (tests inject the transport stubs; the
@@ -296,6 +299,24 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 		} catch {
 			return { ok: false, errorKey: 'internal', body: null };
 		}
+	}
+
+	/** The session boundary: abort every in-flight upload, drop every
+	 * row and the dialog. Rows carry filenames and progress of the
+	 * account that just left; the next account must not see them. */
+	function reset(): void {
+		for (const xhr of inFlight.values()) {
+			try {
+				xhr.abort();
+			} catch {
+				// Already settled; nothing to stop.
+			}
+		}
+		inFlight.clear();
+		items = [];
+		conflictItem = null;
+		conflictErrorKey = '';
+		releaseEventSubscription();
 	}
 
 	function patch(itemId: string, changes: Partial<UploadItem>): void {
@@ -565,7 +586,8 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 			patch(itemId, { state: 'queued', errorKey: '', progress: 0 });
 			pump();
 		},
-		dismiss
+		dismiss,
+		reset
 	};
 }
 
@@ -608,3 +630,4 @@ export const resolveUploadByRestore = singleton.resolveByRestore;
 export const resolveUploadBySaveAs = singleton.resolveBySaveAs;
 export const retryUpload = singleton.retry;
 export const dismissUpload = singleton.dismiss;
+export const resetUploadQueue = singleton.reset;

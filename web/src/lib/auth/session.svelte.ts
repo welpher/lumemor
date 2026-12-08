@@ -90,6 +90,19 @@ function markUnauthenticated(): void {
 	status = 'unauthenticated';
 	entries = [];
 	identity = null;
+	resetHook?.();
+	// The module-scoped client state (the wall snapshot, the upload
+	// queue) belongs to the account that just left. The hook is
+	// registered once by reset-client-state.ts, which imports the
+	// modules this file must not (the queue imports forceLogout).
+}
+
+/** The one hook the session boundary fires: see markUnauthenticated. */
+let resetHook: (() => void) | null = null;
+
+/** Register (or clear) the session-boundary reset. */
+export function setSessionResetHook(hook: (() => void) | null): void {
+	resetHook = hook;
 }
 
 /**
