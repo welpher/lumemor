@@ -37,7 +37,19 @@ export function publishWallItems(next: readonly TimelineItem[]): void {
 	items = [...next];
 }
 
-/** Drop the snapshot (tests reset between cases). */
+/**
+ * Replace one snapshot item's fields. The viewer uses it for the
+ * favorite toggle: favorites publish no SSE event, so the snapshot is
+ * the only place the wall can learn the new value -- without this
+ * write, the next viewer entry re-seeds the old flag and the heart
+ * silently reverts.
+ */
+export function patchWallItem(id: string, patch: Partial<TimelineItem>): void {
+	items = items.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry));
+}
+
+/** Drop the snapshot (tests reset between cases, and the session
+ * boundary drops it for real -- it belongs to the account that left). */
 export function clearWallItems(): void {
 	items = [];
 }

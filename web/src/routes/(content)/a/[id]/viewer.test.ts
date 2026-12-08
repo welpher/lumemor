@@ -792,8 +792,11 @@ test('a successful favorite batch flips the bar label (per-user state, no events
 	// The exact single-id batch body.
 	const init = requestOf(fetchMock, 'POST', '/api/v1/assets/batch');
 	expect(JSON.parse(String(init?.body))).toEqual({ action: 'favorite', ids: ['a2'] });
-	// The optimistic flag is the final state (favorites are silent).
+	// The optimistic flag is the final state (favorites are silent) --
+	// and the snapshot carries it, so the next viewer entry seeds the
+	// new value instead of reverting the heart.
 	expect(() => barButton('Unfavorite')).not.toThrow();
+	expect(wallItems().find((entry) => entry.id === 'a2')?.isFavorite).toBe(true);
 	unmount(app);
 	flushSync();
 });

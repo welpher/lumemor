@@ -100,7 +100,7 @@
 	import AddTagDialog from '$lib/tags/AddTagDialog.svelte';
 	import { toast } from '$lib/components/toast.svelte';
 	import { resolveErrorText } from '$lib/i18n/errors';
-	import { wallItems, publishWallItems } from '$lib/timeline/wall-sequence.svelte';
+	import { wallItems, publishWallItems, patchWallItem } from '$lib/timeline/wall-sequence.svelte';
 	import type { BatchAction } from '$lib/api/timeline';
 	import {
 		fetchAssetDetail,
@@ -1217,6 +1217,13 @@
 		const outcome = await runAssetBatch(action, [current.id]);
 		busy = false;
 		if (outcome.ok) {
+			if (action === 'favorite' || action === 'unfavorite') {
+				// Favorites publish no SSE event, so the snapshot is the
+				// only place the wall can learn the new value: without
+				// this write the next viewer entry re-seeds the old flag
+				// and the heart silently reverts.
+				patchWallItem(current.id, { isFavorite: action === 'favorite' });
+			}
 			if (action === 'trash') {
 				// The delete's landing echo: the copy left the library,
 				// and the content may live on (a directory album's
