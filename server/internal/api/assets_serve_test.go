@@ -70,6 +70,28 @@ func (e *assetEnv) writeDerivedFile(t *testing.T, path string, content []byte) {
 // after it completed (the refinements the jobs wrote surfaced through
 // the joined row). The row updates mirror what the metadata and
 // thumbnail jobs write; their behavior is pinned in the jobs package.
+// TestUniqueEntryNameStripsPathParts pins the archive member's name:
+// the upload's display name is client-supplied, and a member carrying
+// "../" or an absolute path is a zip-slip for whoever extracts the
+// download. Only the base name survives; emptiness falls back to
+// "asset".
+func TestUniqueEntryNameStripsPathParts(t *testing.T) {
+	cases := map[string]string{
+		"../../.ssh/authorized_keys": "authorized_keys",
+		"/etc/passwd":                "passwd",
+		"..\\..\\windows\\evil.exe":  "evil.exe",
+		"..":                         "asset",
+		"":                           "asset",
+		"IMG_0001.jpg":               "IMG_0001.jpg",
+	}
+	for name, want := range cases {
+		used := map[string]bool{}
+		if got := uniqueEntryName(name, used); got != want {
+			t.Errorf("uniqueEntryName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestGetAssetDetail(t *testing.T) {
 	env := newAssetEnv(t, testUploadLimit)
 	payload := jpegFixture(t)
