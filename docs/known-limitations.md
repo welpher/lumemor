@@ -11,9 +11,10 @@ other's photos, so multi-tenancy is out of scope by design.
 
 ## The mobile app is separate
 
-This repository holds the server and the web app. The mobile app is not
-part of it and has not been released; the OpenAPI contract in
-[`openapi/lumemor.yaml`](../openapi/lumemor.yaml) is the integration point.
+The mobile app ships in this repository too (`mobile/`, Flutter; its
+gates run in `.github/workflows/mobile.yml`) and has not been released.
+The OpenAPI contract in [`openapi/lumemor.yaml`](../openapi/lumemor.yaml)
+is the integration point for both clients.
 
 ## AI features are optional and need a download
 
