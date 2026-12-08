@@ -18,6 +18,7 @@ import '../shell/bottom_sheet.dart';
 import '../shell/toast.dart';
 import '../people/person_detail_page.dart';
 import '../timeline/gradients.dart';
+import 'favorite_state.dart';
 import 'live_video.dart';
 
 /// The viewer (§7.9): full screen, no tab bar, the media contained and the
@@ -67,7 +68,13 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
   late int _index = widget.assets.isEmpty
       ? 0
       : widget.initialIndex.clamp(0, widget.assets.length - 1);
-  late bool _favorite = _asset.isFavorite;
+  /// The heart's flag: this session's own edit first, the timeline
+  /// payload's value otherwise (see favorite_state.dart).
+  late bool _favorite = _favoriteOf(_asset);
+
+  bool _favoriteOf(PhotoAsset asset) => ref
+      .read(favoriteOverridesProvider.notifier)
+      .flagOf(asset.id, asset.isFavorite);
 
   /// The drag's live offset (finger-following) and the settle animation that
   /// carries it to 0 or to one page over.
@@ -158,7 +165,7 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
         setState(() {
           _index += forward ? 1 : -1;
           _dx = 0;
-          _favorite = _asset.isFavorite;
+          _favorite = _favoriteOf(_asset);
         });
         _stopMotion(reset: true);
       },
@@ -232,11 +239,16 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
 
   Future<void> _toggleFavorite() async {
     final next = !_favorite;
+    final assetId = _asset.id;
     setState(() => _favorite = next);
     try {
       await ref
           .read(viewerRepositoryProvider)
-          .setFavorite(_asset.id, favorite: next);
+          .setFavorite(assetId, favorite: next);
+      // The edit outlives this visit: the payload still says the old
+      // value, so the next seed (a swipe back, a re-entry) must consult
+      // the override.
+      ref.read(favoriteOverridesProvider.notifier).set(assetId, next);
     } catch (_) {
       if (!mounted) return;
       setState(() => _favorite = !next);

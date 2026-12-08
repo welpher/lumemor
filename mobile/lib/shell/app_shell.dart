@@ -8,6 +8,7 @@ import '../me/me_page.dart';
 import '../people/people_page.dart';
 import '../repository/timeline_repository.dart';
 import '../timeline/selection.dart';
+import '../viewer/favorite_state.dart';
 import '../timeline/header_actions.dart';
 import '../timeline/timeline_page.dart';
 import 'adaptive.dart';
@@ -54,6 +55,15 @@ class _LumemorShellState extends ConsumerState<LumemorShell> {
     }
     if (!mounted) return;
     ref.read(selectionProvider.notifier).clear();
+    if (action == 'favorite') {
+      // The timeline payload still carries the old flags; the session's
+      // own edits are what the viewer seeds from, so the bar's favourite
+      // must record them too (see viewer/favorite_state.dart).
+      final overrides = ref.read(favoriteOverridesProvider.notifier);
+      for (final id in ids) {
+        overrides.set(id, true);
+      }
+    }
     final message = switch (action) {
       'favorite' => context.t('mobile_favorite_done', {'count': ids.length}),
       'archive' => context.t('archive_done', {'count': ids.length}),
