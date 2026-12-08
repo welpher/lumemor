@@ -38,6 +38,7 @@ const eventBox = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/events', () => ({
+	subscribeWallResync: () => () => undefined,
 	subscribeAssetEvents: (listener: (event: { name: string; assetId: string }) => void) => {
 		eventBox.listeners.push(listener);
 		return () => {
@@ -259,6 +260,20 @@ test('reset aborts the in-flight uploads and drops every row with the session', 
 	expect(rig.queue.conflictItemId()).toBeNull();
 	// The event subscription the queue opened goes with it.
 	expect(eventBox.listeners).toHaveLength(0);
+});
+
+test('a ready that beats the upload response completes the row', () => {
+	const rig = buildQueue();
+	rig.queue.enqueueFiles([photoFile('fast.jpg')]);
+	const [xhr] = xhrsOf(rig) as [StubXHR];
+
+	// The pipeline finished before the browser saw the response: the
+	// row has no asset id yet, so the event must be remembered and
+	// consumed when the response lands.
+	eventBox.emit('asset.ready', 'asset-fast');
+	xhr.answer(200, assetBody('asset-fast', 'created'));
+
+	expect(rig.queue.items()[0]?.state).toBe('done');
 });
 
 // The created/duplicate split reads the response body's `state`, not
