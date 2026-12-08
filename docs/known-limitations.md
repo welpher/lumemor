@@ -16,6 +16,14 @@ gates run in `.github/workflows/mobile.yml`) and has not been released.
 The OpenAPI contract in [`openapi/lumemor.yaml`](../openapi/lumemor.yaml)
 is the integration point for both clients.
 
+## Model loading runs in-process
+
+A custom model is digest-pinned and admin-uploaded, but the ONNX runtime
+loads it inside the server process: a malformed model that still matches
+its pin can terminate the process instead of failing the probe. Running
+inference behind a process boundary is the honest fix and is not
+scheduled.
+
 ## AI features are optional and need a download
 
 Faces, semantic search and OCR run locally, but the model weights are not
