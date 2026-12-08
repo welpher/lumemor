@@ -286,6 +286,15 @@ const ALBUM_EVENT_NAMES: readonly AlbumEventName[] = [
 ];
 
 const assetListeners = new Set<AssetEventListener>();
+
+// The reconnect listeners: a wall refetches on them. The server's
+// replay ring is five minutes, so a laptop sleep or a long drop skips
+// events outright; the browser's own retry only says "connected
+// again", and only the page can re-read its data.
+const reconnectListeners = new Set<() => void>();
+// Whether the stream has been open before on this connection: the
+// first open is a page load, not a gap.
+let everOpened = false;
 const jobListeners = new Set<JobEventListener>();
 const personListeners = new Set<PersonEventListener>();
 const faceListeners = new Set<FaceEventListener>();
@@ -559,6 +568,12 @@ function connect(): void {
 	markStreamConnecting();
 	source.onopen = () => {
 		markStreamOpen();
+		if (everOpened) {
+			for (const listener of reconnectListeners) {
+				listener();
+			}
+		}
+		everOpened = true;
 	};
 	source.onerror = () => {
 		markStreamDown();
@@ -629,12 +644,20 @@ function connect(): void {
 function disconnect(): void {
 	source?.close();
 	source = null;
+	everOpened = false;
 	markStreamClosed();
 }
 
 /** The number of subscribers across all event kinds. */
 function subscriberCount(): number {
-	return assetListeners.size + jobListeners.size + personListeners.size + faceListeners.size + albumListeners.size;
+	return (
+		assetListeners.size +
+		jobListeners.size +
+		personListeners.size +
+		faceListeners.size +
+		albumListeners.size +
+		reconnectListeners.size
+	);
 }
 
 /**
@@ -643,6 +666,34 @@ function subscriberCount(): number {
  * subscriber of any kind unsubscribes, so a route leaving the DOM
  * never leaves a dangling connection behind.
  */
+/**
+ * Subscribe to stream re-connects: the browser reopened the
+ * EventSource after a gap whose events are already lost (the server's
+ * replay ring is five minutes). A wall answers by restarting its walk
+ * -- the only way its tiles can converge on deletions and archives it
+ * never heard about. Returns the unsubscribe function; the connection
+ * is refcounted with every other subscription kind.
+ */
+export function subscribeStreamReconnects(listener: () => void): () => void {
+	reconnectListeners.add(listener);
+	connect();
+	return () => {
+		reconnectListeners.delete(listener);
+		if (subscriberCount() === 0) {
+			disconnect();
+		}
+	};
+}
+
+/** One call for the wall surfaces: restart the walk and re-read its
+ * first page. The client's own guards collapse a burst of reconnects. */
+export function subscribeWallResync(wall: { reset: () => void; loadMore: () => Promise<void> }): () => void {
+	return subscribeStreamReconnects(() => {
+		wall.reset();
+		void wall.loadMore();
+	});
+}
+
 export function subscribeAssetEvents(listener: AssetEventListener): () => void {
 	assetListeners.add(listener);
 	connect();

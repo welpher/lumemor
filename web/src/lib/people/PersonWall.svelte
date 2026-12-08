@@ -23,7 +23,7 @@
 	import { _ } from 'svelte-i18n';
 	import { untrack } from 'svelte';
 	import { createTimelineClient, type BatchAction } from '$lib/api/timeline';
-	import { subscribeAssetEvents } from '$lib/events';
+	import { subscribeAssetEvents, subscribeWallResync } from '$lib/events';
 	import { resolveErrorText } from '$lib/i18n/errors';
 	import { publishWallItems } from '$lib/timeline/wall-sequence.svelte';
 	import Wall from '$lib/timeline/Wall.svelte';
@@ -84,6 +84,7 @@
 		const unsubscribe = subscribeAssetEvents((event) => {
 			void wall.applyEvent(event);
 		});
+		const unsubscribeResync = subscribeWallResync(wall);
 
 		let observer: IntersectionObserver | undefined;
 		if (observerAvailable && sentinel !== undefined) {
@@ -102,6 +103,7 @@
 		return () => {
 			observer?.disconnect();
 			unsubscribe();
+			unsubscribeResync();
 		};
 	});
 </script>

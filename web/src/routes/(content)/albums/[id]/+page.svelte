@@ -120,7 +120,7 @@
 		type AlbumDetail
 	} from '$lib/api/albums';
 	import { createTimelineClient, type BatchAction, type TimelineItem } from '$lib/api/timeline';
-	import { subscribeAlbumEvents, subscribeAssetEvents, subscribeJobEvents } from '$lib/events';
+	import { subscribeAlbumEvents, subscribeAssetEvents, subscribeJobEvents, subscribeWallResync } from '$lib/events';
 	import { resolveErrorText } from '$lib/i18n/errors';
 	import { publishWallItems } from '$lib/timeline/wall-sequence.svelte';
 	import Wall from '$lib/timeline/Wall.svelte';
@@ -676,6 +676,7 @@
 		const unsubscribe = subscribeAssetEvents((event) => {
 			void wall.applyEvent(event);
 		});
+		const unsubscribeResync = subscribeWallResync(wall);
 
 		let observer: IntersectionObserver | undefined;
 		if (observerAvailable && sentinel !== undefined) {
@@ -694,6 +695,7 @@
 		return () => {
 			observer?.disconnect();
 			unsubscribe();
+			unsubscribeResync();
 		};
 	});
 </script>

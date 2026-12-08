@@ -24,6 +24,7 @@ const { gotoMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/events', () => ({
+	subscribeWallResync: () => () => undefined,
 	subscribeJobEvents: (listener: (event: unknown) => void) => {
 		handlers.push(listener);
 		return () => {

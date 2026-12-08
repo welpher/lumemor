@@ -19,7 +19,7 @@
 	import { untrack } from 'svelte';
 	import { createTimelineClient } from '$lib/api/timeline';
 	import type { PlaceSummary } from '$lib/api/places';
-	import { subscribeAssetEvents } from '$lib/events';
+	import { subscribeAssetEvents, subscribeWallResync } from '$lib/events';
 	import { resolveErrorText } from '$lib/i18n/errors';
 	import { publishWallItems } from '$lib/timeline/wall-sequence.svelte';
 	import Wall from '$lib/timeline/Wall.svelte';
@@ -64,7 +64,11 @@
 		const unsubscribe = subscribeAssetEvents((event) => {
 			void wall.applyEvent(event);
 		});
-		return unsubscribe;
+		const unsubscribeResync = subscribeWallResync(wall);
+		return () => {
+			unsubscribe();
+			unsubscribeResync();
+		};
 	});
 </script>
 

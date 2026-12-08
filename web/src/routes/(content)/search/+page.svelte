@@ -51,7 +51,7 @@
 	import { addTagAssets, createTag, listTags, type TagSummary } from '$lib/api/tags';
 	import type { BatchAction, BatchOutcome } from '$lib/api/timeline';
 	import { resolveErrorText } from '$lib/i18n/errors';
-	import { subscribeAssetEvents } from '$lib/events';
+	import { subscribeAssetEvents, subscribeWallResync } from '$lib/events';
 	import { publishWallItems } from '$lib/timeline/wall-sequence.svelte';
 	import FlatWall from '$lib/timeline/FlatWall.svelte';
 	import CountLabel from '$lib/components/CountLabel.svelte';
@@ -303,6 +303,7 @@
 		const unsubscribe = subscribeAssetEvents((event) => {
 			search.applyEvent(event);
 		});
+		const unsubscribeResync = subscribeWallResync(search);
 
 		let observer: IntersectionObserver | undefined;
 		if (observerAvailable && sentinel !== undefined) {
@@ -321,6 +322,7 @@
 		return () => {
 			observer?.disconnect();
 			unsubscribe();
+			unsubscribeResync();
 		};
 	});
 </script>

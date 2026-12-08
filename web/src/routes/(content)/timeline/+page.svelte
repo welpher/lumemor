@@ -52,7 +52,7 @@
 	import { createTimelineClient, type BatchAction, type BatchOutcome } from '$lib/api/timeline';
 	import { addTagAssets, createTag, listTags, type TagSummary } from '$lib/api/tags';
 	import { resolveErrorText } from '$lib/i18n/errors';
-	import { subscribeAlbumEvents, subscribeAssetEvents } from '$lib/events';
+	import { subscribeAlbumEvents, subscribeAssetEvents, subscribeWallResync } from '$lib/events';
 	import { publishWallItems } from '$lib/timeline/wall-sequence.svelte';
 	import Wall from '$lib/timeline/Wall.svelte';
 	import StateCard from '$lib/components/StateCard.svelte';
@@ -245,6 +245,7 @@
 		const unsubscribeAssets = subscribeAssetEvents((event) => {
 			void timeline.applyEvent(event);
 		});
+		const unsubscribeResync = subscribeWallResync(timeline);
 
 		// The album events that can move the union's membership arms:
 		// a share granted to the caller or revoked, an album deleted,
@@ -280,6 +281,7 @@
 		return () => {
 			observer?.disconnect();
 			unsubscribeAssets();
+			unsubscribeResync();
 			unsubscribeAlbums();
 		};
 	});

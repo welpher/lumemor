@@ -31,6 +31,7 @@ vi.mock('$lib/events', () => ({
 			}
 		};
 	},
+	subscribeWallResync: () => () => undefined,
 	subscribeAssetEvents: (listener: (event: unknown) => void) => {
 		assetHandlers.push(listener);
 		return () => {

@@ -30,6 +30,7 @@ const { pageState, handlers, gotoMock } = vi.hoisted(() => ({
 vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('$app/navigation', () => ({ goto: gotoMock }));
 vi.mock('$lib/events', () => ({
+	subscribeWallResync: () => () => undefined,
 	subscribeAssetEvents: (listener: (event: unknown) => void) => {
 		handlers.push(listener);
 		return () => {
