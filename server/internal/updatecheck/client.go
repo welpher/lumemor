@@ -179,6 +179,25 @@ func refuseInternalHost(ctx context.Context, endpoint *url.URL) error {
 	return nil
 }
 
+// nonPublicIPv4 is the CIDR table the ad-hoc branches above do not
+// spell out; parsed once at boot, refused by publicIP.
+var nonPublicIPv4 = []*net.IPNet{
+	mustCIDR("0.0.0.0/8"),
+	mustCIDR("198.18.0.0/15"),
+	mustCIDR("192.0.2.0/24"),
+	mustCIDR("198.51.100.0/24"),
+	mustCIDR("203.0.113.0/24"),
+	mustCIDR("240.0.0.0/4"),
+}
+
+func mustCIDR(text string) *net.IPNet {
+	_, block, err := net.ParseCIDR(text)
+	if err != nil {
+		panic("updatecheck: bad non-public CIDR " + text)
+	}
+	return block
+}
+
 // publicIP reports whether ip is a public unicast address -- the
 // complement of every range a self-hosted instance must never be
 // steered at by a configured URL.
@@ -197,6 +216,16 @@ func publicIP(ip net.IP) bool {
 		// 192.0.0.0/24: IETF protocol assignments.
 		if v4[0] == 192 && v4[1] == 0 && v4[2] == 0 {
 			return false
+		}
+		// The ranges the dial guard must also refuse: 0.0.0.0/8 (this
+		// network), 198.18.0.0/15 (benchmarking), the TEST-NET blocks
+		// (documentation) and 240.0.0.0/4 (reserved/limited
+		// broadcast). A release-check endpoint naming one of these is
+		// a probe of the local or a never-routable service.
+		for _, block := range nonPublicIPv4 {
+			if block.Contains(v4) {
+				return false
+			}
 		}
 		return true
 	}
