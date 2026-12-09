@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -22,7 +21,6 @@ import (
 type recoveryEnv struct {
 	dataDir   string
 	staging   string
-	mu        sync.Mutex
 	rows      map[uuid.UUID]UploadRow
 	failWith  error
 	lookupHit int
@@ -32,15 +30,6 @@ func newRecoveryEnv(t *testing.T) *recoveryEnv {
 	t.Helper()
 	dataDir, staging := setupLayout(t)
 	return &recoveryEnv{dataDir: dataDir, staging: staging, rows: map[uuid.UUID]UploadRow{}}
-}
-
-// committed registers a row for the asset and answers the final path
-// its bytes belong at, creating nothing.
-func (e *recoveryEnv) committed(t *testing.T, filePath, checksum string) uuid.UUID {
-	t.Helper()
-	assetID := uuid.Must(uuid.NewV7())
-	e.rows[assetID] = UploadRow{FilePath: filePath, Checksum: checksum}
-	return assetID
 }
 
 // stage writes bytes at the staging name of an asset id and answers

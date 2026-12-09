@@ -1313,13 +1313,6 @@ func normalizeExtension(name string) string {
 	return strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 }
 
-// uploadStagingDir is the directory the upload receiver stages into:
-// data/upload, outside the originals tree, so nothing enters the tree
-// before its row commits.
-func (s *server) uploadStagingDir() string {
-	return storage.StagingDir(s.dataDir)
-}
-
 // writeValidationError answers the 400 validation envelope with the
 // offending field names.
 func (s *server) writeValidationError(w http.ResponseWriter, message string, fields []string) {
