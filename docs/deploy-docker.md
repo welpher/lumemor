@@ -49,7 +49,7 @@ services:
       start_period: 5s
 
   lumemor:
-    image: ghcr.io/welpher/lumemor:latest   # or pin: ghcr.io/welpher/lumemor:v0.1.0-alpha.1
+    image: ghcr.io/welpher/lumemor:latest   # pin a published v* tag in production
     ports:
       - "8244:8244"
     volumes:
@@ -74,8 +74,8 @@ missing bind-mount source as root, which the server could not write
 into. After the first `mkdir -p ./lumemor`:
 
 ```sh
-docker run --rm -u 0 -v ./lumemor:/var/lib/lumemor \
-    ghcr.io/welpher/lumemor:latest chown -R 10001:10001 /var/lib/lumemor
+docker run --rm -u 0 --entrypoint /bin/chown -v ./lumemor:/var/lib/lumemor \
+    ghcr.io/welpher/lumemor:latest -R 10001:10001 /var/lib/lumemor
 ```
 
 (macOS and rootless-docker runtimes map the mount permissively and
@@ -84,9 +84,11 @@ need nothing.)
 ### First run
 
 Open `http://<host>:8244` — the first-run wizard creates the
-administrator account, and the first login lands on the model
-management page: downloading the default AI model set (~350 MB) is one
-click. Restricted networks set the HuggingFace domain mirror first:
+administrator account and the first login lands on the timeline. The
+AI features are optional and start off: the admin pages' model manager
+(Settings -> Models) downloads the default model set (~350 MB) in one
+click, and the features that need a model begin working once it
+lands. Restricted networks set the HuggingFace domain mirror first:
 
 ```yaml
     environment:

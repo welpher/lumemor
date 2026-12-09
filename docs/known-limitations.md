@@ -11,9 +11,18 @@ other's photos, so multi-tenancy is out of scope by design.
 
 ## The mobile app is separate
 
-This repository holds the server and the web app. The mobile app is not
-part of it and has not been released; the OpenAPI contract in
-[`openapi/lumemor.yaml`](../openapi/lumemor.yaml) is the integration point.
+The mobile app ships in this repository too (`mobile/`, Flutter; its
+gates run in `.github/workflows/mobile.yml`) and has not been released.
+The OpenAPI contract in [`openapi/lumemor.yaml`](../openapi/lumemor.yaml)
+is the integration point for both clients.
+
+## Model loading runs in-process
+
+A custom model is digest-pinned and admin-uploaded, but the ONNX runtime
+loads it inside the server process: a malformed model that still matches
+its pin can terminate the process instead of failing the probe. Running
+inference behind a process boundary is the honest fix and is not
+scheduled.
 
 ## AI features are optional and need a download
 

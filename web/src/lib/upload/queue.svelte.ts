@@ -217,6 +217,12 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 	// The SSE half: subscribed from the first enqueue, released when
 	// the queue drains.
 	let unsubscribeEvents: (() => void) | null = null;
+	// The ready events that arrived before their upload's response: a
+	// small file's pipeline can finish before xhr.onload, and the row has
+	// no asset id to match on until the body lands. Bounded (recent
+	// uploads only) and consumed by settleUpload.
+	const readyArrived = new Set<string>();
+	const readyArrivedLimit = 64;
 
 	function ensureEventSubscription(): void {
 		if (unsubscribeEvents === null) {
@@ -232,6 +238,13 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 	}
 
 	function handleAssetEvent(event: { name: string; assetId: string }): void {
+		if (event.name === 'asset.ready') {
+			readyArrived.add(event.assetId);
+			if (readyArrived.size > readyArrivedLimit) {
+				const oldest = readyArrived.values().next().value;
+				if (oldest !== undefined) readyArrived.delete(oldest);
+			}
+		}
 		let released = false;
 		items = items.flatMap((item) => {
 			if (item.asset === null || item.asset.id !== event.assetId) {
@@ -439,8 +452,12 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 			// lives on the detail, not here) -- wait for the SSE ready
 			// event. `duplicate` means an identical LIVE asset exists,
 			// ready by definition -- done.
+			// A ready event may have beaten this response (see
+			// readyArrived): the row opens done instead of waiting for an
+			// event that already fired.
+			const beatTheResponse = asset.state === 'created' && readyArrived.delete(asset.id);
 			patch(itemId, {
-				state: asset.state === 'created' ? 'processing' : 'done',
+				state: asset.state === 'created' && !beatTheResponse ? 'processing' : 'done',
 				errorKey: '',
 				progress: 1,
 				asset: body as UploadAsset

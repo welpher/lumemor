@@ -928,6 +928,26 @@ describe('batch runner', () => {
 		expect(get(timeline).items.map((i) => i.id)).toEqual(['a1', 'a3']);
 	});
 
+	test('an album wall keeps the tile when a member is archived', async () => {
+		const timeline = createTimelineClient({
+			albumId: 'al1',
+			fetcher: vi.fn(async (input: RequestInfo | URL) => {
+				if (String(input) === '/api/v1/assets/batch') {
+					return jsonResponse(200, { affected: 1, missing: [] });
+				}
+				return page(pageOneItems);
+			})
+		});
+		await timeline.loadMore();
+
+		const outcome = await timeline.runBatch('hide', ['a2']);
+		expect(outcome.ok).toBe(true);
+		// The container rule: an album keeps its archived members, so
+		// the tile stays and the SSE convergence only drops the
+		// archived mark -- removing it here made it pop back.
+		expect(get(timeline).items.map((i) => i.id)).toContain('a2');
+	});
+
 	test('a failed batch rolls the optimistic removal back at the sorted positions', async () => {
 		const timeline = clientWith((url) => {
 			if (url === '/api/v1/assets/batch') {

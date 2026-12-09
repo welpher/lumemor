@@ -192,16 +192,16 @@ export interface paths {
          *       `asset.deleted`
          *     - `album.created`, `album.updated`, `album.deleted`,
          *       `album.items-changed`, `album.shared`, `album.unshared`
-         *     - `auth.login_failed`
+         *     - `auth.login_failed`, `auth.password_changed`
          *     - `face.clustered`
          *     - `job.started`, `job.progress`, `job.finished`
          *     - `pairing.token_created`
          *     - `person.labeled`, `person.unlabeled`,
          *       `person.birthdate_updated`, `person.avatar_updated`,
-         *       `person.merged`, `person.face_moved`,
-         *       `person.face_clustered`, `person.face_detached`
+         *       `person.merged`, `person.deleted`, `person.face_moved`,
+         *       `person.face_clustered`, `person.face_detached`,
+         *       `person.face_box_updated`
          *     - `session.started`, `session.revoked`
-         *     - `server.settings-changed`
          *
          *     The `person.*` events report the people surface's label,
          *     entity-attribute (birth date, avatar), merge and face-write
@@ -909,9 +909,11 @@ export interface paths {
          *     album's `allowAppWrites` switch is on. An asset outside that
          *     rule answers 403 `ASSET_METADATA_READONLY` and nothing
          *     changes. A format with no standard capture-time field (PNG
-         *     and the like) answers 409 `ASSET_METADATA_UNSUPPORTED`; a
-         *     failed file write answers 500 `ASSET_METADATA_WRITE_FAILED`
-         *     with the original bytes and the row untouched.
+         *     and the like) answers 409 `ASSET_METADATA_UNSUPPORTED`; an
+         *     asset that changed while the edit ran answers 409
+         *     `ASSET_METADATA_WRITE_FAILED` with nothing written; a failed
+         *     file write answers 500 `ASSET_METADATA_WRITE_FAILED` with the
+         *     original bytes and the row untouched.
          *
          *     `latitude` and `longitude` are the manual location edit, and
          *     they ride together: the pair replaces the asset's location
@@ -941,10 +943,13 @@ export interface paths {
          * Serve a derived thumbnail, or a video's poster frame.
          * @description The static serving copy of the asset:
          *
-         *     - image assets: the AVIF thumbnail of the requested size --
+         *     - image assets: the derived thumbnail of the requested size --
          *       `tile` (fits the 250px timeline box), `view` (long edge
          *       capped at 1080px), `original` (the full-resolution
-         *       re-encode) -- served as `image/avif`;
+         *       re-encode, written only when the instance enabled full-size
+         *       derivatives -- off by default, so `original` otherwise answers
+         *       404 `ASSET_NOT_READY` forever) -- served as `image/avif`, or
+         *       `image/webp` when the instance's derivative format is webp;
          *     - video assets: the poster frame, whatever `size` says -- the
          *       poster (the first frame, scaled into the tile box) is the
          *       video's thumbnail, while the playable stream is the
@@ -11056,6 +11061,7 @@ export interface operations {
                 };
                 content: {
                     "image/avif": string;
+                    "image/webp": string;
                     "image/jpeg": string;
                 };
             };
@@ -11210,9 +11216,14 @@ export interface operations {
                 };
             };
             /**
-             * @description No asset with this id is visible to the caller: the id is
-             *     unknown or belongs to another account, and the two cases
-             *     are indistinguishable by design.
+             * @description Two answers with one status. No asset with this id is
+             *     visible to the caller -- the id is unknown or belongs to
+             *     another account, and the two cases are indistinguishable by
+             *     design (`ASSET_NOT_FOUND`). Or the asset exists and the
+             *     caller owns it, but its bytes are not on disk yet: the row
+             *     committed and the move is still staged, so the answer is
+             *     `ASSET_NOT_READY` -- the client waits for `asset.ready`
+             *     instead of treating the asset as gone.
              */
             404: {
                 headers: {

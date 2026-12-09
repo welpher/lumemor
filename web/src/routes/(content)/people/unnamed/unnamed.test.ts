@@ -20,6 +20,7 @@ const { personHandlers, faceHandlers } = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/events', () => ({
+	subscribeWallResync: () => () => undefined,
 	subscribePersonEvents: (listener: (event: unknown) => void) => {
 		personHandlers.push(listener);
 		return () => {

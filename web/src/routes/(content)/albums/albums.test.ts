@@ -31,6 +31,7 @@ const { handlers } = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/events', () => ({
+	subscribeWallResync: () => () => undefined,
 	subscribeAlbumEvents: (listener: (event: unknown) => void) => {
 		handlers.push(listener);
 		return () => {

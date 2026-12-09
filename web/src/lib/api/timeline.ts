@@ -846,6 +846,13 @@ export function createTimelineClient(options: TimelineClientOptions = {}): Timel
 			}
 			case 'hide':
 			case 'trash': {
+				if (action === 'hide' && albumId !== undefined) {
+					// An album keeps its archived members (the container
+					// rule): the tile stays and the SSE convergence drops
+					// the archived mark only. Removing it here is what made
+					// the tile vanish and pop back.
+					break;
+				}
 				// Live views lose the tiles immediately; the SSE events
 				// of the successful batch confirm the removal (no-op).
 				removeIds(ids);

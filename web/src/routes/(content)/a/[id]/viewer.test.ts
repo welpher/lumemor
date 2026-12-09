@@ -51,6 +51,7 @@ vi.mock('$app/navigation', () => ({
 	}
 }));
 vi.mock('$lib/events', () => ({
+	subscribeWallResync: () => () => undefined,
 	subscribeAssetEvents: (listener: (event: unknown) => void) => {
 		handlers.push(listener);
 		return () => {

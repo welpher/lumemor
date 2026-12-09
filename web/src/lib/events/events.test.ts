@@ -4,7 +4,8 @@ import {
 	subscribeAssetEvents,
 	subscribeFaceEvents,
 	subscribeJobEvents,
-	subscribePersonEvents
+	subscribePersonEvents,
+	subscribeWallResync
 } from './index';
 import { streamDownSince, streamStatus } from './connection.svelte';
 
@@ -93,6 +94,25 @@ test('the first subscriber opens the stream on the events path, the last closes 
 	expect(MockEventSource.instances[0]?.closed).toBe(false);
 	second();
 	expect(MockEventSource.instances[0]?.closed).toBe(true);
+});
+
+test('a reconnect resyncs the wall, the first open does not', () => {
+	const resyncs: string[] = [];
+	const unsubscribe = subscribeWallResync({
+		reset: () => resyncs.push('reset'),
+		loadMore: async () => undefined
+	});
+	const stream = MockEventSource.instances[0];
+
+	// The first open is the page load: the wall is already fresh.
+	stream?.open();
+	expect(resyncs).toEqual([]);
+
+	// The browser reconnected after a gap whose events are lost: the
+	// wall restarts its walk.
+	stream?.open();
+	expect(resyncs).toEqual(['reset']);
+	unsubscribe();
 });
 
 test('a second subscription after closing opens a fresh stream', () => {

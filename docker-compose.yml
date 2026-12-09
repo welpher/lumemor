@@ -82,8 +82,8 @@ services:
       # Rootless-docker and macOS desktop runtimes map the mount
       # permissively and need no preparation; a script that cannot
       # sudo can chown through the image itself instead:
-      # `docker run --rm -u 0 -v ./lumemor:/var/lib/lumemor <image>
-      #  chown -R 10001:10001 /var/lib/lumemor`.
+      # `docker run --rm -u 0 --entrypoint /bin/chown -v ./lumemor:/var/lib/lumemor
+      #  <image> -R 10001:10001 /var/lib/lumemor`.
       - ./lumemor:/var/lib/lumemor
       # The e2e source fixtures: the m3-albums
       # story and the acceptance chains create directory albums

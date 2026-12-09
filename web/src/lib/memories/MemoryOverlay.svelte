@@ -51,7 +51,7 @@
 		type AlbumSummary
 	} from '$lib/api/albums';
 	import { createTimelineClient } from '$lib/api/timeline';
-	import { subscribeAlbumEvents, subscribeAssetEvents } from '$lib/events';
+	import { subscribeAlbumEvents, subscribeAssetEvents, subscribeWallResync } from '$lib/events';
 	import { resolveErrorText } from '$lib/i18n/errors';
 	import { displayNameOf } from '$lib/identity';
 	import { toast } from '$lib/components/toast.svelte';
@@ -316,10 +316,12 @@
 		const unsubscribeAssets = subscribeAssetEvents((event) => {
 			void walk.applyEvent(event);
 		});
+		const unsubscribeResync = subscribeWallResync(walk);
 		return () => {
 			live = false;
 			unsubscribeAlbums();
 			unsubscribeAssets();
+			unsubscribeResync();
 		};
 	});
 

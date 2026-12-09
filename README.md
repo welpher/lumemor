@@ -25,7 +25,7 @@ A self-hosted photo & video library designed for families.
 | 🏠 **Family-first** | Multi-user, shared timeline, album-level permissions — designed for the whole family, not for sysadmins |
 | 🔒 **Privacy absolute** | Local-only ML inference; zero cloud calls, zero telemetry |
 | 📦 **Single container** | One Go binary (web UI embedded) + PostgreSQL; no Redis, no ML sidecar, no microservices |
-| 🀄 **Chinese as a first-class citizen** | pg_jieba full-text search, bilingual CLIP |
+| 🀄 **Chinese as a first-class citizen** | Chinese-tolerant full-text search (pg_trgm + unaccent), bilingual CLIP |
 | 📶 **Remote without exposure** | P2P direct connections first (IPv6 / NAT hole punching); encrypted-byte relay as paid fallback |
 | ☁️ **Backup to *your* cloud** | E2E chunk-encrypted push to your own S3 / OSS / WebDAV account — lumemor never stores photos |
 
@@ -86,7 +86,7 @@ lumemor/
 ├── mobile/     # Flutter (Riverpod + drift)
 ├── openapi/    # OpenAPI spec-first: the single source of truth for all three clients
 ├── i18n/       # Flat JSON (en + zh-Hans), shared by web and mobile
-├── docker/     # Multi-stage builds + PG image with pgvector + pg_jieba
+├── docker/     # Multi-stage image builds; the compose file uses the stock pgvector Postgres
 └── docs/       # Deployment guide, CONTRIBUTING, API reference
 ```
 
