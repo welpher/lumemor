@@ -12,6 +12,9 @@
 	import { initTheme } from '$lib/theme/theme.svelte';
 	import { adoptAccountTheme } from '$lib/theme/accountTheme';
 	import { sessionStatus } from '$lib/auth/session.svelte';
+	// Side effect: registers the session-boundary reset (the wall
+	// snapshot and the upload queue) before any route can sign out.
+	import '$lib/auth/reset-client-state';
 	import { markContentReady } from '$lib/splash/launch';
 	import SessionGuard from '$lib/auth/SessionGuard.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';

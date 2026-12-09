@@ -138,6 +138,33 @@ void main() {
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
   });
 
+  testWidgets('the favorite survives a swipe away and back', (tester) async {
+    final viewer = FakeViewerRepository();
+    await pumpLumemor(tester, viewer: viewer);
+    await _openViewer(tester);
+
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded));
+    await tester.pump();
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+
+    // Next photo, then back. The timeline payload still says
+    // unfavorited (the favourite write is silent), so only the
+    // session's own record can keep the heart filled.
+    var gesture = await tester.startGesture(const Offset(300, 420));
+    await gesture.moveBy(const Offset(-60, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('3 / 14'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+
+    gesture = await tester.startGesture(const Offset(80, 420));
+    await gesture.moveBy(const Offset(60, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 14'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+  });
+
   testWidgets('a failed favorite write reverts the heart', (tester) async {
     final viewer = FakeViewerRepository()..writeError = Exception('offline');
     await pumpLumemor(tester, viewer: viewer);

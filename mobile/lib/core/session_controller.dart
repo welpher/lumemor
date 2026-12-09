@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'account_reset.dart';
 import 'session.dart';
 import 'session_store.dart';
 
@@ -50,6 +51,7 @@ class SessionController extends Notifier<SessionState> {
     final signedOut = state.session.signedOut();
     state = SessionState(session: signedOut, expired: true);
     await ref.read(sessionStoreProvider).write(signedOut);
+    resetAccountState(ref);
   }
 
   /// The me page's sign-out: revoke the session on the server, then drop the
@@ -63,6 +65,7 @@ class SessionController extends Notifier<SessionState> {
     final signedOut = current.signedOut();
     state = SessionState(session: signedOut);
     await ref.read(sessionStoreProvider).write(signedOut);
+    resetAccountState(ref);
     try {
       await ref.read(sessionRevokerProvider)(current);
     } catch (_) {
