@@ -128,7 +128,7 @@ func TestCheckNowProbesThroughALoopbackProxy(t *testing.T) {
 	hits := 0
 	proxy := proxyServer(t, `{"tag":"v0.5.0"}`, &hits)
 	saveSettings(t, queries, db.UpdateCheckSettings{
-		Enabled: true, Endpoint: "http://198.51.100.7/release.json", IntervalHours: 24,
+		Enabled: true, Endpoint: "http://93.184.216.34/release.json", IntervalHours: 24,
 	})
 
 	checker := New(Options{
@@ -184,7 +184,11 @@ func TestClientRefusesInternalEndpointThroughAProxy(t *testing.T) {
 // internal ranges refused, ordinary public addresses admitted.
 func TestPublicIP(t *testing.T) {
 	internal := []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.20", "169.254.1.1",
-		"100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fc00::1", "fe80::1"}
+		"100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fc00::1", "fe80::1",
+		// The ranges the classifier used to admit: this network,
+		// benchmarking, the TEST-NETs and reserved space.
+		"0.1.2.3", "198.18.0.1", "198.19.255.254", "192.0.2.10",
+		"198.51.100.7", "203.0.113.9", "240.0.0.1", "255.255.255.254"}
 	for _, address := range internal {
 		ip := parseIP(t, address)
 		if publicIP(ip) {

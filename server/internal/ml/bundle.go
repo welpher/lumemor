@@ -124,6 +124,20 @@ func importBundleModel(ctx context.Context, scratch, modelsDir string, model *Ma
 	if len(model.Files) == 0 {
 		return fmt.Errorf("model %s lists no files", model.ID)
 	}
+	// The bundle's own manifest names both halves of the path: a
+	// hostile archive must not be able to place digest-matching bytes
+	// outside the models directory (and the row it would create later
+	// makes DeleteModel reach there too). Both halves must be local
+	// paths -- no absolute names, no ".." -- checked BEFORE anything
+	// is created or read.
+	if !filepath.IsLocal(model.ID) {
+		return fmt.Errorf("model %q names a path outside the models directory", model.ID)
+	}
+	for _, file := range model.Files {
+		if !filepath.IsLocal(file.Name) {
+			return fmt.Errorf("model %q lists a file name outside its directory: %q", model.ID, file.Name)
+		}
+	}
 	modelDir := filepath.Join(modelsDir, model.ID)
 	if err := os.MkdirAll(modelDir, 0o755); err != nil {
 		return fmt.Errorf("create the model dir of %s: %w", model.ID, err)

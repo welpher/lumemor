@@ -203,3 +203,37 @@ func TestImportBundleRefusesMissingChecksums(t *testing.T) {
 		t.Errorf("models rows = %d, want 0 (nothing registered)", got)
 	}
 }
+
+// TestImportBundleRefusesEscapingNames pins the bundle's path
+// containment: the manifest is inside the archive, so a hostile bundle
+// can name "../..." paths that would place digest-matching bytes
+// outside the models directory (and make DeleteModel reach there
+// later). Both the model id and every file name must be local.
+func TestImportBundleRefusesEscapingNames(t *testing.T) {
+	scratch, modelsDir := t.TempDir(), t.TempDir()
+	cases := []struct {
+		name  string
+		model *ManifestModel
+	}{
+		{
+			name:  "ModelID",
+			model: &ManifestModel{ID: "../escape", Slot: "clip-embed", Files: []ManifestFile{{Name: "m.onnx", SHA256: strings.Repeat("a", 64)}}},
+		},
+		{
+			name:  "FileName",
+			model: &ManifestModel{ID: "clean", Slot: "clip-embed", Files: []ManifestFile{{Name: "../../escape.onnx", SHA256: strings.Repeat("a", 64)}}},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := importBundleModel(context.Background(), scratch, modelsDir, testCase.model, map[string]string{}, nil, nil)
+			if err == nil || !strings.Contains(err.Error(), "outside") {
+				t.Fatalf("import error = %v, want the containment refusal", err)
+			}
+		})
+	}
+	// Nothing escaped into the temp roots' parents.
+	if _, err := os.Stat(filepath.Join(modelsDir, "..", "escape")); err == nil {
+		t.Fatal("a model directory was created outside the models dir")
+	}
+}

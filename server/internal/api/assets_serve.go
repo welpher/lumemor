@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -410,7 +411,13 @@ func archiveNameOf(name string) string {
 // uniqueEntryName answers one archive entry name, suffixing a repeat
 // (photo.jpg, photo (2).jpg) so no entry is ever silently dropped.
 func uniqueEntryName(name string, used map[string]bool) string {
-	if name == "" {
+	// The name is the upload's CLIENT-supplied display name: it may
+	// carry path separators or "..", and an archive member with those
+	// is a zip-slip for whoever extracts the download. Only the base
+	// name is ever a member name.
+	name = strings.TrimSpace(strings.ReplaceAll(name, "\\", "/"))
+	name = path.Base(name)
+	if name == "" || name == "." || name == ".." {
 		name = "asset"
 	}
 	candidate := name
