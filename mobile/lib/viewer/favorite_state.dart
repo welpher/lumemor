@@ -25,5 +25,5 @@ class FavoriteOverrides extends Notifier<Map<String, bool>> {
 
 final favoriteOverridesProvider =
     NotifierProvider<FavoriteOverrides, Map<String, bool>>(
-  FavoriteOverrides.new,
-);
+      FavoriteOverrides.new,
+    );

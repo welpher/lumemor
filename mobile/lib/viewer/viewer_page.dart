@@ -68,6 +68,7 @@ class _LumemorViewerPageState extends ConsumerState<LumemorViewerPage>
   late int _index = widget.assets.isEmpty
       ? 0
       : widget.initialIndex.clamp(0, widget.assets.length - 1);
+
   /// The heart's flag: this session's own edit first, the timeline
   /// payload's value otherwise (see favorite_state.dart).
   late bool _favorite = _favoriteOf(_asset);
