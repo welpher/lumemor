@@ -698,31 +698,3 @@ func TestOriginalsVerifierRefusesAPathOutsideTheTree(t *testing.T) {
 		t.Errorf("the escaped row's checksum = %q, want the untouched 'bogus'", got)
 	}
 }
-
-// riverJobsOfFiltered counts the queued jobs of the named kinds across
-// the whole test database.
-func (e *env) riverJobsOfFiltered(t *testing.T, kinds ...string) map[string]int {
-	t.Helper()
-	counts := map[string]int{}
-	for _, kind := range kinds {
-		counts[kind] = 0
-	}
-	rows, err := e.pool.Query(context.Background(),
-		"SELECT kind, count(*) FROM river_job WHERE kind = ANY($1) GROUP BY kind", kinds)
-	if err != nil {
-		t.Fatalf("count the river jobs: %v", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var kind string
-		var count int
-		if err := rows.Scan(&kind, &count); err != nil {
-			t.Fatalf("scan the river job counts: %v", err)
-		}
-		counts[kind] = count
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("iterate the river job counts: %v", err)
-	}
-	return counts
-}

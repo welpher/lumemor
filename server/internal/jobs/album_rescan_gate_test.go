@@ -44,31 +44,6 @@ func (e *env) rescanAssetStatus(t *testing.T, id uuid.UUID) dbgen.AssetStatus {
 	return status
 }
 
-// seedRescanAlbum stages an album of three real source files and
-// answers the album id together with the three paths, the creation
-// scan already waited for: the state every gate test starts from.
-func (e *env) seedRescanAlbum(t *testing.T, source string) (uuid.UUID, []string) {
-	t.Helper()
-	stamp := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
-	var paths []string
-	for i, name := range []string{"a.jpg", "b.jpg", "c.jpg"} {
-		path := filepath.Join(source, name)
-		// Distinct trailing bytes keep the three files distinct
-		// content (the folder's own positions are what the diff
-		// matches on, but distinct bytes keep every debug readout
-		// unambiguous).
-		content := append(jpegBytes(t), []byte(strings.Repeat("x", i))...)
-		writeSourceFile(t, path, content, stamp)
-		paths = append(paths, path)
-	}
-	albumID := e.createDirectoryAlbum(t, "Family archive", source)
-	e.waitCreationScan(t, albumID)
-	if got := e.albumMemberCount(t, albumID); got != 3 {
-		t.Fatalf("the creation scan landed %d members, want 3", got)
-	}
-	return albumID, paths
-}
-
 func TestAlbumRescanVanishesPartialDisappearance(t *testing.T) {
 	e := newEnv(t)
 
