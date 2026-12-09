@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,55 @@ var (
 	// at 30s: generous for pathological files, small enough that a wedged
 	// process cannot stall a worker slot for long.
 	exiftoolTimeout = 30 * time.Second
+
+	// maxToolStdout bounds one subprocess stdout capture (exiftool's
+	// JSON, or one binary tag's bytes). An honest metadata block is a
+	// few hundred kilobytes; a JPEG carrying a large APP1/XMP blob
+	// makes the tool emit it as one JSON string, and an unbounded
+	// capture would turn one hostile file into the whole binary's
+	// memory -- the child's address-space limit does not bound the
+	// parent's buffer. Exceeding it fails the job with a reason; the
+	// capture never silently truncates a document. A variable because
+	// the overflow test lowers it rather than writing 64 MiB.
+	maxToolStdout = 64 << 20
 )
+
+// cappedBuffer is a bytes.Buffer with a hard limit. Bytes past the
+// limit are discarded, overflow records that they were, and
+// onOverflow (when set) runs once so the caller can stop the child
+// instead of draining an unbounded stream. Write always reports the
+// full length: the child must see a working stdout, not a short-write
+// loop.
+type cappedBuffer struct {
+	buf        bytes.Buffer
+	limit      int
+	overflow   bool
+	onOverflow func()
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	remaining := c.limit - c.buf.Len()
+	if remaining <= 0 {
+		c.markOverflow()
+		return len(p), nil
+	}
+	if len(p) > remaining {
+		c.buf.Write(p[:remaining])
+		c.markOverflow()
+		return len(p), nil
+	}
+	return c.buf.Write(p)
+}
+
+func (c *cappedBuffer) markOverflow() {
+	if c.overflow {
+		return
+	}
+	c.overflow = true
+	if c.onOverflow != nil {
+		c.onOverflow()
+	}
+}
 
 // exiftoolArgs is the fixed argument template beyond the binary:
 // -json (machine-readable output), -n (numeric tag values, so GPS
@@ -66,14 +115,23 @@ func extractMetadata(ctx context.Context, path string) ([]byte, error) {
 	// instead of hanging on Wait.
 	cmd.WaitDelay = 5 * time.Second
 
-	out, err := cmd.Output()
+	// The captured stdout is bounded: past the limit the capture is
+	// dropped, the child is killed, and the caller sees an explicit
+	// overflow error -- one hostile file must not own the process's
+	// memory.
+	out := &cappedBuffer{limit: maxToolStdout, onOverflow: cancel}
+	cmd.Stdout = out
+	err := cmd.Run()
+	if out.overflow {
+		return nil, fmt.Errorf("exiftool wrote more than the %d byte output limit", maxToolStdout)
+	}
 	if runCtx.Err() != nil {
 		return nil, fmt.Errorf("exiftool exceeded its %s budget and its process group was killed: %w", exiftoolTimeout, runCtx.Err())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("run exiftool: %w: %s", err, stderrOf(err))
 	}
-	return out, nil
+	return out.buf.Bytes(), nil
 }
 
 // stderrOf extracts the captured stderr of a failed command, bounded

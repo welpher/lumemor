@@ -218,14 +218,22 @@ func extractBinaryTag(ctx context.Context, path, tag string) ([]byte, error) {
 	}
 	cmd.WaitDelay = 5 * time.Second
 
-	out, err := cmd.Output()
+	// The binary tag's bytes ride the same bounded capture as the
+	// JSON arm: a tag whose declared length is a lie must fail the
+	// job, not grow the process.
+	out := &cappedBuffer{limit: maxToolStdout, onOverflow: cancel}
+	cmd.Stdout = out
+	err := cmd.Run()
+	if out.overflow {
+		return nil, fmt.Errorf("exiftool wrote more than the %d byte output limit for tag %s", maxToolStdout, tag)
+	}
 	if runCtx.Err() != nil {
 		return nil, fmt.Errorf("exiftool exceeded its %s budget and its process group was killed: %w", exiftoolTimeout, runCtx.Err())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read binary tag %s: %w: %s", tag, err, stderrOf(err))
 	}
-	return out, nil
+	return out.buf.Bytes(), nil
 }
 
 // applyMotionPhoto runs the extraction for one still inside the
@@ -292,6 +300,7 @@ func (w *MetadataWorker) applyMotionPhoto(ctx context.Context, assetID uuid.UUID
 // it was not one) or a freshly written one. It reports whether the
 // row is fresh, which decides the enqueue.
 func (w *MetadataWorker) placeMotion(ctx context.Context, still dbgen.GetAssetForMotionPhotoRow, video []byte) (uuid.UUID, bool, error) {
+	queries := dbgen.New(w.pool)
 	sum := sha1.Sum(video)
 	checksum := hex.EncodeToString(sum[:])
 
@@ -304,7 +313,7 @@ func (w *MetadataWorker) placeMotion(ctx context.Context, still dbgen.GetAssetFo
 	// family's own file at its own path, and marking THAT as the
 	// still's component would make the pair's deletion reach a file the
 	// server never owned.
-	if existing, err := dbgen.New(w.pool).GetBlobAssetByOwnerChecksum(ctx, dbgen.GetBlobAssetByOwnerChecksumParams{
+	if existing, err := queries.GetBlobAssetByOwnerChecksum(ctx, dbgen.GetBlobAssetByOwnerChecksumParams{
 		OwnerID:  still.OwnerID,
 		Checksum: checksum,
 	}); err == nil {
@@ -312,7 +321,7 @@ func (w *MetadataWorker) placeMotion(ctx context.Context, still dbgen.GetAssetFo
 		// library will keep, and a trashed row's checksum is already
 		// released for a fresh upload to claim.
 		if !existing.DeletedAt.Valid {
-			if err := dbgen.New(w.pool).MarkAssetAsLivePhotoMotion(ctx, existing.ID); err != nil {
+			if err := queries.MarkAssetAsLivePhotoMotion(ctx, existing.ID); err != nil {
 				return uuid.Nil, false, fmt.Errorf("mark the stored motion: %w", err)
 			}
 			return uuid.UUID(existing.ID.Bytes), false, nil
@@ -326,16 +335,20 @@ func (w *MetadataWorker) placeMotion(ctx context.Context, still dbgen.GetAssetFo
 	// from the still's date), and the motion's name says which still
 	// it belongs to. The placement is collision-proof: a name already
 	// taken gets a numbered suffix.
-	relPath, err := placeMotionFile(w.dataDir, still, video)
+	relPath, release, err := placeMotionFile(ctx, w.dataDir, queries, still, video)
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("place the motion file: %w", err)
 	}
+	// The reservation covers the write-to-insert window; once the row
+	// below lands (or the attempt's file is removed) the durable half
+	// of the claim takes over.
+	defer release()
 
 	motionID, err := uuid.NewV7()
 	if err != nil {
 		return uuid.Nil, false, err
 	}
-	row, err := dbgen.New(w.pool).CreateMotionAsset(ctx, dbgen.CreateMotionAssetParams{
+	row, err := queries.CreateMotionAsset(ctx, dbgen.CreateMotionAssetParams{
 		ID:               pgUUID(motionID),
 		OwnerID:          still.OwnerID,
 		FilePath:         relPath,
@@ -466,10 +479,21 @@ func motionFileName(stillName, relPath string) string {
 }
 
 // placeMotionFile writes one motion beside its still and answers the
-// stored relative path. The name is the still's stem, numbered on a
-// collision (two bursts' motions, both named after one still): the
-// placement never overwrites a file.
-func placeMotionFile(dataDir string, still dbgen.GetAssetForMotionPhotoRow, video []byte) (string, error) {
+// stored relative path together with the reservation it holds; the
+// caller releases the reservation once the row that names the path is
+// durable. The name is the still's stem, numbered on a collision (two
+// bursts' motions, both named after one still).
+//
+// The name is claimed the way the upload resolver claims one: an
+// in-flight placement (a concurrent upload, another extraction) or a
+// committed row that already names the path both make the candidate
+// taken. The row arm is the one a stat cannot cover -- a row whose
+// bytes are still staged names a path where no file exists yet, and
+// without the read this write would put the motion's bytes under a
+// video row's path (or the reverse: the upload's move lands on the
+// motion's path and refuses the occupied target). The placement never
+// overwrites a file.
+func placeMotionFile(ctx context.Context, dataDir string, queries *dbgen.Queries, still dbgen.GetAssetForMotionPhotoRow, video []byte) (string, func(), error) {
 	dir := path.Dir(still.FilePath)
 	stem := strings.TrimSuffix(path.Base(still.FilePath), path.Ext(still.FilePath))
 	if stem == "" {
@@ -481,24 +505,40 @@ func placeMotionFile(dataDir string, still dbgen.GetAssetForMotionPhotoRow, vide
 			name = fmt.Sprintf("%s (%d).mp4", stem, suffix)
 		}
 		relPath := path.Join(dir, name)
-		absolute, err := storage.ResolveStoredPath(dataDir, relPath)
+		absolute, claimed, err := storage.ClaimStoredPath(dataDir, relPath)
 		if err != nil {
-			return "", err
+			return "", nil, err
+		}
+		if !claimed {
+			continue
+		}
+		taken, err := queries.AssetPathTaken(ctx, relPath)
+		if err != nil {
+			storage.ReleaseStoredPath(absolute)
+			return "", nil, err
+		}
+		if taken {
+			storage.ReleaseStoredPath(absolute)
+			continue
 		}
 		if _, err := os.Stat(absolute); err == nil {
+			storage.ReleaseStoredPath(absolute)
 			continue
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return "", err
+			storage.ReleaseStoredPath(absolute)
+			return "", nil, err
 		}
 		if err := os.MkdirAll(filepath.Dir(absolute), 0o755); err != nil {
-			return "", err
+			storage.ReleaseStoredPath(absolute)
+			return "", nil, err
 		}
 		if err := os.WriteFile(absolute, video, 0o644); err != nil {
-			return "", err
+			storage.ReleaseStoredPath(absolute)
+			return "", nil, err
 		}
-		return relPath, nil
+		return relPath, func() { storage.ReleaseStoredPath(absolute) }, nil
 	}
-	return "", fmt.Errorf("no free motion file name beside %s", still.FilePath)
+	return "", nil, fmt.Errorf("no free motion file name beside %s", still.FilePath)
 }
 
 // removePlacedMotion removes one placed file, best-effort.

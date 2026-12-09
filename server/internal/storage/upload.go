@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -442,20 +443,24 @@ func (rec *Receiver) Seal(ext string) error {
 // in staging until the row commits and MoveIntoPlace runs, so a crash
 // before the commit leaves nothing in originals/ at all.
 //
-// The claim is EXCLUSIVE for the life of the receiver: a name another
-// upload holds (an in-flight receiver's reservation, or a file
-// already at the target) is skipped and the stem bumped with ~1, ~2,
-// ... before the extension, exactly the collision shape the
-// placement has always produced. The (owner+checksum) dedup of the
-// upload pipeline runs before any resolve, so true duplicates never
-// even reach this loop, and the reservation is what makes "the target
-// is free" true across the commit-to-move window: the file is not on
-// disk yet, so only this table can say the name is taken.
+// A name is taken when ANY of three answers says so, asked while this
+// receiver holds its reservation: an in-flight placement (this
+// process's reservation table -- another receiver's path, or an
+// extracted motion's), a committed row (named, the durable half of
+// the claim: a row outlives the process and survives a failed move,
+// whose staged bytes the boot recovery will still land at that
+// name), or a file already at the target. A taken name bumps the stem
+// with ~1, ~2, ... before the extension, exactly the collision shape
+// the placement has always produced. The (owner+checksum) dedup of
+// the upload pipeline runs before any resolve, so true duplicates
+// never even reach this loop.
 //
-// A failure releases nothing but the receiver (it holds no claim yet)
-// and moves it to the rejected state: the caller's failure path
-// discards the staged bytes.
-func (rec *Receiver) ResolveTarget(ownerID, rendered, ext string) (string, error) {
+// named may be nil (tests that pin the resolver's own machinery): the
+// production caller is the upload handler, which answers it from the
+// assets table. A failure of the read rejects the receiver before it
+// holds a claim, and the caller's failure path discards the staged
+// bytes.
+func (rec *Receiver) ResolveTarget(ctx context.Context, ownerID, rendered, ext string, named func(context.Context, string) (bool, error)) (string, error) {
 	if rec.state != stateSealed {
 		return "", fmt.Errorf("storage: ResolveTarget on a receiver that is %s", rec.state)
 	}
@@ -489,6 +494,26 @@ func (rec *Receiver) ResolveTarget(ownerID, rendered, ext string) (string, error
 			candidate = fmt.Sprintf("%s~%d.%s", stem, attempt+1, ext)
 			continue
 		}
+		// The durable half of the claim: a committed row owns its name
+		// even while its bytes are still staged (a failed move, a crash
+		// between commit and move), so the next life of this process
+		// must not hand the name to different bytes.
+		relPath := relativeToDataRoot(target)
+		if named != nil {
+			taken, err := named(ctx, relPath)
+			if err != nil {
+				releaseTarget(target)
+				return "", rec.fail(fmt.Errorf("storage: resolve upload target: read the committed rows naming %s: %w", relPath, err))
+			}
+			if taken {
+				releaseTarget(target)
+				if attempt >= maxCollisionAttempts {
+					return "", rec.fail(fmt.Errorf("storage: resolve upload target: %s exhausted %d collision suffixes", target, maxCollisionAttempts))
+				}
+				candidate = fmt.Sprintf("%s~%d.%s", stem, attempt+1, ext)
+				continue
+			}
+		}
 		// A landed file keeps its name: the claim is dropped and the
 		// next suffix tried.
 		if _, err := os.Lstat(target); err == nil {
@@ -502,7 +527,7 @@ func (rec *Receiver) ResolveTarget(ownerID, rendered, ext string) (string, error
 			releaseTarget(target)
 			return "", rec.fail(fmt.Errorf("storage: resolve upload target: stat %s: %w", target, err))
 		}
-		rec.targetRel = relativeToDataRoot(target)
+		rec.targetRel = relPath
 		rec.targetAbs = target
 		rec.state = stateResolved
 		return rec.targetRel, nil
@@ -533,14 +558,47 @@ func (rec *Receiver) MoveIntoPlace() error {
 		return fmt.Errorf("storage: MoveIntoPlace on a receiver that is %s", rec.state)
 	}
 	err := moveVerified(rec.stagedPath, rec.targetRel, rec.targetAbs, rec.checksum)
-	releaseTarget(rec.targetAbs)
 	if err == nil {
+		// The row is durable and its bytes sit at the name it gives:
+		// the durable half of the claim has taken over, so the
+		// reservation goes.
+		releaseTarget(rec.targetAbs)
 		rec.stagedPath = ""
 		rec.state = statePlaced
 		return nil
 	}
+	// A failed move KEEPS the reservation: the row still names the
+	// path and the boot recovery will land these bytes there, so no
+	// concurrent resolve may take the name first. The reservation dies
+	// with the process; the resolver's row check (AssetPathTaken)
+	// covers the next life, where the table is empty again.
 	rec.state = stateMoveFailed
 	return fmt.Errorf("storage: move upload into place: %w", err)
+}
+
+// ClaimStoredPath reserves one stored relative path's absolute form the
+// way ResolveTarget reserves its candidates, for the writers that place
+// files outside the upload receiver -- the extracted motion beside its
+// still. The reservation is the in-flight half of the same exclusivity:
+// the caller still has to ask the row check and the file system before
+// it writes, and must ReleaseStoredPath once the row that names the
+// path is durable (or once the attempt's file is gone). ok is false
+// when any in-flight placement already holds the name.
+func ClaimStoredPath(dataDir, relPath string) (abs string, ok bool, err error) {
+	if dataDir == "" {
+		return "", false, errors.New("storage: claim a stored path: empty data root")
+	}
+	abs, err = ResolveStoredPath(dataDir, relPath)
+	if err != nil {
+		return "", false, err
+	}
+	return abs, claimTarget(abs), nil
+}
+
+// ReleaseStoredPath drops a ClaimStoredPath reservation. Releasing a
+// reservation this process does not hold is a no-op.
+func ReleaseStoredPath(abs string) {
+	releaseTarget(abs)
 }
 
 // Discard removes the receiver's on-disk artifact on the upload's

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/welpher/lumemor/server/internal/storage"
 )
 
 // requireBin skips a test on a host without the tool (the CI runner
@@ -53,7 +55,7 @@ func TestStageRefusesUnsupported(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not a real png"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Stage(context.Background(), path, "image/png", time.Now()); !errors.Is(err, ErrUnsupported) {
+	if _, err := Stage(context.Background(), "", path, "image/png", time.Now()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("Stage(png) error = %v, want ErrUnsupported", err)
 	}
 }
@@ -67,7 +69,7 @@ func TestStageImageWritesExifAndLeavesTheOriginal(t *testing.T) {
 	}
 
 	at := time.Date(2020, 1, 2, 3, 4, 5, 0, time.FixedZone("", 8*3600))
-	staged, err := Stage(context.Background(), path, "image/jpeg", at)
+	staged, err := Stage(context.Background(), "", path, "image/jpeg", at)
 	if err != nil {
 		t.Fatalf("Stage: %v", err)
 	}
@@ -110,7 +112,7 @@ func TestStageVideoWritesCreationTime(t *testing.T) {
 	path := copyFixture(t, filepath.Join("..", "media", "testdata", "tiny.mp4"), "clip.mp4")
 
 	at := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	staged, err := Stage(context.Background(), path, "video/mp4", at)
+	staged, err := Stage(context.Background(), "", path, "video/mp4", at)
 	if err != nil {
 		t.Fatalf("Stage(video): %v", err)
 	}
@@ -144,7 +146,7 @@ func TestStageTimesOutAndKillsTheTool(t *testing.T) {
 
 	path := copyFixture(t, filepath.Join("..", "jobs", "testdata", "golden.jpg"), "photo.jpg")
 	start := time.Now()
-	_, err := Stage(context.Background(), path, "image/jpeg", time.Now())
+	_, err := Stage(context.Background(), "", path, "image/jpeg", time.Now())
 	if err == nil {
 		t.Fatal("Stage(slow tool) error = nil, want a timeout")
 	}
@@ -153,5 +155,34 @@ func TestStageTimesOutAndKillsTheTool(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("Stage took %v, want the 200ms budget to cut it", elapsed)
+	}
+}
+
+// TestStageWritesIntoTheGivenStagingDirectory pins the managed
+// original's temp location: the caller's staging directory (same
+// filesystem as originals/, proved by EnsureLayout), never inside
+// originals/ itself -- a crash between stage and commit must not leave
+// a copy the boot adoption would read as a photo.
+func TestStageWritesIntoTheGivenStagingDirectory(t *testing.T) {
+	requireBin(t, exiftoolBinary)
+	path := copyFixture(t, filepath.Join("..", "jobs", "testdata", "golden.jpg"), "photo.jpg")
+	staging := t.TempDir()
+
+	staged, err := Stage(context.Background(), staging, path, "image/jpeg", time.Now())
+	if err != nil {
+		t.Fatalf("Stage: %v", err)
+	}
+	defer staged.Discard()
+	if filepath.Dir(staged.Path) != staging {
+		t.Errorf("staged path %q is not inside the given staging directory %q", staged.Path, staging)
+	}
+	if !strings.HasPrefix(filepath.Base(staged.Path), storage.TempOriginalPrefix) {
+		t.Errorf("staged name %q does not carry the staging prefix %q", filepath.Base(staged.Path), storage.TempOriginalPrefix)
+	}
+	if err := staged.Commit(); err != nil {
+		t.Fatalf("Commit across directories: %v", err)
+	}
+	if _, err := os.Stat(staged.Path); !os.IsNotExist(err) {
+		t.Errorf("the staged file survived the commit: %v", err)
 	}
 }

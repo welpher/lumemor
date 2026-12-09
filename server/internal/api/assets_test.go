@@ -529,6 +529,54 @@ func TestUploadAssetCreateState(t *testing.T) {
 	}
 }
 
+// TestUploadSkipsAPathACommittedRowNames pins the durable half of the
+// placement claim: a row may name its final path while its bytes are
+// still staged (a failed move, a crash between commit and move), so
+// the file system answers "free" and only the row knows the name is
+// taken. The next upload rendering that name must step to ~1; landing
+// on the base would put its bytes under the first row's path, and the
+// first row would serve the wrong photo.
+func TestUploadSkipsAPathACommittedRowNames(t *testing.T) {
+	env := newAssetEnv(t, testUploadLimit)
+	fields := func(deviceID string) map[string]string {
+		return map[string]string{
+			"deviceAssetId":   deviceID,
+			"fileName":        "IMG_0001.jpg",
+			"deviceCreatedAt": "2026-01-02T15:04:05+08:00",
+			"deviceTimeZone":  "Asia/Shanghai",
+		}
+	}
+
+	first := jpegFixture(t)
+	rec := env.postUpload(t, fields("device-first"), []assetUploadFile{{field: "photo", name: "IMG_0001.jpg", content: first}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("first upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	firstRow := env.assetByChecksum(t, sha256Hex(first))
+	if want := "originals/" + env.sessionUserID(t).String() + "/2026/01/IMG_0001.jpg"; firstRow.FilePath != want {
+		t.Fatalf("first upload file_path = %q, want the default template's render %q", firstRow.FilePath, want)
+	}
+	// The crash shape: the row is durable, the file never arrived.
+	if err := os.Remove(filepath.Join(env.dataDir, filepath.FromSlash(firstRow.FilePath))); err != nil {
+		t.Fatalf("remove the first upload's placed file: %v", err)
+	}
+
+	second := jpegColorFixture(t, color.RGBA{R: 0x40, G: 0x80, B: 0xc0, A: 0xff})
+	rec = env.postUpload(t, fields("device-second"), []assetUploadFile{{field: "photo", name: "IMG_0001.jpg", content: second}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second upload status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	secondRow := env.assetByChecksum(t, sha256Hex(second))
+	want := strings.TrimSuffix(firstRow.FilePath, ".jpg") + "~1.jpg"
+	if secondRow.FilePath != want {
+		t.Errorf("second upload file_path = %q, want %q (the first row already names the base)", secondRow.FilePath, want)
+	}
+	if _, err := os.Stat(filepath.Join(env.dataDir, filepath.FromSlash(secondRow.FilePath))); err != nil {
+		t.Errorf("the second upload's bytes are not at its own path: %v", err)
+	}
+}
+
 // TestUploadAssetDuplicateState verifies the idempotent second state:
 // re-uploading identical bytes answers 200 duplicate with the existing
 // asset and never creates a second row.
@@ -1992,7 +2040,7 @@ func (e *assetEnv) stagedUploadFor(t *testing.T, payload []byte, relPath string)
 	if err := receiver.Seal(ext); err != nil {
 		t.Fatalf("Seal(%q) error = %v", ext, err)
 	}
-	got, err := receiver.ResolveTarget(owner.String(), rendered, ext)
+	got, err := receiver.ResolveTarget(context.Background(), owner.String(), rendered, ext, nil)
 	if err != nil {
 		t.Fatalf("ResolveTarget() error = %v", err)
 	}

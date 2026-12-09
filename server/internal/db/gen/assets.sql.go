@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const assetPathTaken = `-- name: AssetPathTaken :one
+SELECT EXISTS (SELECT 1 FROM assets WHERE file_path = $1) AS taken
+`
+
+// The durable occupancy check of a placement: whether any row already
+// names this stored path. The upload resolver's in-flight claim is
+// process-local and dies with the process (or with a failed move), but
+// a committed row outlives both -- and a row whose move did not land
+// still owns its name, because the boot recovery will land its bytes
+// there. Without this read, a renderer colliding a moment after such a
+// failure would resolve the same name and its move would put different
+// bytes under the first row's path. Trashed rows count too: a restore
+// returns them to the same name.
+func (q *Queries) AssetPathTaken(ctx context.Context, filePath string) (bool, error) {
+	row := q.db.QueryRow(ctx, assetPathTaken, filePath)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
+}
+
 const completeAssetJob = `-- name: CompleteAssetJob :one
 UPDATE assets SET
     ready_at     = CASE WHEN pending_jobs = 1 THEN now() ELSE ready_at END,
@@ -988,6 +1008,34 @@ func (q *Queries) ListStuckAssets(ctx context.Context) ([]ListStuckAssetsRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const markAssetPipelineOwed = `-- name: MarkAssetPipelineOwed :execrows
+UPDATE assets SET
+    pending_jobs = $1,
+    ready_at     = NULL,
+    updated_at   = now()
+WHERE id = $2
+  AND deleted_at IS NULL
+`
+
+type MarkAssetPipelineOwedParams struct {
+	PendingJobs int32       `json:"pending_jobs"`
+	ID          pgtype.UUID `json:"id"`
+}
+
+// The re-enqueue failure's compensation: a row whose pipeline jobs
+// never reached the queue is exactly the requeue sweep's predicate
+// (pending_jobs > 0, ready_at NULL), so rewinding the readiness pair
+// hands the row to the sweep instead of leaving it converged-but-stale
+// forever. The caller answers the job count its media kind owes (the
+// same numbers CreateAsset and CreateExternalAsset initialize).
+func (q *Queries) MarkAssetPipelineOwed(ctx context.Context, arg MarkAssetPipelineOwedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markAssetPipelineOwed, arg.PendingJobs, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const refineAssetFromMetadata = `-- name: RefineAssetFromMetadata :exec

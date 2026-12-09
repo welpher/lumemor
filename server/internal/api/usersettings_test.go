@@ -273,6 +273,8 @@ func TestUserSelfPatchRejectsInvalidFields(t *testing.T) {
 		body   string
 		fields []string
 	}{
+		{"EmptyBody", `{}`, []string{"body"}},
+		{"AllNulls", `{"name":null,"theme":null}`, []string{"body"}},
 		{"EmptyName", `{"name":"   "}`, []string{"name"}},
 		{"NameTooLong", `{"name":"` + strings.Repeat("A", 101) + `"}`, []string{"name"}},
 		{"MalformedEmail", `{"email":"not-an-email"}`, []string{"email"}},

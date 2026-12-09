@@ -107,6 +107,39 @@ func (e *adminModelsEnv) probeGETSettled(t *testing.T, id string) apigen.ModelPr
 	}
 }
 
+// TestModelProbeStreamsPastTheJSONCap pins the probe route's own body
+// bound: the contract streams a model file up to 2 GiB, so the route
+// must sit outside the 1 MiB JSON cap -- inside it, a real model is cut
+// at the first megabyte and answered with a misleading multipart error.
+func TestModelProbeStreamsPastTheJSONCap(t *testing.T) {
+	e := newAdminModelsEnv(t)
+	payload := bytes.Repeat([]byte("m"), 2<<20)
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	if err := writer.WriteField("kind", "file"); err != nil {
+		t.Fatalf("write the kind field: %v", err)
+	}
+	part, err := writer.CreateFormFile("file", "custom.onnx")
+	if err != nil {
+		t.Fatalf("create the file part: %v", err)
+	}
+	if _, err := part.Write(payload); err != nil {
+		t.Fatalf("write the file part: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close the multipart writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/models/clip_embed/probe", body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.AddCookie(e.cookie)
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("2 MiB probe status = %d, want %d (body %q)", rec.Code, http.StatusAccepted, rec.Body.String())
+	}
+}
+
 // TestModelProbeFileAnswersTheGraphFacts pins the file probe: 202 with
 // an identifier, and the settled GET carries the dims the graph
 // declares (the fixture's constant 512 output) with the declared-host

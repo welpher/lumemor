@@ -97,6 +97,17 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 		s.writeValidationError(w, "the location edit must carry latitude and longitude together", []string{"latitude"})
 		return
 	}
+	// The range the schema's CHECK enforces: without this door the
+	// out-of-range pair would reach the statement and answer 500 for
+	// what is a client bug (the contract declares the bounds).
+	if request.Latitude != nil && (*request.Latitude < -90 || *request.Latitude > 90) {
+		s.writeValidationError(w, "latitude must be between -90 and 90", []string{"latitude"})
+		return
+	}
+	if request.Longitude != nil && (*request.Longitude < -180 || *request.Longitude > 180) {
+		s.writeValidationError(w, "longitude must be between -180 and 180", []string{"longitude"})
+		return
+	}
 
 	// The owner-scoped read decides the 404: unknown and foreign ids
 	// resolve to no row and answer the byte-identical envelope, so
@@ -161,7 +172,16 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 			}
 			// The subprocess runs BEFORE the transaction: no database
 			// connection and no row lock is held across it.
-			staged, err := metawrite.Stage(ctx, target, row.MimeType, at)
+			//
+			// A managed original stages in the app's own staging
+			// directory (same filesystem, and never inside originals/,
+			// where a crash's residue would be adopted as a photo); a
+			// directory album's source must stage beside itself.
+			stageDir := ""
+			if row.StorageKind == dbgen.StorageKindBlob {
+				stageDir = storage.StagingDir(s.dataDir)
+			}
+			staged, err := metawrite.Stage(ctx, stageDir, target, row.MimeType, at)
 			if err != nil {
 				s.logger.Error("write the capture time into the file", "asset_id", id, "error", err)
 				s.writeError(w, http.StatusInternalServerError, apigen.ASSETMETADATAWRITEFAILED,

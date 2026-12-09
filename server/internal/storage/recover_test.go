@@ -123,7 +123,7 @@ func TestRecoverMovesFileCommittedBeforeTheMove(t *testing.T) {
 	// path, then DROP the receiver -- the process died before the
 	// move.
 	rec := sealReceiver(t, env.staging, payload, "jpg")
-	relPath, err := rec.ResolveTarget(testOwnerID, "2026/12/crash", "jpg")
+	relPath, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/12/crash", "jpg", nil)
 	if err != nil {
 		t.Fatalf("ResolveTarget() error = %v", err)
 	}
@@ -254,11 +254,11 @@ func TestRecoverCompletesTheHalfMovedLivePhoto(t *testing.T) {
 	photoRec := sealReceiver(t, env.staging, still, "jpg")
 	motionRec := sealReceiver(t, env.staging, motion, "mp4")
 
-	photoPath, err := photoRec.ResolveTarget(testOwnerID, "2026/12/IMG_LIVE", "jpg")
+	photoPath, err := photoRec.ResolveTarget(context.Background(), testOwnerID, "2026/12/IMG_LIVE", "jpg", nil)
 	if err != nil {
 		t.Fatalf("resolve the still: %v", err)
 	}
-	motionPath, err := motionRec.ResolveTarget(testOwnerID, "2026/12/IMG_LIVE", "mp4")
+	motionPath, err := motionRec.ResolveTarget(context.Background(), testOwnerID, "2026/12/IMG_LIVE", "mp4", nil)
 	if err != nil {
 		t.Fatalf("resolve the motion: %v", err)
 	}
@@ -324,7 +324,7 @@ func TestMoveRefusesAStagedFileThatIsNotTheSealedBytes(t *testing.T) {
 	other := jpegColorUpload(t, color.RGBA{R: 0xAA, G: 0xBB, B: 0xCC, A: 0xff})
 
 	rec := sealReceiver(t, stagingDir, payload, "png")
-	relPath, err := rec.ResolveTarget(testOwnerID, "2026/12/swapped", "png")
+	relPath, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/12/swapped", "png", nil)
 	if err != nil {
 		t.Fatalf("ResolveTarget() error = %v", err)
 	}
@@ -367,7 +367,7 @@ func TestMoveOnAReadOnlyOriginalsTreeKeepsTheStagedBytes(t *testing.T) {
 	payload := pngFixture(t)
 
 	rec := sealReceiver(t, stagingDir, payload, "png")
-	if _, err := rec.ResolveTarget(testOwnerID, "2026/12/readonly", "png"); err != nil {
+	if _, err := rec.ResolveTarget(context.Background(), testOwnerID, "2026/12/readonly", "png", nil); err != nil {
 		t.Fatalf("ResolveTarget() error = %v", err)
 	}
 	// The parent of the target must be read-only BEFORE the move

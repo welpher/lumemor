@@ -637,6 +637,27 @@ func TestExiftoolTimeoutKillsProcessGroup(t *testing.T) {
 	requireNoOrphan(t, pidFile)
 }
 
+// TestExiftoolOutputIsBounded pins the capture bound: a tool that
+// writes past the limit fails the extraction with an explicit
+// overflow error instead of growing the server's heap -- one hostile
+// file's metadata must not own the process.
+func TestExiftoolOutputIsBounded(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "chatty-exiftool")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nhead -c 65536 /dev/zero\n"), 0o755); err != nil {
+		t.Fatalf("write wrapper script: %v", err)
+	}
+
+	previousBinary, previousLimit := exiftoolBinary, maxToolStdout
+	exiftoolBinary, maxToolStdout = script, 1024
+	t.Cleanup(func() { exiftoolBinary, maxToolStdout = previousBinary, previousLimit })
+
+	_, err := extractMetadata(context.Background(), "fixture.jpg")
+	if err == nil || !strings.Contains(err.Error(), "output limit") {
+		t.Fatalf("extraction error = %v, want the output-limit refusal", err)
+	}
+}
+
 // TestMetadataJobTimeoutFailsJob pins the job-level half of the
 // timeout discipline: Work propagates the extraction failure, the
 // database stays untouched (placeholder sidecar, unrefined taken_at,

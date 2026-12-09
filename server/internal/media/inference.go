@@ -37,7 +37,7 @@ func DecodeInferenceImage(originalPath string, longEdge int) (ml.Image, error) {
 		return ml.Image{}, fmt.Errorf("start libvips: %w", err)
 	}
 
-	ref, err := vips.NewImageFromFile(originalPath)
+	ref, err := openImage(originalPath)
 	if err != nil {
 		return ml.Image{}, fmt.Errorf("decode %s: %w", originalPath, err)
 	}

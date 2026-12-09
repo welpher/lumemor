@@ -788,13 +788,12 @@ func newRouter(deps *Deps, timeout time.Duration) *chi.Mux {
 				r.Delete("/admin/models/{id}", wrapper.DeleteModel)
 				r.Post("/admin/models/{id}/rerun", wrapper.RerunModel)
 				r.Post("/admin/models/scan", wrapper.ScanModels)
-				// The source pipeline: the probe pair (the POST is
-				// multipart and streams; the GET is the dialog's
-				// poll) and the switch. The {slot} param name
-				// differs from the {id} param at the same position
-				// only across DIFFERENT static suffixes, which chi
-				// routes independently.
-				r.Post("/admin/models/{slot}/probe", wrapper.ProbeModelSource)
+				// The source pipeline's JSON half: the probe's poll
+				// (the POST that starts one streams, and lives in its
+				// own group below) and the switch. The {slot} param
+				// name differs from the {id} param at the same
+				// position only across DIFFERENT static suffixes,
+				// which chi routes independently.
 				r.Post("/admin/models/{slot}/source", wrapper.SwitchModelSource)
 				r.Get("/admin/models/probes/{probeId}", wrapper.GetModelProbe)
 				// The places surface's admin pair: the read
@@ -871,6 +870,18 @@ func newRouter(deps *Deps, timeout time.Duration) *chi.Mux {
 			r.Use(s.requireSession)
 			r.Get("/assets/{id}/original", wrapper.GetAssetOriginal)
 			r.Get("/assets/{id}/play", wrapper.PlayAsset)
+		})
+
+		// Authed admin streaming group: POST /admin/models/{slot}/probe
+		// streams a candidate model file (the contract's own bound is
+		// 2 GiB) and therefore sits outside limitJSONBody for the
+		// upload's reason: the 1 MiB JSON cap would cut a real model at
+		// the first megabyte and answer a misleading "request body must
+		// be multipart/form-data". The two admin guards ride along --
+		// the body cap is the only thing this route leaves behind.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireSession, s.requireAdmin)
+			r.Post("/admin/models/{slot}/probe", wrapper.ProbeModelSource)
 		})
 	})
 	// The SPA catch-all, registered last: content-hashed _app/ assets

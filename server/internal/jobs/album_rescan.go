@@ -912,13 +912,41 @@ func (d *albumDiffer) resolvePositionCollision(ctx context.Context, queries *dbg
 		return false, fmt.Errorf("rejoin the revived row at %s to the album: %w", path, err)
 	}
 	if err := d.dispatch(context.WithoutCancel(ctx), uuid.UUID(row.ID.Bytes), ingest.MediaKind); err != nil {
-		return false, fmt.Errorf("re-enqueue the pipeline of the revived asset: %w", err)
+		return false, d.owePipeline(context.WithoutCancel(ctx), queries, uuid.UUID(row.ID.Bytes), ingest.MediaKind,
+			fmt.Errorf("re-enqueue the pipeline of the revived asset: %w", err))
 	}
 	d.bus.Publish("asset.added", map[string]string{
 		"assetId": uuid.UUID(row.ID.Bytes).String(),
 		"kind":    string(ingest.MediaKind),
 	})
 	return true, nil
+}
+
+// owePipeline compensates a failed re-enqueue: the caller already
+// committed the row's new snapshot (the changed arm) or revived it
+// (the add arm's returning-file path), so the next scan sees nothing
+// to do and no upload will pass through again -- without this write
+// the asset keeps its stale metadata, thumbnail and transcode
+// forever. Rewinding the readiness pair (jobs owed, not ready) is
+// exactly the requeue sweep's predicate, so the missing jobs are
+// re-inserted without another scan. The sweep's guarded decrement
+// absorbs any duplicate completions a partially successful dispatch
+// left behind. It answers the caller's own error, annotated when the
+// compensation fails too.
+func (d *albumDiffer) owePipeline(ctx context.Context, queries *dbgen.Queries, assetID uuid.UUID, kind dbgen.MediaKind, dispatchErr error) error {
+	owed := int32(3)
+	if kind == dbgen.MediaKindImage {
+		// CreateExternalAsset's numbers: an image owes metadata and
+		// thumbnail; a video adds the transcode.
+		owed = 2
+	}
+	if _, err := queries.MarkAssetPipelineOwed(ctx, dbgen.MarkAssetPipelineOwedParams{
+		ID:          pgUUID(assetID),
+		PendingJobs: owed,
+	}); err != nil {
+		return fmt.Errorf("%w (marking the asset for the requeue sweep also failed: %v)", dispatchErr, err)
+	}
+	return dispatchErr
 }
 
 // changeArm re-runs one member's metadata pipeline: the full read
@@ -952,7 +980,8 @@ func (d *albumDiffer) changeArm(ctx context.Context, queries *dbgen.Queries, own
 		return false, nil
 	}
 	if err := d.dispatch(context.WithoutCancel(ctx), member.id, member.kind); err != nil {
-		return true, fmt.Errorf("re-enqueue the pipeline of the changed asset: %w", err)
+		return true, d.owePipeline(context.WithoutCancel(ctx), queries, member.id, member.kind,
+			fmt.Errorf("re-enqueue the pipeline of the changed asset: %w", err))
 	}
 	d.bus.Publish("asset.updated", map[string]string{
 		"assetId": member.id.String(),
@@ -1011,6 +1040,12 @@ func walkSource(root string) ([]sourceFile, error) {
 			return nil
 		}
 		if !d.Type().IsRegular() {
+			return nil
+		}
+		if storage.IsTempOriginal(path) {
+			// The app's own capture-time staging file (a crashed
+			// rewrite's residue in the family's folder): never a
+			// source photo, whatever its extension says.
 			return nil
 		}
 		if _, known := storage.LookupUploadFormat(extensionOf(path)); !known {
