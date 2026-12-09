@@ -12,11 +12,11 @@ part 'trash_batch_request.g.dart';
 /// One batch action over a list of ids IN THE CALLER'S TRASH. Both actions are destructive-of-place: `restore` returns the rows to the live views, `delete` removes them permanently -- the client confirms the delete arm first. The id resolution mirrors the assets batch's set semantics with a trash-scoped guard: an id that is not in the caller's trash at the time of the request (unknown, another account's, already live or already purged) is ignored and reported in `missing`; a batch never fails over an individual id. `ids` carries between 1 and 1000 entries; repeated ids collapse to one application. 
 ///
 /// Properties:
-/// * [action] - The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset, the external row's file moving back to its recorded original location); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
+/// * [action] - The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset; an external row's record clears in place, its file untouched); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
 /// * [ids] - The asset ids to apply the action to: at least 1, at most 1000. 
 @BuiltValue()
 abstract class TrashBatchRequest implements Built<TrashBatchRequest, TrashBatchRequestBuilder> {
-  /// The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset, the external row's file moving back to its recorded original location); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
+  /// The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset; an external row's record clears in place, its file untouched); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
   @BuiltValueField(wireName: r'action')
   TrashBatchRequestActionEnum get action;
   // enum actionEnum {  restore,  delete,  };
@@ -125,7 +125,7 @@ class _$TrashBatchRequestSerializer implements PrimitiveSerializer<TrashBatchReq
 }
 
 
-/// The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset, the external row's file moving back to its recorded original location); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
+/// The action to apply to every id in the caller's trash. `restore` clears the trash mark (the Live Photo pair moving as one asset; an external row's record clears in place, its file untouched); `delete` removes the rows and their files permanently (the shared-blob rule applies, the component video rows go with their photos). 
 class TrashBatchRequestActionEnum extends EnumClass {
 
   @BuiltValueEnumConst(wireName: r'restore')

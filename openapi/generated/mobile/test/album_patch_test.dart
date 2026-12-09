@@ -19,7 +19,7 @@ void main() {
       // TODO
     });
 
-    // The owner's write switch of a DIRECTORY album: whether the application may modify the album's source files -- delete them through the trash move, and write a capture-time edit back into their metadata. On for a writable source by default; the owner who manages the files themselves turns it off, and the wall's delete affordances and the assets' time edits disappear with it (the derived `deletable` and `metadataWritable` faces). A patch carrying the field on a memory album answers 400 with the message key `album_deletable_not_directory` -- the switch is the directory album's own, a memory album's deletions never move files. Idempotent: repeating the stored value converges. 
+    // The owner's write switch of a DIRECTORY album: whether the application may modify the album's source files -- delete them (the source goes when the trash's retention expires), and write a capture-time edit back into their metadata. On for a writable source by default; the owner who manages the files themselves turns it off, and the wall's delete affordances and the assets' time edits disappear with it (the derived `deletable` and `metadataWritable` faces). A patch carrying the field on a memory album answers 400 with the message key `album_deletable_not_directory` -- the switch is the directory album's own; a memory album has no source file to protect. Idempotent: repeating the stored value converges. 
     // bool allowAppWrites
     test('to test the property `allowAppWrites`', () async {
       // TODO

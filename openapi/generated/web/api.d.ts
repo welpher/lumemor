@@ -631,22 +631,14 @@ export interface paths {
          *     Photo pair included (trashing or restoring the photo carries
          *     its component video row along, whichever row the id names).
          *
-         *     The trash arm splits on the row's storage kind, its
-         *     two semantics: a `blob` row is soft-deleted in
-         *     place (the file stays until expiry), while an `external`
-         *     row's file is MOVED into the server's trash area
-         *     (`data/trash/<assetId>/`) with `original_path` and
-         *     `trash_path` recorded on the row -- and the move needs the
-         *     operating system's permission. A file the server cannot
-         *     move (an unreadable source, an unwritable directory) fails
-         *     the WHOLE batch explicitly with 500
-         *     `ASSET_TRASH_MOVE_FAILED`: nothing moves, nothing is
-         *     written, the rows stay live -- the batch's one transaction
-         *     rolls back and every file already moved is moved back.
-         *     Restoring an external row moves the file back to its
-         *     recorded original location by the same discipline (a
-         *     location that can no longer receive it fails the batch the
-         *     same way).
+         *     The trash arm is RECORD ONLY for both storage kinds: a
+         *     `blob` row is soft-deleted in place (its file stays until
+         *     expiry), and an `external` row -- a directory album's
+         *     referenced photo -- writes its state and leaves the family's
+         *     file exactly where it lies. The server never moves that file,
+         *     so no operating-system permission is involved and no per-row
+         *     file step can fail the batch; restore clears the record the
+         *     same way, and the file is untouched either side.
          *
          *     Events publish AFTER the commit, one per asset whose state
          *     actually changed -- the idempotent no-op stays silent, the
@@ -3641,14 +3633,13 @@ export interface paths {
          *       out, permanently removed after. The departing account's own
          *       albums and memories go with the account (a container whose
          *       owner is gone has no reader), so the photos survive as
-         *       individual trash items; a directory album's source file is
-         *       moved into the server's trash area on this arm exactly like
-         *       any other trash move, and the rest of the family's source
-         *       files are never touched. The collision rule above applies
-         *       here too, onto the calling administrator: content they
-         *       already hold in any state folds rather than collides, and
-         *       their own live copy is never trashed by someone else's
-         *       disposal.
+         *       individual trash items; the result is record only, so a
+         *       directory album's source file stays exactly where it lies,
+         *       and no source file of the family is touched. The collision
+         *       rule above applies here too, onto the calling
+         *       administrator: content they already hold in any state folds
+         *       rather than collides, and their own live copy is never
+         *       trashed by someone else's disposal.
          *
          *     What dies with the account in BOTH arms: its sessions, API
          *     keys and pairing tokens (it can never authenticate again), its
@@ -7487,13 +7478,12 @@ export interface components {
              *     uploaded into the server's originals tree and were
              *     soft-deleted in place (the file stays until expiry).
              *     `external` rows reference a directory album's source file
-             *     and were moved INTO the server's trash area when the
-             *     owner trashed them -- the listing is honest for both
-             *     kinds, and a restore moves the external file back to its
-             *     recorded original location. External rows the rescan's
-             *     orphan arm marked deleted never appear here at all: the
-             *     file was never the server's and the trash has no meaning
-             *     for it.
+             *     and kept it where it lies when the owner trashed them --
+             *     the trash is record only for both kinds, and a restore
+             *     clears the record without touching the file. External
+             *     rows the rescan's orphan arm marked deleted never appear
+             *     here at all: the file was never the server's and the
+             *     trash has no meaning for it.
              * @enum {string}
              */
             storageKind: "blob" | "external";
@@ -7637,8 +7627,8 @@ export interface components {
             /**
              * @description The action to apply to every id in the caller's trash.
              *     `restore` clears the trash mark (the Live Photo pair
-             *     moving as one asset, the external row's file moving back
-             *     to its recorded original location); `delete` removes the
+             *     moving as one asset; an external row's record clears in
+             *     place, its file untouched); `delete` removes the
              *     rows and their files permanently (the shared-blob rule
              *     applies, the component video rows go with their photos).
              * @enum {string}
@@ -9080,8 +9070,9 @@ export interface components {
             sourceWritable?: boolean;
             /**
              * @description The owner's write switch: whether the application may
-             *     modify this album's photos -- the trash move on delete,
-             *     and the metadata write-back of a capture-time edit.
+             *     modify this album's photos -- deleting one (its source
+             *     file goes when the trash's retention expires), and the
+             *     metadata write-back of a capture-time edit.
              *     Present on the OWNER's view of a `directory` album (the
              *     edit dialog's switch state; a viewer holds no write
              *     affordance to read it for) and of the `sync` album, where
@@ -9254,8 +9245,9 @@ export interface components {
             /**
              * @description The owner's write switch, carried from the creation
              *     dialog: whether the application may modify the album's
-             *     source files -- delete them through the trash move, and
-             *     write a capture-time edit back into their metadata. On
+             *     source files -- delete them (the source goes when the
+             *     trash's retention expires), and write a capture-time
+             *     edit back into their metadata. On
              *     by default; the dialog renders the switch only where the
              *     source is writable (the completion row's `writable`
              *     fact), and on a read-only source the stored value
@@ -9408,16 +9400,17 @@ export interface components {
             /**
              * @description The owner's write switch of a DIRECTORY album: whether
              *     the application may modify the album's source files --
-             *     delete them through the trash move, and write a
-             *     capture-time edit back into their metadata. On for a
+             *     delete them (the source goes when the trash's retention
+             *     expires), and write a capture-time edit back into their
+             *     metadata. On for a
              *     writable source by default; the owner who manages the
              *     files themselves turns it off, and the wall's delete
              *     affordances and the assets' time edits disappear with it
              *     (the derived `deletable` and `metadataWritable` faces).
              *     A patch carrying the field on a memory album answers 400
              *     with the message key `album_deletable_not_directory` --
-             *     the switch is the directory album's own, a memory album's
-             *     deletions never move files. Idempotent: repeating the
+             *     the switch is the directory album's own; a memory album
+             *     has no source file to protect. Idempotent: repeating the
              *     stored value converges.
              */
             allowAppWrites?: boolean;
@@ -15031,14 +15024,13 @@ export interface operations {
                 };
             };
             /**
-             * @description Unexpected server failure, or the trash arm's
-             *     external-move failure: a directory album's external file
-             *     that the server could not move into its trash area -- the
-             *     operating system denied the permission, or the source the
-             *     row names is no longer there. The whole disposal rolled
-             *     back: the account and its content are exactly as they were,
-             *     and every internal file move already performed was moved
-             *     back to its source.
+             * @description Unexpected server failure. The disposal has no file step
+             *     left: both arms are record only, so the operating
+             *     system's permission on a directory album's source file has
+             *     no way to fail the request. (The code
+             *     `ASSET_TRASH_MOVE_FAILED` stays in the registry for
+             *     clients built against older servers, which did move the
+             *     file; nothing here produces it.)
              */
             500: {
                 headers: {

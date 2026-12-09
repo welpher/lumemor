@@ -43,7 +43,7 @@ void main() {
       // TODO
     });
 
-    // The owner's write switch: whether the application may modify this album's photos -- the trash move on delete, and the metadata write-back of a capture-time edit. Present on the OWNER's view of a `directory` album (the edit dialog's switch state; a viewer holds no write affordance to read it for) and of the `sync` album, where it is always true -- built in and locked on, because every row is the caller's own library-owned blob copy and there is no external file to protect. The sync album has no control for it; the edit dialog's switch row renders only on a `directory` album. A read-only directory source carries its stored value too, but it governs nothing there: the derived `deletable` face and the assets' `metadataWritable` stay false whatever it says. 
+    // The owner's write switch: whether the application may modify this album's photos -- deleting one (its source file goes when the trash's retention expires), and the metadata write-back of a capture-time edit. Present on the OWNER's view of a `directory` album (the edit dialog's switch state; a viewer holds no write affordance to read it for) and of the `sync` album, where it is always true -- built in and locked on, because every row is the caller's own library-owned blob copy and there is no external file to protect. The sync album has no control for it; the edit dialog's switch row renders only on a `directory` album. A read-only directory source carries its stored value too, but it governs nothing there: the derived `deletable` face and the assets' `metadataWritable` stay false whatever it says. 
     // bool allowAppWrites
     test('to test the property `allowAppWrites`', () async {
       // TODO

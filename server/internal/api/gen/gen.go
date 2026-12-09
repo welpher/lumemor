@@ -1522,8 +1522,9 @@ type AlbumAudienceSkipReason string
 type AlbumCreateRequest struct {
 	// AllowAppWrites The owner's write switch, carried from the creation
 	// dialog: whether the application may modify the album's
-	// source files -- delete them through the trash move, and
-	// write a capture-time edit back into their metadata. On
+	// source files -- delete them (the source goes when the
+	// trash's retention expires), and write a capture-time
+	// edit back into their metadata. On
 	// by default; the dialog renders the switch only where the
 	// source is writable (the completion row's `writable`
 	// fact), and on a read-only source the stored value
@@ -1719,8 +1720,9 @@ type AlbumCreateResponseType string
 // keyset page of the members.
 type AlbumDetail struct {
 	// AllowAppWrites The owner's write switch: whether the application may
-	// modify this album's photos -- the trash move on delete,
-	// and the metadata write-back of a capture-time edit.
+	// modify this album's photos -- deleting one (its source
+	// file goes when the trash's retention expires), and the
+	// metadata write-back of a capture-time edit.
 	// Present on the OWNER's view of a `directory` album (the
 	// edit dialog's switch state; a viewer holds no write
 	// affordance to read it for) and of the `sync` album, where
@@ -1970,16 +1972,17 @@ type AlbumOwnerRef struct {
 type AlbumPatch struct {
 	// AllowAppWrites The owner's write switch of a DIRECTORY album: whether
 	// the application may modify the album's source files --
-	// delete them through the trash move, and write a
-	// capture-time edit back into their metadata. On for a
+	// delete them (the source goes when the trash's retention
+	// expires), and write a capture-time edit back into their
+	// metadata. On for a
 	// writable source by default; the owner who manages the
 	// files themselves turns it off, and the wall's delete
 	// affordances and the assets' time edits disappear with it
 	// (the derived `deletable` and `metadataWritable` faces).
 	// A patch carrying the field on a memory album answers 400
 	// with the message key `album_deletable_not_directory` --
-	// the switch is the directory album's own, a memory album's
-	// deletions never move files. Idempotent: repeating the
+	// the switch is the directory album's own; a memory album
+	// has no source file to protect. Idempotent: repeating the
 	// stored value converges.
 	AllowAppWrites *bool `json:"allowAppWrites,omitempty"`
 
@@ -5311,8 +5314,8 @@ type TranscodingSettingsUpdateRequestConcurrency int
 type TrashBatchRequest struct {
 	// Action The action to apply to every id in the caller's trash.
 	// `restore` clears the trash mark (the Live Photo pair
-	// moving as one asset, the external row's file moving back
-	// to its recorded original location); `delete` removes the
+	// moving as one asset; an external row's record clears in
+	// place, its file untouched); `delete` removes the
 	// rows and their files permanently (the shared-blob rule
 	// applies, the component video rows go with their photos).
 	Action TrashBatchRequestAction `json:"action"`
@@ -5324,8 +5327,8 @@ type TrashBatchRequest struct {
 
 // TrashBatchRequestAction The action to apply to every id in the caller's trash.
 // `restore` clears the trash mark (the Live Photo pair
-// moving as one asset, the external row's file moving back
-// to its recorded original location); `delete` removes the
+// moving as one asset; an external row's record clears in
+// place, its file untouched); `delete` removes the
 // rows and their files permanently (the shared-blob rule
 // applies, the component video rows go with their photos).
 type TrashBatchRequestAction string
@@ -5431,13 +5434,12 @@ type TrashItem struct {
 	// uploaded into the server's originals tree and were
 	// soft-deleted in place (the file stays until expiry).
 	// `external` rows reference a directory album's source file
-	// and were moved INTO the server's trash area when the
-	// owner trashed them -- the listing is honest for both
-	// kinds, and a restore moves the external file back to its
-	// recorded original location. External rows the rescan's
-	// orphan arm marked deleted never appear here at all: the
-	// file was never the server's and the trash has no meaning
-	// for it.
+	// and kept it where it lies when the owner trashed them --
+	// the trash is record only for both kinds, and a restore
+	// clears the record without touching the file. External
+	// rows the rescan's orphan arm marked deleted never appear
+	// here at all: the file was never the server's and the
+	// trash has no meaning for it.
 	StorageKind TrashItemStorageKind `json:"storageKind"`
 
 	// TakenAt Capture time (RFC 3339), the value the timeline would
@@ -5459,13 +5461,12 @@ type TrashItemKind string
 // uploaded into the server's originals tree and were
 // soft-deleted in place (the file stays until expiry).
 // `external` rows reference a directory album's source file
-// and were moved INTO the server's trash area when the
-// owner trashed them -- the listing is honest for both
-// kinds, and a restore moves the external file back to its
-// recorded original location. External rows the rescan's
-// orphan arm marked deleted never appear here at all: the
-// file was never the server's and the trash has no meaning
-// for it.
+// and kept it where it lies when the owner trashed them --
+// the trash is record only for both kinds, and a restore
+// clears the record without touching the file. External
+// rows the rescan's orphan arm marked deleted never appear
+// here at all: the file was never the server's and the
+// trash has no meaning for it.
 type TrashItemStorageKind string
 
 // TrashItemTakenAtSource Where `takenAt` comes from.

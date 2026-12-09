@@ -529,7 +529,11 @@ func (s *server) foldUserStream(ctx context.Context, queries *dbgen.Queries, fro
 // loser is purged through the permanent delete's own sweep, and a
 // purged photo's Live Photo component goes with it: a component row is
 // not content of its own, and left behind it would outlive the photo
-// that names it as an orphan row no view can reach.
+// that names it as an orphan row no view can reach. The exception is
+// the permanent delete's own rule -- the LAST still keeps the motion:
+// a burst or a duplicated pair can share one component row, and a
+// sibling still that survives the fold keeps both the row and its
+// bytes.
 func (s *server) foldDuplicateAsset(ctx context.Context, queries *dbgen.Queries, duplicate dbgen.DuplicateOwnedAssetsRow) ([]purgedMember, error) {
 	departing := duplicate.DepartingID
 	existing := duplicate.ExistingID
@@ -615,6 +619,20 @@ func (s *server) foldDuplicateAsset(ctx context.Context, queries *dbgen.Queries,
 	members = append(members, photo)
 
 	if !row.LivePhotoVideoID.Valid {
+		return members, nil
+	}
+	// THE LAST STILL KEEPS THE MOTION (purgeAssetWithPair's rule): the
+	// photo row is already gone, so this count is exactly "does
+	// anything else still need these bytes". A burst or a duplicated
+	// pair can leave a sibling still pointing at the same component;
+	// folding one still away must not take the motion the sibling
+	// plays. The component re-owns with the rest of the account's rows
+	// and goes with the sibling's own later delete.
+	references, err := queries.CountLivePhotoReferences(ctx, row.LivePhotoVideoID)
+	if err != nil {
+		return nil, fmt.Errorf("count the folded photo's motion references: %w", err)
+	}
+	if references > 0 {
 		return members, nil
 	}
 	// The pair discipline, in the permanent delete's own order: the
