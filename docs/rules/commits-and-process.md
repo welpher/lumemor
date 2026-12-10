@@ -100,7 +100,8 @@ make docker-lint      # gofmt/vet/golangci in the container
 make docker-test      # the full server suite
 make api-lint         # the contract lints (spectral validates the examples
                      # against the schema -- required fields must reach them)
-make api-check        # clean-tree regeneration: zero drift
+make api-check        # clean-tree regeneration: zero drift,
+                     # plus the contract-vs-code check
 python3 scripts/check_i18n.py
 ```
 

@@ -74,9 +74,17 @@ api-gen:
 		dart pub get && \
 		dart run build_runner build
 
-# Verify that the committed generated artifacts match a fresh regeneration.
+# The contract-vs-code check: the yaml and the handlers must state the same
+# (status, code) pairs, the same event catalog and the same response media
+# types. It rides api-check, so the openapi job runs it on every PR.
+.PHONY: contract-check
+contract-check:
+	scripts/contract-check.py
+
+# Verify that the committed generated artifacts match a fresh regeneration,
+# and that the contract still agrees with the code.
 .PHONY: api-check
-api-check: api-gen
+api-check: api-gen contract-check
 	git diff --exit-code
 	@if git status --porcelain -- openapi/generated server/internal/api/gen | grep -q .; then \
 		echo "generated artifacts drifted: untracked or changed files"; \
