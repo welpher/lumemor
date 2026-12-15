@@ -898,6 +898,26 @@ test('expanding cards persists the expanded set, and a fresh mount restores it',
 	expect(document.body.querySelector<HTMLDetailsElement>('[data-testid="admin-settings-storage"]')?.open).toBe(false);
 });
 
+test('a fold that has not fired its toggle event yet is still remembered when the page hides', async () => {
+	window.localStorage.removeItem('lumemor:settings:expanded');
+	vi.stubGlobal('fetch', stubFetch(defaultReads()));
+	mountPage();
+	await settle();
+
+	// The native fold's toggle event is queued (it runs after the
+	// current task), so a navigation that begins right after the fold
+	// can beat it. The open attribute is already the truth: the
+	// pagehide flush carries it into the remembered set.
+	const update = document.body.querySelector<HTMLDetailsElement>('[data-testid="admin-settings-update"]');
+	if (update === null) {
+		throw new Error('missing update card');
+	}
+	update.open = true;
+	window.dispatchEvent(new Event('pagehide'));
+
+	expect(JSON.parse(window.localStorage.getItem('lumemor:settings:expanded') ?? '[]')).toEqual(['update']);
+});
+
 test('the image card saves its PUT body and the consequence line names the no-recompute rule', async () => {
 	window.localStorage.removeItem('lumemor:settings:expanded');
 	const reads = defaultReads();
