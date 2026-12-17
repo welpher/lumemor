@@ -149,6 +149,20 @@
 		}
 	}
 
+	// The remembered set also flushes when the page goes away: the
+	// native fold fires its toggle event ASYNCHRONOUSLY (queued behind
+	// the current task, ~20ms on a loaded machine), so a navigation
+	// that begins right after a fold -- the acceptance scene reloads
+	// ~15ms after its Space -- can outrun the toggle handler and lose
+	// that card from the remembered set. pagehide reads the same DOM
+	// truth before the document is torn down; the toggle handler stays
+	// for the ordinary case.
+	$effect(() => {
+		const flush = (): void => rememberExpanded();
+		window.addEventListener('pagehide', flush);
+		return () => window.removeEventListener('pagehide', flush);
+	});
+
 	let settings = $state<StorageSettings | null>(null);
 	let status = $state<ListStatus>('idle');
 	let errorKey = $state('');
