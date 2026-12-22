@@ -55,6 +55,12 @@ api-lint:
 # and lands as a diff in that file.
 .PHONY: api-gen
 api-gen:
+	@command -v dart >/dev/null 2>&1 || { \
+		echo "api-gen: the Dart SDK is required for the mobile client's build_runner leg" >&2; \
+		echo "  (CI's openapi job installs it via dart-lang/setup-dart); without it run make contract-check" >&2; \
+		echo "  and let the openapi job check the generated drift." >&2; \
+		exit 1; \
+	}
 	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) \
 		-config openapi/codegen/go.yaml openapi/lumemor.yaml
 	cd server && go mod tidy
