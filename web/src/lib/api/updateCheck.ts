@@ -40,6 +40,7 @@ function updateCheckFrom(body: unknown): UpdateCheckState | null {
 	const statuses = ['disabled', 'unknown', 'up_to_date', 'update_available'];
 	if (
 		typeof candidate.enabled !== 'boolean' ||
+		typeof candidate.deploymentDisabled !== 'boolean' ||
 		typeof candidate.status !== 'string' ||
 		!statuses.includes(candidate.status) ||
 		typeof candidate.currentVersion !== 'string'

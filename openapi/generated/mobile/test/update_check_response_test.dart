@@ -13,6 +13,12 @@ void main() {
       // TODO
     });
 
+    // Whether the deployment's own switch is off (`LUMEMOR_UPDATE_CHECK_DISABLED` is set). The admin setting cannot turn the check back on while it is: the face says why the check is off, and the form does not offer a switch that has no effect. 
+    // bool deploymentDisabled
+    test('to test the property `deploymentDisabled`', () async {
+      // TODO
+    });
+
     // UpdateCheckStatus status
     test('to test the property `status`', () async {
       // TODO

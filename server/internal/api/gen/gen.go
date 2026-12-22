@@ -5601,6 +5601,13 @@ type UpdateCheckResponse struct {
 	// Examples: 0.4.1, dev
 	CurrentVersion string `json:"currentVersion"`
 
+	// DeploymentDisabled Whether the deployment's own switch is off
+	// (`LUMEMOR_UPDATE_CHECK_DISABLED` is set). The admin setting
+	// cannot turn the check back on while it is: the face says
+	// why the check is off, and the form does not offer a switch
+	// that has no effect.
+	DeploymentDisabled bool `json:"deploymentDisabled"`
+
 	// Enabled Whether a check runs at all: both switches -- the
 	// settings switch and the deployment's own -- are open
 	// (neither one is off) for `true`; either one off answers

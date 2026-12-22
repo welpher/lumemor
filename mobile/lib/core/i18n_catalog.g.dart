@@ -379,6 +379,7 @@ const Map<String, Map<String, String>> kLumemorCatalogs = {
     'admin_settings_update_checked_at': 'Last checked {when}',
     'admin_settings_update_checking': 'Checking…',
     'admin_settings_update_contract': 'The server asks the feed for its newest release and reads the tag. The request carries no photo, no library information and no instance identifier; private and loopback addresses are refused and redirects are never followed. A failed check stays quiet.',
+    'admin_settings_update_deployment_note': 'This deployment turned the release check off (LUMEMOR_UPDATE_CHECK_DISABLED). The switch below takes effect only after that variable is removed.',
     'admin_settings_update_enabled': 'Enable the release check',
     'admin_settings_update_endpoint': 'Release feed URL',
     'admin_settings_update_failed_note': 'A feed that cannot be reached stays quiet — nothing turns red, nothing pops up. Check now retries right away.',
@@ -1439,6 +1440,8 @@ const Map<String, Map<String, String>> kLumemorCatalogs = {
     'admin_settings_update_checked_at': '上次检查 {when}',
     'admin_settings_update_checking': '正在检查…',
     'admin_settings_update_contract': '服务器向发布源取最新发布、只读其中的标签。请求不带照片、不带照片库信息、不带实例标识；私网与环回地址会被拒绝，也不跟随重定向。检查失败保持安静。',
+    'admin_settings_update_deployment_note':
+        '部署环境已关闭版本检查（LUMEMOR_UPDATE_CHECK_DISABLED）；移除该环境变量后，下面的开关才会生效。',
     'admin_settings_update_enabled': '启用版本检查',
     'admin_settings_update_endpoint': '发布源地址',
     'admin_settings_update_failed_note': '连不上就不打扰：不红、不弹窗。要立刻重试，点「立即检查」。',

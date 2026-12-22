@@ -13,6 +13,7 @@ part 'update_check_response.g.dart';
 ///
 /// Properties:
 /// * [enabled] - Whether a check runs at all: both switches -- the settings switch and the deployment's own -- are open (neither one is off) for `true`; either one off answers `false`. 
+/// * [deploymentDisabled] - Whether the deployment's own switch is off (`LUMEMOR_UPDATE_CHECK_DISABLED` is set). The admin setting cannot turn the check back on while it is: the face says why the check is off, and the form does not offer a switch that has no effect. 
 /// * [status] 
 /// * [currentVersion] - The running server version -- the build's version string, verbatim (development builds report `dev`, which the comparison cannot rank; such an instance stays `unknown`). 
 /// * [latestVersion] - The newest tag the feed named, verbatim including its `v` prefix, or null when no probe has succeeded yet. 
@@ -22,6 +23,10 @@ abstract class UpdateCheckResponse implements Built<UpdateCheckResponse, UpdateC
   /// Whether a check runs at all: both switches -- the settings switch and the deployment's own -- are open (neither one is off) for `true`; either one off answers `false`. 
   @BuiltValueField(wireName: r'enabled')
   bool get enabled;
+
+  /// Whether the deployment's own switch is off (`LUMEMOR_UPDATE_CHECK_DISABLED` is set). The admin setting cannot turn the check back on while it is: the face says why the check is off, and the form does not offer a switch that has no effect. 
+  @BuiltValueField(wireName: r'deploymentDisabled')
+  bool get deploymentDisabled;
 
   @BuiltValueField(wireName: r'status')
   UpdateCheckStatus get status;
@@ -65,6 +70,11 @@ class _$UpdateCheckResponseSerializer implements PrimitiveSerializer<UpdateCheck
     yield r'enabled';
     yield serializers.serialize(
       object.enabled,
+      specifiedType: const FullType(bool),
+    );
+    yield r'deploymentDisabled';
+    yield serializers.serialize(
+      object.deploymentDisabled,
       specifiedType: const FullType(bool),
     );
     yield r'status';
@@ -116,6 +126,13 @@ class _$UpdateCheckResponseSerializer implements PrimitiveSerializer<UpdateCheck
             specifiedType: const FullType(bool),
           ) as bool;
           result.enabled = valueDes;
+          break;
+        case r'deploymentDisabled':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.deploymentDisabled = valueDes;
           break;
         case r'status':
           final valueDes = serializers.deserialize(

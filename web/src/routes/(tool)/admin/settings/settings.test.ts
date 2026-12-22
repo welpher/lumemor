@@ -100,6 +100,7 @@ function placesDatabaseBody(overrides: Record<string, unknown> = {}): Record<str
 function updateCheckStateBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
 		enabled: true,
+		deploymentDisabled: false,
 		status: 'up_to_date',
 		currentVersion: '0.4.1',
 		latestVersion: 'v0.4.1',
@@ -640,6 +641,35 @@ test('a check that never ran says so instead of inventing a verdict', async () =
 	expect(faceNames()).toEqual(['failed']);
 	expect(document.querySelector('[data-update-face="failed"]')?.textContent).toContain('Not checked yet.');
 	expect(document.querySelector('.settings__update-face .text-danger-text')).toBeNull();
+});
+
+test('a deployment-off check says why and does not offer the switch', async () => {
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			defaultReads({
+				'/api/v1/server/update-check': () =>
+					jsonResponse(
+						200,
+						updateCheckStateBody({
+							enabled: false,
+							deploymentDisabled: true,
+							status: 'disabled',
+							latestVersion: null
+						})
+					)
+			})
+		)
+	);
+	mountPage();
+	await settle();
+
+	expect(faceNames()).toEqual(['off']);
+	expect(document.body.querySelector('[data-testid="update-check-deployment-note"]')?.textContent).toContain(
+		'LUMEMOR_UPDATE_CHECK_DISABLED'
+	);
+	expect(document.body.querySelector('[data-testid="update-check-enabled"]')?.hasAttribute('disabled')).toBe(true);
+	expect(document.body.querySelector('[data-testid="update-check-now"]')?.hasAttribute('disabled')).toBe(true);
 });
 
 test('a check switched off renders its own quiet face, not a verdict', async () => {

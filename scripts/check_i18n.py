@@ -855,6 +855,7 @@ NON_ERROR_KEYS = {
     "admin_settings_update_failed_note",
     "admin_settings_update_latest",
     "admin_settings_update_off",
+    "admin_settings_update_deployment_note",
     "admin_settings_update_unknown",
     "admin_settings_update_never",
     "admin_settings_update_checked_at",

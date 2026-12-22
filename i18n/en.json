@@ -702,6 +702,7 @@
   "admin_settings_update_failed_note": "A feed that cannot be reached stays quiet — nothing turns red, nothing pops up. Check now retries right away.",
   "admin_settings_update_latest": "Up to date",
   "admin_settings_update_off": "Checks are off.",
+  "admin_settings_update_deployment_note": "This deployment turned the release check off (LUMEMOR_UPDATE_CHECK_DISABLED). The switch below takes effect only after that variable is removed.",
   "admin_settings_update_unknown": "Last checked {when} · couldn't reach the release feed",
   "admin_settings_update_never": "Not checked yet.",
   "admin_settings_update_checked_at": "Last checked {when}",

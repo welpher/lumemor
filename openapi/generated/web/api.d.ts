@@ -5774,6 +5774,14 @@ export interface components {
              *     `false`.
              */
             enabled: boolean;
+            /**
+             * @description Whether the deployment's own switch is off
+             *     (`LUMEMOR_UPDATE_CHECK_DISABLED` is set). The admin setting
+             *     cannot turn the check back on while it is: the face says
+             *     why the check is off, and the form does not offer a switch
+             *     that has no effect.
+             */
+            deploymentDisabled: boolean;
             status: components["schemas"]["UpdateCheckStatus"];
             /**
              * @description The running server version -- the build's version
