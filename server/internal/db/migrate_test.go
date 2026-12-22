@@ -2,8 +2,10 @@ package db
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +97,37 @@ func TestMigrate(t *testing.T) {
 			t.Fatalf("second Migrate() error = %v, want nil", err)
 		}
 	})
+}
+
+// TestMigrateRefusesANewerDatabase pins the downgrade guard: a database
+// that a newer image has migrated past this build's newest embedded
+// migration makes Migrate fail with ErrSchemaNewer, instead of letting
+// the old binary query a schema it does not know.
+func TestMigrateRefusesANewerDatabase(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate() error = %v, want nil", err)
+	}
+	newest, err := newestEmbeddedVersion()
+	if err != nil {
+		t.Fatalf("newestEmbeddedVersion() error = %v", err)
+	}
+	// The row a newer image's goose run would have left behind.
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO goose_db_version (version_id, is_applied) VALUES ($1, true)`, newest+1,
+	); err != nil {
+		t.Fatalf("insert the newer version row: %v", err)
+	}
+
+	err = Migrate(ctx, pool)
+	if !errors.Is(err, ErrSchemaNewer) {
+		t.Fatalf("Migrate() error = %v, want ErrSchemaNewer", err)
+	}
+	if !strings.Contains(err.Error(), "downgrades are not supported") {
+		t.Errorf("error = %q, want the downgrade sentence", err.Error())
+	}
 }
 
 // TestConnectTimeout verifies that Connect gives up after the configured
