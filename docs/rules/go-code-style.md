@@ -49,3 +49,4 @@ noise; a comment that pins a decision is the point.
   every row.
 - **Migrations**: `NNNNN_snake_description.sql`, up and down in the same
   file; a `down` that cannot truly restore says so honestly in its comment.
+  Defaults, data migrations and the no-downgrade rule: `docs/rules/migrations.md`.
