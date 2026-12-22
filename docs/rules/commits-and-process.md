@@ -101,7 +101,10 @@ make docker-test      # the full server suite
 make api-lint         # the contract lints (spectral validates the examples
                      # against the schema -- required fields must reach them)
 make api-check        # clean-tree regeneration: zero drift,
-                     # plus the contract-vs-code check
+                     # plus the contract-vs-code check. Needs Node + Dart
+                     # (the mobile client's build_runner leg); CI's openapi
+                     # job installs both -- on a machine without Dart run
+                     # `make contract-check` and let CI check the drift
 python3 scripts/check_i18n.py
 ```
 
