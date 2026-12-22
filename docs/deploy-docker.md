@@ -328,3 +328,23 @@ storage without the catalog is a pile of content-addressed blobs.
 The development status applies to published images too: do not store
 irreplaceable photos yet, and keep a 3-2-1 backup of everything you
 love.
+
+## Upgrading
+
+Pin a published `v*` tag in production; an upgrade is changing the tag and
+pulling:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Migrations run at startup, before the API starts listening. Each migration
+runs in one transaction, so a migration that fails stops the boot with the
+error and leaves the database at the last applied migration. Back up
+`./lumemor/` and the `pgdata` volume before an upgrade all the same (see
+Data safety).
+
+Downgrades are not supported: the schema belongs to the image tag. An older
+image refuses to start against a newer database and says so in the boot log.
+To go back, restore the backup taken before the upgrade and run the older
+tag.

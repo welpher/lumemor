@@ -15,8 +15,8 @@ handlers, and the suites are the authority for what the product does.
 
 - **`CODEMAP.md`** — the repository map: one page per area, the file that
   answers "where does this change go".
-- **`docs/rules/`** — the repo's own coding conventions (Go, web, commits
-  & process), stated in full.
+- **`docs/rules/`** — the repo's own coding conventions (Go, web, migrations,
+  commits & process), stated in full.
 - **`Makefile`** — the gate commands (`make web-check`, `make docker-lint`,
   `make docker-test`, `make api-check`, `python3 scripts/check_i18n.py`).
 - **`.superpowers/sdd/<block>/`** — the per-block task briefs and reports
@@ -36,7 +36,8 @@ handlers, and the suites are the authority for what the product does.
   region. Chinese is a first-class citizen, not the constraint.
 - **Contract-first**: edit `openapi/lumemor.yaml` by hand, regenerate, and
   end with a clean-tree `make api-check` (zero drift). sqlc queries change
-  in the same loop. Migrations come in up+down pairs with honest comments.
+  in the same loop. Migrations come in up+down pairs with honest comments;
+  `docs/rules/migrations.md` carries the defaults and no-downgrade rules.
 - **The e2e hard rule**: any diff touching `web/e2e/**` or product code an
   e2e scene exercises must run the affected spec against a real stack
   before task close — ONE FRESH STACK LIFETIME PER SPEC (each spec's
