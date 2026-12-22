@@ -828,6 +828,7 @@ paths:
                   summary: The last probe found the running release.
                   value:
                     enabled: true
+                    deploymentDisabled: false
                     status: up_to_date
                     currentVersion: 0.4.1
                     latestVersion: v0.4.1
@@ -836,6 +837,7 @@ paths:
                   summary: The feed's newest tag is ahead.
                   value:
                     enabled: true
+                    deploymentDisabled: false
                     status: update_available
                     currentVersion: 0.4.1
                     latestVersion: v0.5.0
@@ -844,6 +846,7 @@ paths:
                   summary: The last probe failed; the state stays quiet.
                   value:
                     enabled: true
+                    deploymentDisabled: false
                     status: unknown
                     currentVersion: 0.4.1
                     latestVersion: null
@@ -852,6 +855,16 @@ paths:
                   summary: The check is switched off.
                   value:
                     enabled: false
+                    deploymentDisabled: false
+                    status: disabled
+                    currentVersion: 0.4.1
+                    latestVersion: v0.5.0
+                    checkedAt: '2026-11-10T09:00:00Z'
+                disabledByDeployment:
+                  summary: The deployment's own switch holds the check off.
+                  value:
+                    enabled: false
+                    deploymentDisabled: true
                     status: disabled
                     currentVersion: 0.4.1
                     latestVersion: v0.5.0
@@ -931,6 +944,7 @@ paths:
                   summary: The probe reached the feed; the tag is newer.
                   value:
                     enabled: true
+                    deploymentDisabled: false
                     status: update_available
                     currentVersion: 0.4.1
                     latestVersion: v0.5.0
@@ -939,6 +953,7 @@ paths:
                   summary: The probe failed; the answer stays quiet.
                   value:
                     enabled: true
+                    deploymentDisabled: false
                     status: unknown
                     currentVersion: 0.4.1
                     latestVersion: null
@@ -947,6 +962,7 @@ paths:
                   summary: The check is switched off; nothing was probed.
                   value:
                     enabled: false
+                    deploymentDisabled: false
                     status: disabled
                     currentVersion: 0.4.1
                     latestVersion: v0.5.0
