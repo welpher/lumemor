@@ -10,6 +10,8 @@ class _$UpdateCheckResponse extends UpdateCheckResponse {
   @override
   final bool enabled;
   @override
+  final bool deploymentDisabled;
+  @override
   final UpdateCheckStatus status;
   @override
   final String currentVersion;
@@ -24,6 +26,7 @@ class _$UpdateCheckResponse extends UpdateCheckResponse {
 
   _$UpdateCheckResponse._(
       {required this.enabled,
+      required this.deploymentDisabled,
       required this.status,
       required this.currentVersion,
       this.latestVersion,
@@ -43,6 +46,7 @@ class _$UpdateCheckResponse extends UpdateCheckResponse {
     if (identical(other, this)) return true;
     return other is UpdateCheckResponse &&
         enabled == other.enabled &&
+        deploymentDisabled == other.deploymentDisabled &&
         status == other.status &&
         currentVersion == other.currentVersion &&
         latestVersion == other.latestVersion &&
@@ -53,6 +57,7 @@ class _$UpdateCheckResponse extends UpdateCheckResponse {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, enabled.hashCode);
+    _$hash = $jc(_$hash, deploymentDisabled.hashCode);
     _$hash = $jc(_$hash, status.hashCode);
     _$hash = $jc(_$hash, currentVersion.hashCode);
     _$hash = $jc(_$hash, latestVersion.hashCode);
@@ -65,6 +70,7 @@ class _$UpdateCheckResponse extends UpdateCheckResponse {
   String toString() {
     return (newBuiltValueToStringHelper(r'UpdateCheckResponse')
           ..add('enabled', enabled)
+          ..add('deploymentDisabled', deploymentDisabled)
           ..add('status', status)
           ..add('currentVersion', currentVersion)
           ..add('latestVersion', latestVersion)
@@ -80,6 +86,11 @@ class UpdateCheckResponseBuilder
   bool? _enabled;
   bool? get enabled => _$this._enabled;
   set enabled(bool? enabled) => _$this._enabled = enabled;
+
+  bool? _deploymentDisabled;
+  bool? get deploymentDisabled => _$this._deploymentDisabled;
+  set deploymentDisabled(bool? deploymentDisabled) =>
+      _$this._deploymentDisabled = deploymentDisabled;
 
   UpdateCheckStatus? _status;
   UpdateCheckStatus? get status => _$this._status;
@@ -107,6 +118,7 @@ class UpdateCheckResponseBuilder
     final $v = _$v;
     if ($v != null) {
       _enabled = $v.enabled;
+      _deploymentDisabled = $v.deploymentDisabled;
       _status = $v.status;
       _currentVersion = $v.currentVersion;
       _latestVersion = $v.latestVersion;
@@ -134,6 +146,8 @@ class UpdateCheckResponseBuilder
         _$UpdateCheckResponse._(
           enabled: BuiltValueNullFieldError.checkNotNull(
               enabled, r'UpdateCheckResponse', 'enabled'),
+          deploymentDisabled: BuiltValueNullFieldError.checkNotNull(
+              deploymentDisabled, r'UpdateCheckResponse', 'deploymentDisabled'),
           status: BuiltValueNullFieldError.checkNotNull(
               status, r'UpdateCheckResponse', 'status'),
           currentVersion: BuiltValueNullFieldError.checkNotNull(

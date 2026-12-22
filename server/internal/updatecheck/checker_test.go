@@ -336,6 +336,9 @@ func TestCheckNowDisabledProbesNothing(t *testing.T) {
 			if snapshot.Enabled {
 				t.Error("enabled = true, want false")
 			}
+			if snapshot.DeploymentDisabled != tc.deployment {
+				t.Errorf("deploymentDisabled = %v, want %v", snapshot.DeploymentDisabled, tc.deployment)
+			}
 			if hits != 0 {
 				t.Errorf("the fixture was probed %d times, want 0", hits)
 			}

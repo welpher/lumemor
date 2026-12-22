@@ -94,6 +94,7 @@ describe('getMapConfig', () => {
 describe('the release check client', () => {
 	const state = {
 		enabled: true,
+		deploymentDisabled: false,
 		status: 'update_available',
 		currentVersion: '0.4.1',
 		latestVersion: 'v0.5.0',

@@ -44,6 +44,13 @@ type networkingEnv struct {
 // read's no-network pin is observable.
 func newNetworkingEnv(t *testing.T, status int, body string) *networkingEnv {
 	t.Helper()
+	return newNetworkingEnvWith(t, status, body, false)
+}
+
+// newNetworkingEnvWith is newNetworkingEnv with the deployment switch
+// settable (LUMEMOR_UPDATE_CHECK_DISABLED's effect on the checker).
+func newNetworkingEnvWith(t *testing.T, status int, body string, deploymentDisabled bool) *networkingEnv {
+	t.Helper()
 	pool := newSetupEnv(t)
 	hits := &atomic.Int32{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -55,11 +62,12 @@ func newNetworkingEnv(t *testing.T, status int, body string) *networkingEnv {
 	t.Cleanup(server.Close)
 
 	checker := updatecheck.New(updatecheck.Options{
-		Queries: dbgen.New(pool),
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Client:  updatecheck.NewClient(updatecheck.ClientPolicy{RefuseInternal: false}),
-		Version: "0.4.1",
-		Now:     func() time.Time { return time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC) },
+		Queries:  dbgen.New(pool),
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Client:   updatecheck.NewClient(updatecheck.ClientPolicy{RefuseInternal: false}),
+		Version:  "0.4.1",
+		Now:      func() time.Time { return time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC) },
+		Disabled: deploymentDisabled,
 	})
 	router := NewRouter(&Deps{Pool: pool, Version: testVersion, UpdateChecks: checker})
 
@@ -209,8 +217,34 @@ func TestRunUpdateCheckDisabledProbesNothing(t *testing.T) {
 	if body["enabled"] != false {
 		t.Errorf("enabled = %v, want false", body["enabled"])
 	}
+	if body["deploymentDisabled"] != false {
+		t.Errorf("deploymentDisabled = %v, want false", body["deploymentDisabled"])
+	}
 	if env.hits.Load() != 0 {
 		t.Errorf("the disabled run probed the feed %d times, want 0", env.hits.Load())
+	}
+}
+
+// TestUpdateCheckDeploymentOffSaysWhy pins the deployment switch's answer:
+// the face can tell "the admin turned it off" from "the deployment turned
+// it off" -- enabled is false and status is disabled while the settings
+// switch stays on, and deploymentDisabled names the reason.
+func TestUpdateCheckDeploymentOffSaysWhy(t *testing.T) {
+	env := newNetworkingEnvWith(t, http.StatusOK, `{"tag":"v9.9.9"}`, true)
+	env.saveCheckSettings(t, true)
+
+	body := decodeCheck(t, env.do(t, http.MethodGet, "/api/v1/server/update-check", "", env.cookie))
+	if body["enabled"] != false {
+		t.Errorf("enabled = %v, want false", body["enabled"])
+	}
+	if body["status"] != "disabled" {
+		t.Errorf("status = %v, want disabled", body["status"])
+	}
+	if body["deploymentDisabled"] != true {
+		t.Errorf("deploymentDisabled = %v, want true", body["deploymentDisabled"])
+	}
+	if env.hits.Load() != 0 {
+		t.Errorf("the deployment-off read probed the feed %d times, want 0", env.hits.Load())
 	}
 }
 

@@ -71,9 +71,10 @@ func (s *server) RunUpdateCheck(w http.ResponseWriter, r *http.Request) {
 // empty values become JSON null.
 func updateCheckResponse(snapshot updatecheck.Snapshot) apigen.UpdateCheckResponse {
 	response := apigen.UpdateCheckResponse{
-		Enabled:        snapshot.Enabled,
-		Status:         apigen.UpdateCheckStatus(snapshot.Status),
-		CurrentVersion: snapshot.CurrentVersion,
+		Enabled:            snapshot.Enabled,
+		DeploymentDisabled: snapshot.DeploymentDisabled,
+		Status:             apigen.UpdateCheckStatus(snapshot.Status),
+		CurrentVersion:     snapshot.CurrentVersion,
 	}
 	if snapshot.LatestVersion != "" {
 		latest := snapshot.LatestVersion

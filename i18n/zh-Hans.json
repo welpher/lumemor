@@ -702,6 +702,7 @@
   "admin_settings_update_failed_note": "连不上就不打扰：不红、不弹窗。要立刻重试，点「立即检查」。",
   "admin_settings_update_latest": "已是最新",
   "admin_settings_update_off": "检查已关闭。",
+  "admin_settings_update_deployment_note": "部署环境已关闭版本检查（LUMEMOR_UPDATE_CHECK_DISABLED）；移除该环境变量后，下面的开关才会生效。",
   "admin_settings_update_unknown": "上次检查 {when} · 未连上发布源",
   "admin_settings_update_never": "还没有检查过。",
   "admin_settings_update_checked_at": "上次检查 {when}",

@@ -61,6 +61,10 @@ const (
 type Snapshot struct {
 	// Enabled reports whether a check runs at all.
 	Enabled bool
+	// DeploymentDisabled reports whether the deployment's own switch
+	// is off -- the admin setting cannot turn the check back on while
+	// it is.
+	DeploymentDisabled bool
 	// Status is the verdict.
 	Status Status
 	// CurrentVersion is the running build's version, verbatim.
@@ -149,10 +153,11 @@ func (c *Checker) Snapshot(ctx context.Context) Snapshot {
 		c.logger.Warn("read the release check state; answering never-checked", "error", err)
 	}
 	snapshot := Snapshot{
-		Enabled:        settings.Enabled && !c.disabled,
-		CurrentVersion: c.version,
-		LatestVersion:  state.LatestTag,
-		CheckedAt:      state.CheckedAt,
+		Enabled:            settings.Enabled && !c.disabled,
+		DeploymentDisabled: c.disabled,
+		CurrentVersion:     c.version,
+		LatestVersion:      state.LatestTag,
+		CheckedAt:          state.CheckedAt,
 	}
 	snapshot.Status = c.verdict(snapshot.Enabled, state)
 	return snapshot

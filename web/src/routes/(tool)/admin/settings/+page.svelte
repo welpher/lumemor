@@ -1418,13 +1418,22 @@
 				</div>
 
 				<form class="settings__update-form flex flex-col gap-3.5 mt-4" onsubmit={handleUpdateCheckSubmit}>
+					{#if updateState?.deploymentDisabled}
+						<p
+							class="m-0 font-body font-normal text-[13px] leading-[1.5] text-text-faint"
+							data-testid="update-check-deployment-note"
+						>
+							{$_('admin_settings_update_deployment_note')}
+						</p>
+					{/if}
 					<label
 						class="settings__toggle flex items-center gap-2 font-body font-semibold text-[14px] leading-[1.4] text-text-soft cursor-pointer"
 					>
 						<input
-							class="settings__toggle-input w-[18px] h-[18px] accent-accent"
+							class="settings__toggle-input w-[18px] h-[18px] accent-accent disabled:opacity-55 disabled:cursor-not-allowed"
 							type="checkbox"
 							data-testid="update-check-enabled"
+							disabled={updateState?.deploymentDisabled}
 							bind:checked={formUpdateCheck.enabled}
 						/>
 						{$_('admin_settings_update_enabled')}
