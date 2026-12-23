@@ -153,7 +153,8 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 
 	reader, err := r.MultipartReader()
 	if err != nil {
-		s.writeValidationError(w, "request body must be multipart/form-data", nil)
+		s.writeValidationIssues(w, "request body must be multipart/form-data",
+			issueMalformedBody("request body must be multipart/form-data"))
 		return
 	}
 
@@ -166,7 +167,8 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if err != nil {
-			s.writeValidationError(w, "malformed multipart body", nil)
+			s.writeValidationIssues(w, "malformed multipart body",
+				issueMalformedBody("malformed multipart body"))
 			return
 		}
 		name := part.FormName()
@@ -175,12 +177,13 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 			// Every field must be known and valid before the first
 			// file byte is staged: this is the structural gate the
 			// receiver's contract rides on.
-			if _, invalid := normalizeUploadForm(fields); len(invalid) > 0 {
-				s.rejectUpload(w, photo, liveVideo, "invalid upload fields", invalid)
+			if _, issues := normalizeUploadForm(fields); len(issues) > 0 {
+				s.rejectUploadIssues(w, photo, liveVideo, "invalid upload fields", issues...)
 				return
 			}
 			if part.FileName() == "" {
-				s.rejectUpload(w, photo, liveVideo, "file parts must carry a file name", []string{name})
+				s.rejectUploadIssues(w, photo, liveVideo, "file parts must carry a file name",
+					issueRequired(name, "file parts must carry a file name"))
 				return
 			}
 			target := &photo
@@ -190,14 +193,15 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 					// cannot hold the video until a later photo part
 					// arrives, so an early liveVideo is refused before
 					// anything is staged.
-					s.rejectUpload(w, photo, liveVideo, "liveVideo must follow the photo part",
-						[]string{uploadPartLiveVideo})
+					s.rejectUploadIssues(w, photo, liveVideo, "liveVideo must follow the photo part",
+						issueInvalidValue(uploadPartLiveVideo, "liveVideo must follow the photo part"))
 					return
 				}
 				target = &liveVideo
 			}
 			if *target != nil {
-				s.rejectUpload(w, photo, liveVideo, "duplicate file part", []string{name})
+				s.rejectUploadIssues(w, photo, liveVideo, "duplicate file part",
+					issueInvalidValue(name, "duplicate file part"))
 				return
 			}
 			// The row's id is allocated before its bytes stream: the
@@ -218,36 +222,41 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 
 		if uploadTextFieldName(name) {
 			if photo != nil || liveVideo != nil {
-				s.rejectUpload(w, photo, liveVideo, "multipart fields must precede file parts", []string{name})
+				s.rejectUploadIssues(w, photo, liveVideo, "multipart fields must precede file parts",
+					issueInvalidValue(name, "multipart fields must precede file parts"))
 				return
 			}
 			if _, seen := fields[name]; seen {
-				s.writeValidationError(w, "duplicate multipart field", []string{name})
+				s.writeValidationIssues(w, "duplicate multipart field",
+					issueInvalidValue(name, "duplicate multipart field"))
 				return
 			}
 			value, err := readUploadField(part)
 			if err != nil {
-				s.writeValidationError(w, "multipart field is malformed or exceeds its size bound", []string{name})
+				s.writeValidationIssues(w, "multipart field is malformed or exceeds its size bound",
+					issueInvalidValue(name, "multipart field is malformed or exceeds its size bound"))
 				return
 			}
 			fields[name] = value
 			continue
 		}
 
-		s.rejectUpload(w, photo, liveVideo, "unknown multipart part", []string{name})
+		s.rejectUploadIssues(w, photo, liveVideo, "unknown multipart part",
+			issueInvalidValue(name, "unknown multipart part"))
 		return
 	}
 
 	// The form validates the same way at end of body: a request of
 	// fields only (no photo part) fails here without having staged
 	// anything.
-	form, invalid := normalizeUploadForm(fields)
-	if len(invalid) > 0 {
-		s.writeValidationError(w, "invalid upload fields", invalid)
+	form, issues := normalizeUploadForm(fields)
+	if len(issues) > 0 {
+		s.writeValidationIssues(w, "invalid upload fields", issues...)
 		return
 	}
 	if photo == nil {
-		s.writeValidationError(w, "photo part is required", []string{uploadPartPhoto})
+		s.writeValidationIssues(w, "photo part is required",
+			issueRequired(uploadPartPhoto, "photo part is required"))
 		return
 	}
 	// A Live Photo whose video is the photo's own bytes is client
@@ -256,8 +265,8 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 	// files are simply discarded.
 	if liveVideo != nil && liveVideo.checksum == photo.checksum {
 		discardUpload(photo, liveVideo)
-		s.writeValidationError(w, "the Live Photo video must differ from the photo",
-			[]string{uploadPartLiveVideo})
+		s.writeValidationIssues(w, "the Live Photo video must differ from the photo",
+			issueInvalidValue(uploadPartLiveVideo, "the Live Photo video must differ from the photo"))
 		return
 	}
 	// THE PAIRING VIDEO MUST BE A VIDEO. The pair's component row is
@@ -268,8 +277,8 @@ func (s *server) UploadAsset(w http.ResponseWriter, r *http.Request) {
 	// than a silently dropped part. Nothing was placed yet.
 	if liveVideo != nil && !liveVideo.format.Video {
 		discardUpload(photo, liveVideo)
-		s.writeValidationError(w, "the Live Photo motion must be a video",
-			[]string{uploadPartLiveVideo})
+		s.writeValidationIssues(w, "the Live Photo motion must be a video",
+			issueInvalidValue(uploadPartLiveVideo, "the Live Photo motion must be a video"))
 		return
 	}
 
@@ -348,8 +357,14 @@ func (s *server) GetAssetByDeviceId(w http.ResponseWriter, r *http.Request, devi
 	}
 
 	deviceAssetID := strings.TrimSpace(deviceAssetId)
-	if deviceAssetID == "" || utf8.RuneCountInString(deviceAssetID) > maxDeviceAssetIDRunes {
-		s.writeValidationError(w, "invalid deviceAssetId", []string{"deviceAssetId"})
+	if deviceAssetID == "" {
+		s.writeValidationIssues(w, "invalid deviceAssetId",
+			issueRequired("deviceAssetId", "invalid deviceAssetId"))
+		return
+	}
+	if utf8.RuneCountInString(deviceAssetID) > maxDeviceAssetIDRunes {
+		s.writeValidationIssues(w, "invalid deviceAssetId",
+			issueTooLong("deviceAssetId", maxDeviceAssetIDRunes, "invalid deviceAssetId"))
 		return
 	}
 
@@ -401,7 +416,8 @@ func (s *server) receiveFilePart(w http.ResponseWriter, r *http.Request, part *m
 			s.writeError(w, http.StatusRequestEntityTooLarge, apigen.ASSETTOOLARGE,
 				"uploaded file exceeds the instance upload limit", &details)
 		case errors.As(err, &rejected):
-			s.writeValidationError(w, "uploaded file rejected: "+rejected.Reason, []string{field})
+			s.writeValidationIssues(w, "uploaded file rejected: "+rejected.Reason,
+				issueFileRejected(field, "uploaded file rejected: "+rejected.Reason))
 		default:
 			s.internalError(w, r, "seal upload", err)
 		}
@@ -563,6 +579,13 @@ func discardUpload(photo, video *sealedUpload) {
 func (s *server) rejectUpload(w http.ResponseWriter, photo, liveVideo *sealedUpload, message string, fields []string) {
 	discardUpload(photo, liveVideo)
 	s.writeValidationError(w, message, fields)
+}
+
+// rejectUploadIssues is rejectUpload for the structured path: the
+// staged files are discarded and the precise issues are answered.
+func (s *server) rejectUploadIssues(w http.ResponseWriter, photo, liveVideo *sealedUpload, message string, issues ...apigen.ValidationIssue) {
+	discardUpload(photo, liveVideo)
+	s.writeValidationIssues(w, message, issues...)
 }
 
 // resolveSealedPart renders one part's path segment from the instance
@@ -1235,20 +1258,24 @@ func uploadExifPlaceholder(form uploadForm) []byte {
 // offending field names (empty when the form is valid). It runs
 // before the first Receiver exists -- structurally, on every path
 // that reaches a file part -- and again at end of body.
-func normalizeUploadForm(fields map[string]string) (uploadForm, []string) {
+func normalizeUploadForm(fields map[string]string) (uploadForm, []apigen.ValidationIssue) {
 	var form uploadForm
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 
 	deviceAssetID := strings.TrimSpace(fields[uploadFieldDeviceAssetID])
-	if deviceAssetID == "" || utf8.RuneCountInString(deviceAssetID) > maxDeviceAssetIDRunes {
-		invalid = append(invalid, uploadFieldDeviceAssetID)
+	if deviceAssetID == "" {
+		invalid = append(invalid, issueRequired(uploadFieldDeviceAssetID, "deviceAssetId is required"))
+	} else if utf8.RuneCountInString(deviceAssetID) > maxDeviceAssetIDRunes {
+		invalid = append(invalid, issueTooLong(uploadFieldDeviceAssetID, maxDeviceAssetIDRunes, "deviceAssetId is too long"))
 	} else {
 		form.deviceAssetID = deviceAssetID
 	}
 
 	fileName := strings.TrimSpace(fields[uploadFieldFileName])
-	if fileName == "" || utf8.RuneCountInString(fileName) > maxFileNameRunes {
-		invalid = append(invalid, uploadFieldFileName)
+	if fileName == "" {
+		invalid = append(invalid, issueRequired(uploadFieldFileName, "fileName is required"))
+	} else if utf8.RuneCountInString(fileName) > maxFileNameRunes {
+		invalid = append(invalid, issueTooLong(uploadFieldFileName, maxFileNameRunes, "fileName is too long"))
 	} else {
 		form.fileName = fileName
 	}
@@ -1257,7 +1284,8 @@ func normalizeUploadForm(fields map[string]string) (uploadForm, []string) {
 		raw = strings.TrimSpace(raw)
 		takenAt, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			invalid = append(invalid, uploadFieldDeviceCreatedAt)
+			invalid = append(invalid, issueInvalidFormat(uploadFieldDeviceCreatedAt,
+				apigen.ValidationIssueFormatTime, "deviceCreatedAt must be an RFC 3339 timestamp"))
 		} else {
 			form.deviceCreatedAtRaw = raw
 			form.deviceCreatedAt = takenAt
@@ -1267,7 +1295,7 @@ func normalizeUploadForm(fields map[string]string) (uploadForm, []string) {
 	if raw, ok := fields[uploadFieldDeviceTimeZone]; ok {
 		timeZone := strings.TrimSpace(raw)
 		if utf8.RuneCountInString(timeZone) > maxDeviceTimeZoneRuns {
-			invalid = append(invalid, uploadFieldDeviceTimeZone)
+			invalid = append(invalid, issueTooLong(uploadFieldDeviceTimeZone, maxDeviceTimeZoneRuns, "deviceTimeZone is too long"))
 		} else {
 			form.deviceTimeZone = timeZone
 		}
@@ -1313,19 +1341,21 @@ func normalizeExtension(name string) string {
 	return strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 }
 
-// writeValidationError answers the 400 validation envelope with the
-// offending field names.
+// writeValidationError is the compatibility wrapper for the legacy
+// call sites: each named field becomes an `invalid_value` issue, and
+// `details.fields` mirrors the list exactly as before. New code
+// should build the precise issue (or issues) and call
+// writeValidationIssues directly.
 func (s *server) writeValidationError(w http.ResponseWriter, message string, fields []string) {
-	var details *map[string]interface{}
-	if fields != nil {
-		values := make([]interface{}, len(fields))
-		for i, field := range fields {
-			values[i] = field
-		}
-		wrapped := map[string]interface{}{"fields": values}
-		details = &wrapped
+	if fields == nil {
+		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, nil)
+		return
 	}
-	s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+	issues := make([]apigen.ValidationIssue, len(fields))
+	for i, field := range fields {
+		issues[i] = issueInvalidValue(field, message)
+	}
+	s.writeValidationIssues(w, message, issues...)
 }
 
 // enqueueAssetJobs starts the pipeline of a committed upload: one

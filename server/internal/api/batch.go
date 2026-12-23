@@ -75,19 +75,22 @@ func (s *server) BatchAssets(w http.ResponseWriter, r *http.Request) {
 	// malformed JSON, an id that is not a uuid -- is a client bug.
 	var request apigen.BatchRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if !request.Action.Valid() {
-		s.writeValidationError(w, "unknown batch action", []string{"action"})
+		s.writeValidationIssues(w, "unknown batch action",
+			issueInvalidChoice("action", "unknown batch action"))
 		return
 	}
 	if len(request.Ids) == 0 {
-		s.writeValidationError(w, "ids must carry at least one asset id", []string{"ids"})
+		s.writeValidationIssues(w, "ids must carry at least one asset id",
+			issueTooFew("ids", 1, "ids must carry at least one asset id"))
 		return
 	}
 	if len(request.Ids) > batchIDLimit {
-		s.writeValidationError(w, fmt.Sprintf("ids exceed the batch limit of %d", batchIDLimit), []string{"ids"})
+		s.writeValidationIssues(w, fmt.Sprintf("ids exceed the batch limit of %d", batchIDLimit),
+			issueTooMany("ids", batchIDLimit, fmt.Sprintf("ids exceed the batch limit of %d", batchIDLimit)))
 		return
 	}
 

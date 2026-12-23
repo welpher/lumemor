@@ -102,11 +102,13 @@ func (s *server) peoplePageParams(w http.ResponseWriter, limit *int, cursor *str
 	pageLimit := peopleDefaultLimit
 	if limit != nil {
 		if *limit < 1 {
-			s.writeValidationError(w, "limit must be at least 1", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at least 1",
+				issueTooSmall("limit", 1, "limit must be at least 1"))
 			return 0, peopleCursor{}, false
 		}
 		if *limit > peopleMaxLimit {
-			s.writeValidationError(w, "limit must be at most 200", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at most 200",
+				issueTooBig("limit", peopleMaxLimit, "limit must be at most 200"))
 			return 0, peopleCursor{}, false
 		}
 		pageLimit = *limit
@@ -116,7 +118,8 @@ func (s *server) peoplePageParams(w http.ResponseWriter, limit *int, cursor *str
 	if cursor != nil && *cursor != "" {
 		decoded, err := decodePeopleCursor(*cursor)
 		if err != nil {
-			s.writeValidationError(w, "invalid people cursor", []string{"cursor"})
+			s.writeValidationIssues(w, "invalid people cursor",
+				issueInvalidFormat("cursor", apigen.ValidationIssueFormatCursor, "invalid people cursor"))
 			return 0, peopleCursor{}, false
 		}
 		pageCursor = decoded

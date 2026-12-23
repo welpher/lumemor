@@ -9672,10 +9672,24 @@ export interface components {
             /** @description English technical description for debugging. */
             message?: string;
             /**
-             * @description Optional structured context, for example the offending field
-             *     names of a `VALIDATION_FAILED` request. Its shape is
+             * @description Optional structured context, shaped by `code`. A
+             *     `VALIDATION_FAILED` envelope carries `issues` -- the list of
+             *     `ValidationIssue` entries the client localizes -- together
+             *     with the legacy `fields` list (each issue's dotted path,
+             *     kept for older clients) and, on the album write faces,
+             *     the `key` / `count` message-key exception. Its shape is
              *     code-specific.
              * @example {
+             *       "issues": [
+             *         {
+             *           "path": [
+             *             "email"
+             *           ],
+             *           "code": "invalid_format",
+             *           "format": "email",
+             *           "message": "email must be a valid address"
+             *         }
+             *       ],
              *       "fields": [
              *         "email"
              *       ]
@@ -9684,6 +9698,54 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * @description One machine-readable reason a `VALIDATION_FAILED` request was
+         *     refused. `path` names the request field, `code` is the finite
+         *     vocabulary the clients localize, and the optional bounds carry
+         *     the rule's numbers. `message` is the English technical
+         *     description kept for debugging only -- clients must not parse
+         *     it.
+         */
+        ValidationIssue: {
+            /**
+             * @description The offending field's JSON path from the request root
+             *     (`["body"]` for the request body itself).
+             */
+            path: string[];
+            /**
+             * @description The reason's stable code. The client localizes it as the
+             *     `validation_<code>` i18n key, narrowed by `format` or `unit`
+             *     where the code carries one.
+             * @enum {string}
+             */
+            code: "required" | "invalid_format" | "too_short" | "too_long" | "too_few" | "too_many" | "too_small" | "too_big" | "invalid_choice" | "invalid_value" | "malformed_body" | "body_too_large" | "file_rejected";
+            /** @description English technical description for debugging. */
+            message: string;
+            /**
+             * @description The expected shape of an `invalid_format` value.
+             * @enum {string}
+             */
+            format?: "email" | "url" | "uuid" | "date" | "time" | "hex" | "path" | "cursor";
+            /**
+             * @description The unit a length bound counts.
+             * @enum {string}
+             */
+            unit?: "characters" | "items" | "bytes";
+            /**
+             * Format: double
+             * @description The smallest allowed value (or length).
+             */
+            minimum?: number;
+            /**
+             * Format: double
+             * @description The largest allowed value (or length).
+             */
+            maximum?: number;
+            /** @description Whether the `minimum` / `maximum` bound includes its endpoint. */
+            inclusive?: boolean;
+            /** @description The exact length the value must have. */
+            exact?: number;
         };
     };
     responses: never;

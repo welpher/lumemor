@@ -76,8 +76,15 @@ func (s *server) writeTagNameTaken(w http.ResponseWriter) {
 // ok=false once it has written the 400.
 func (s *server) tagName(w http.ResponseWriter, name string) (string, bool) {
 	trimmed := strings.TrimSpace(name)
-	if runes := utf8.RuneCountInString(trimmed); runes < tagNameMinRunes || runes > tagNameMaxRunes {
-		s.writeValidationError(w, "name must span 1-64 characters", []string{"name"})
+	runes := utf8.RuneCountInString(trimmed)
+	if runes < tagNameMinRunes {
+		s.writeValidationIssues(w, "name must span 1-64 characters",
+			issueTooShort("name", tagNameMinRunes, "name must span 1-64 characters"))
+		return "", false
+	}
+	if runes > tagNameMaxRunes {
+		s.writeValidationIssues(w, "name must span 1-64 characters",
+			issueTooLong("name", tagNameMaxRunes, "name must span 1-64 characters"))
 		return "", false
 	}
 	return trimmed, true
@@ -90,13 +97,14 @@ func (s *server) tagName(w http.ResponseWriter, name string) (string, bool) {
 // written the 400.
 func (s *server) tagAssetIds(w http.ResponseWriter, assetIds []openapi_types.UUID) ([]uuid.UUID, bool) {
 	if len(assetIds) == 0 {
-		s.writeValidationError(w, "assetIds must carry at least one asset id", []string{"assetIds"})
+		s.writeValidationIssues(w, "assetIds must carry at least one asset id",
+			issueTooFew("assetIds", 1, "assetIds must carry at least one asset id"))
 		return nil, false
 	}
 	if len(assetIds) > tagAssetsMaxIds {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			fmt.Sprintf("assetIds exceed the limit of %d", tagAssetsMaxIds),
-			[]string{"assetIds"})
+			issueTooMany("assetIds", tagAssetsMaxIds, fmt.Sprintf("assetIds exceed the limit of %d", tagAssetsMaxIds)))
 		return nil, false
 	}
 	ids := make([]uuid.UUID, 0, len(assetIds))
@@ -190,7 +198,7 @@ func (s *server) CreateTag(w http.ResponseWriter, r *http.Request) {
 
 	var request apigen.TagNameRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	name, ok := s.tagName(w, request.Name)
@@ -253,7 +261,7 @@ func (s *server) RenameTag(w http.ResponseWriter, r *http.Request, tagId openapi
 
 	var request apigen.TagNameRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	name, ok := s.tagName(w, request.Name)
@@ -359,7 +367,7 @@ func (s *server) AddTagAssets(w http.ResponseWriter, r *http.Request, tagId open
 
 	var request apigen.TagAssetsRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	ids, ok := s.tagAssetIds(w, request.AssetIds)
@@ -402,7 +410,7 @@ func (s *server) RemoveTagAssets(w http.ResponseWriter, r *http.Request, tagId o
 
 	var request apigen.TagAssetsRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	ids, ok := s.tagAssetIds(w, request.AssetIds)

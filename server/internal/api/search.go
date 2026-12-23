@@ -71,7 +71,8 @@ func (s *server) SearchAssets(w http.ResponseWriter, r *http.Request, params api
 	locale := "en"
 	if params.Locale != nil {
 		if !params.Locale.Valid() {
-			s.writeValidationError(w, "locale must be one of: en, zh-Hans", []string{"locale"})
+			s.writeValidationIssues(w, "locale must be one of: en, zh-Hans",
+				issueInvalidChoice("locale", "locale must be one of: en, zh-Hans"))
 			return
 		}
 		locale = string(*params.Locale)
@@ -89,7 +90,8 @@ func (s *server) SearchAssets(w http.ResponseWriter, r *http.Request, params api
 		query = strings.TrimSpace(*params.Query)
 	}
 	if len([]rune(query)) > searchMaxQueryRunes {
-		s.writeValidationError(w, "query is too long", []string{"query"})
+		s.writeValidationIssues(w, "query is too long",
+			issueTooLong("query", searchMaxQueryRunes, "query is too long"))
 		return
 	}
 
@@ -109,11 +111,13 @@ func (s *server) SearchAssets(w http.ResponseWriter, r *http.Request, params api
 	if params.Cursor != nil && *params.Cursor != "" {
 		decoded, err := decodeSearchCursor(*params.Cursor)
 		if err != nil {
-			s.writeValidationError(w, "invalid search cursor", []string{"cursor"})
+			s.writeValidationIssues(w, "invalid search cursor",
+				issueInvalidFormat("cursor", apigen.ValidationIssueFormatCursor, "invalid search cursor"))
 			return
 		}
 		if decoded.Mode != wantMode {
-			s.writeValidationError(w, "invalid search cursor", []string{"cursor"})
+			s.writeValidationIssues(w, "invalid search cursor",
+				issueInvalidFormat("cursor", apigen.ValidationIssueFormatCursor, "invalid search cursor"))
 			return
 		}
 		cursor = decoded
@@ -161,7 +165,8 @@ func (s *server) searchLimit(w http.ResponseWriter, limit *int) (int, bool) {
 	pageLimit := searchDefaultLimit
 	if limit != nil {
 		if *limit < 1 {
-			s.writeValidationError(w, "limit must be at least 1", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at least 1",
+				issueTooSmall("limit", 1, "limit must be at least 1"))
 			return 0, false
 		}
 		if *limit > searchMaxLimit {
@@ -179,7 +184,8 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 	filters := search.Filters{Query: query, IsMotion: params.IsMotion}
 
 	if params.From != nil && params.To != nil && !params.From.Before(*params.To) {
-		s.writeValidationError(w, "from must be before to", []string{"from", "to"})
+		s.writeValidationIssues(w, "from must be before to",
+			issuesOn([]string{"from", "to"}, apigen.InvalidValue, "from must be before to")...)
 		return filters, false
 	}
 	filters.From = params.From
@@ -187,7 +193,8 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 
 	if ids := params.PersonIds; ids != nil {
 		if len(*ids) > searchMaxFilterEntries {
-			s.writeValidationError(w, "personIds is too long", []string{"personIds"})
+			s.writeValidationIssues(w, "personIds is too long",
+				issueTooMany("personIds", searchMaxFilterEntries, "personIds is too long"))
 			return filters, false
 		}
 		for _, id := range *ids {
@@ -196,7 +203,8 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 	}
 	if ids := params.AlbumIds; ids != nil {
 		if len(*ids) > searchMaxFilterEntries {
-			s.writeValidationError(w, "albumIds is too long", []string{"albumIds"})
+			s.writeValidationIssues(w, "albumIds is too long",
+				issueTooMany("albumIds", searchMaxFilterEntries, "albumIds is too long"))
 			return filters, false
 		}
 		for _, id := range *ids {
@@ -205,7 +213,8 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 	}
 	if ids := params.TagIds; ids != nil {
 		if len(*ids) > searchMaxFilterEntries {
-			s.writeValidationError(w, "tagIds is too long", []string{"tagIds"})
+			s.writeValidationIssues(w, "tagIds is too long",
+				issueTooMany("tagIds", searchMaxFilterEntries, "tagIds is too long"))
 			return filters, false
 		}
 		for _, id := range *ids {
@@ -214,12 +223,14 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 	}
 	if ids := params.PlaceIds; ids != nil {
 		if len(*ids) > searchMaxFilterEntries {
-			s.writeValidationError(w, "placeIds is too long", []string{"placeIds"})
+			s.writeValidationIssues(w, "placeIds is too long",
+				issueTooMany("placeIds", searchMaxFilterEntries, "placeIds is too long"))
 			return filters, false
 		}
 		for _, id := range *ids {
 			if id < 1 {
-				s.writeValidationError(w, "placeIds must carry positive place ids", []string{"placeIds"})
+				s.writeValidationIssues(w, "placeIds must carry positive place ids",
+					issueTooSmall("placeIds", 1, "placeIds must carry positive place ids"))
 				return filters, false
 			}
 		}
@@ -227,14 +238,16 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 	}
 	if values := params.Cameras; values != nil {
 		if len(*values) > searchMaxFilterEntries {
-			s.writeValidationError(w, "cameras is too long", []string{"cameras"})
+			s.writeValidationIssues(w, "cameras is too long",
+				issueTooMany("cameras", searchMaxFilterEntries, "cameras is too long"))
 			return filters, false
 		}
 		filters.Cameras = *values
 	}
 	if kinds := params.Kinds; kinds != nil {
 		if len(*kinds) > 2 {
-			s.writeValidationError(w, "kinds is too long", []string{"kinds"})
+			s.writeValidationIssues(w, "kinds is too long",
+				issueTooMany("kinds", 2, "kinds is too long"))
 			return filters, false
 		}
 		for _, kind := range *kinds {
@@ -242,7 +255,8 @@ func (s *server) searchFilters(w http.ResponseWriter, params apigen.SearchAssets
 			// reject never reaches here, but the membership check
 			// stays explicit (the locale discipline).
 			if kind != apigen.MediaKindImage && kind != apigen.MediaKindVideo {
-				s.writeValidationError(w, "kinds must be image or video", []string{"kinds"})
+				s.writeValidationIssues(w, "kinds must be image or video",
+					issueInvalidChoice("kinds", "kinds must be image or video"))
 				return filters, false
 			}
 			filters.Kinds = append(filters.Kinds, string(kind))

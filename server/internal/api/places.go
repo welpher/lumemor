@@ -100,7 +100,8 @@ func (s *server) ListPlaces(w http.ResponseWriter, r *http.Request, params apige
 	locale := apigen.ListPlacesParamsLocaleEn
 	if params.Locale != nil {
 		if !params.Locale.Valid() {
-			s.writeValidationError(w, "locale must be one of: en, zh-Hans", []string{"locale"})
+			s.writeValidationIssues(w, "locale must be one of: en, zh-Hans",
+				issueInvalidChoice("locale", "locale must be one of: en, zh-Hans"))
 			return
 		}
 		locale = *params.Locale
@@ -237,18 +238,20 @@ func (s *server) ReresolvePlaces(w http.ResponseWriter, r *http.Request) {
 	mode := placesRerunModeAll
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	if len(bytes.TrimSpace(body)) > 0 {
 		var req apigen.PlacesRerunRequest
 		if err := json.Unmarshal(body, &req); err != nil {
-			s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+			s.writeBodyDecodeError(w, err)
 			return
 		}
 		if req.Mode != nil {
 			if !req.Mode.Valid() {
-				s.writeValidationError(w, "mode must be one of missing, all", []string{"mode"})
+				s.writeValidationIssues(w, "mode must be one of missing, all",
+					issueInvalidChoice("mode", "mode must be one of missing, all"))
 				return
 			}
 			mode = string(*req.Mode)

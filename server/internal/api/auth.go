@@ -42,22 +42,7 @@ const maxDeviceNameRunes = 200
 func (s *server) Login(w http.ResponseWriter, r *http.Request) {
 	var req apigen.LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		switch {
-		case errors.As(err, &maxBytesErr):
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		case errors.Is(err, oapitypes.ErrValidationEmail):
-			message = "email must be a valid address"
-			fields = []interface{}{"email"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(string(req.Email)))
@@ -69,13 +54,8 @@ func (s *server) Login(w http.ResponseWriter, r *http.Request) {
 		invalid = append(invalid, "password")
 	}
 	if len(invalid) > 0 {
-		fields := make([]interface{}, len(invalid))
-		for i, field := range invalid {
-			fields[i] = field
-		}
-		details := map[string]interface{}{"fields": fields}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-			"invalid login payload", &details)
+		s.writeValidationIssues(w, "invalid login payload",
+			issuesOn(invalid, apigen.Required, "required field missing")...)
 		return
 	}
 

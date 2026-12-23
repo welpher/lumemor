@@ -15,7 +15,7 @@ part 'error.g.dart';
 /// Properties:
 /// * [code] - Stable error code. The i18n translation key is the lowercase form of this value. 
 /// * [message] - English technical description for debugging.
-/// * [details] - Optional structured context, for example the offending field names of a `VALIDATION_FAILED` request. Its shape is code-specific. 
+/// * [details] - Optional structured context, shaped by `code`. A `VALIDATION_FAILED` envelope carries `issues` -- the list of `ValidationIssue` entries the client localizes -- together with the legacy `fields` list (each issue's dotted path, kept for older clients) and, on the album write faces, the `key` / `count` message-key exception. Its shape is code-specific. 
 @BuiltValue()
 abstract class Error implements Built<Error, ErrorBuilder> {
   /// Stable error code. The i18n translation key is the lowercase form of this value. 
@@ -27,7 +27,7 @@ abstract class Error implements Built<Error, ErrorBuilder> {
   @BuiltValueField(wireName: r'message')
   String? get message;
 
-  /// Optional structured context, for example the offending field names of a `VALIDATION_FAILED` request. Its shape is code-specific. 
+  /// Optional structured context, shaped by `code`. A `VALIDATION_FAILED` envelope carries `issues` -- the list of `ValidationIssue` entries the client localizes -- together with the legacy `fields` list (each issue's dotted path, kept for older clients) and, on the album write faces, the `key` / `count` message-key exception. Its shape is code-specific. 
   @BuiltValueField(wireName: r'details')
   BuiltMap<String, JsonObject?>? get details;
 

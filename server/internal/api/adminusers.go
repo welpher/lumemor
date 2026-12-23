@@ -20,6 +20,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -70,34 +71,13 @@ func (s *server) CreateUser(w http.ResponseWriter, r *http.Request) {
 	// same MaxBytesError path).
 	var req apigen.AdminCreateUserRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		switch {
-		case errors.As(err, &maxBytesErr):
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		case errors.Is(err, oapitypes.ErrValidationEmail):
-			message = "email must be a valid address"
-			fields = []interface{}{"email"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 
-	in, invalid := normalizeCreateUser(req)
-	if len(invalid) > 0 {
-		fields := make([]interface{}, len(invalid))
-		for i, field := range invalid {
-			fields[i] = field
-		}
-		details := map[string]interface{}{"fields": fields}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-			"invalid account payload", &details)
+	in, issues := normalizeCreateUser(req)
+	if len(issues) > 0 {
+		s.writeValidationIssues(w, "invalid account payload", issues...)
 		return
 	}
 
@@ -197,22 +177,12 @@ func (s *server) UpdateUser(w http.ResponseWriter, r *http.Request, id oapitypes
 		IsDisabled *bool `json:"isDisabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&decoded); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if decoded.IsDisabled == nil {
-		s.writeValidationError(w, "isDisabled is required", []string{"isDisabled"})
+		s.writeValidationIssues(w, "isDisabled is required",
+			issueRequired("isDisabled", "isDisabled is required"))
 		return
 	}
 	isDisabled := *decoded.IsDisabled
@@ -224,9 +194,8 @@ func (s *server) UpdateUser(w http.ResponseWriter, r *http.Request, id oapitypes
 	// user id through this surface (the listing carries no caller
 	// marker), so this guard is the authoritative one.
 	if isDisabled && uuid.UUID(id) == requester.userID {
-		details := map[string]interface{}{"fields": []interface{}{"id"}}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-			"an administrator cannot disable their own account", &details)
+		s.writeValidationIssues(w, "an administrator cannot disable their own account",
+			issueInvalidValue("id", "an administrator cannot disable their own account"))
 		return
 	}
 
@@ -268,20 +237,22 @@ type createUserInput struct {
 // email address), and the optional role must be a member of the
 // user_role enum (defaulting to 'user' -- the wizard pins 'admin'
 // itself).
-func normalizeCreateUser(req apigen.AdminCreateUserRequest) (createUserInput, []string) {
+func normalizeCreateUser(req apigen.AdminCreateUserRequest) (createUserInput, []apigen.ValidationIssue) {
 	var in createUserInput
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 
 	email := strings.TrimSpace(string(req.Email))
 	if addr, err := mail.ParseAddress(email); err != nil {
-		invalid = append(invalid, "email")
+		invalid = append(invalid, issueInvalidFormat("email", apigen.ValidationIssueFormatEmail, "email must be a valid address"))
 	} else {
 		in.email = strings.ToLower(addr.Address)
 	}
 
 	passwordRunes := utf8.RuneCountInString(req.Password)
-	if passwordRunes < minPasswordRunes || passwordRunes > maxPasswordRunes {
-		invalid = append(invalid, "password")
+	if passwordRunes < minPasswordRunes {
+		invalid = append(invalid, issueTooShort("password", minPasswordRunes, fmt.Sprintf("password must span %d-%d characters", minPasswordRunes, maxPasswordRunes)))
+	} else if passwordRunes > maxPasswordRunes {
+		invalid = append(invalid, issueTooLong("password", maxPasswordRunes, fmt.Sprintf("password must span %d-%d characters", minPasswordRunes, maxPasswordRunes)))
 	} else {
 		in.password = req.Password
 	}
@@ -291,7 +262,7 @@ func normalizeCreateUser(req apigen.AdminCreateUserRequest) (createUserInput, []
 		name = strings.TrimSpace(*req.Name)
 	}
 	if utf8.RuneCountInString(name) > maxNameRunes {
-		invalid = append(invalid, "name")
+		invalid = append(invalid, issueTooLong("name", maxNameRunes, "name is too long"))
 	} else {
 		in.name = name
 	}
@@ -307,7 +278,7 @@ func normalizeCreateUser(req apigen.AdminCreateUserRequest) (createUserInput, []
 		case apigen.UserRoleUser:
 			in.role = dbgen.UserRoleUser
 		default:
-			invalid = append(invalid, "role")
+			invalid = append(invalid, issueInvalidChoice("role", "role must be admin or user"))
 		}
 	}
 

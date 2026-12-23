@@ -110,12 +110,19 @@ func (s *server) LabelPerson(w http.ResponseWriter, r *http.Request, clusterId o
 	// The name: trimmed, 1-64 characters, counted in runes.
 	var request apigen.LabelPersonRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	name := strings.TrimSpace(request.Name)
-	if runes := utf8.RuneCountInString(name); runes < personNameMinRunes || runes > personNameMaxRunes {
-		s.writeValidationError(w, "name must span 1-64 characters", []string{"name"})
+	runes := utf8.RuneCountInString(name)
+	if runes < personNameMinRunes {
+		s.writeValidationIssues(w, "name must span 1-64 characters",
+			issueTooShort("name", personNameMinRunes, "name must span 1-64 characters"))
+		return
+	}
+	if runes > personNameMaxRunes {
+		s.writeValidationIssues(w, "name must span 1-64 characters",
+			issueTooLong("name", personNameMaxRunes, "name must span 1-64 characters"))
 		return
 	}
 
@@ -226,17 +233,19 @@ func (s *server) SetPersonBirthdate(w http.ResponseWriter, r *http.Request, clus
 
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	raw, present := body["birthDate"]
 	if !present {
-		s.writeValidationError(w, "birthDate must be a YYYY-MM-DD date or null", []string{"birthDate"})
+		s.writeValidationIssues(w, "birthDate must be a YYYY-MM-DD date or null",
+			issueRequired("birthDate", "birthDate must be a YYYY-MM-DD date or null"))
 		return
 	}
 	var request apigen.SetPersonBirthdateRequest
 	if err := json.Unmarshal(raw, &request.BirthDate); err != nil {
-		s.writeValidationError(w, "birthDate must be a YYYY-MM-DD date or null", []string{"birthDate"})
+		s.writeValidationIssues(w, "birthDate must be a YYYY-MM-DD date or null",
+			issueInvalidFormat("birthDate", apigen.ValidationIssueFormatDate, "birthDate must be a YYYY-MM-DD date or null"))
 		return
 	}
 
@@ -297,11 +306,12 @@ func (s *server) SetPersonAvatar(w http.ResponseWriter, r *http.Request, cluster
 
 	var request apigen.SetPersonAvatarRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if uuid.UUID(request.FaceId) == uuid.Nil {
-		s.writeValidationError(w, "faceId must be a UUID", []string{"faceId"})
+		s.writeValidationIssues(w, "faceId must be a UUID",
+			issueInvalidFormat("faceId", apigen.ValidationIssueFormatUuid, "faceId must be a UUID"))
 		return
 	}
 
@@ -365,7 +375,7 @@ func (s *server) MergePeople(w http.ResponseWriter, r *http.Request) {
 
 	var request apigen.MergePeopleRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 
@@ -382,11 +392,13 @@ func (s *server) MergePeople(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(sources) < personMergeMinSources {
-		s.writeValidationError(w, "merge needs at least one source cluster", []string{"sourceClusterIds"})
+		s.writeValidationIssues(w, "merge needs at least one source cluster",
+			issueTooFew("sourceClusterIds", personMergeMinSources, "merge needs at least one source cluster"))
 		return
 	}
 	if len(sources) > personMergeMaxSources {
-		s.writeValidationError(w, fmt.Sprintf("merge exceeds the %d source cluster limit", personMergeMaxSources), []string{"sourceClusterIds"})
+		s.writeValidationIssues(w, fmt.Sprintf("merge exceeds the %d source cluster limit", personMergeMaxSources),
+			issueTooMany("sourceClusterIds", personMergeMaxSources, fmt.Sprintf("merge exceeds the %d source cluster limit", personMergeMaxSources)))
 		return
 	}
 
@@ -512,7 +524,7 @@ func (s *server) MoveFace(w http.ResponseWriter, r *http.Request, faceId openapi
 
 	var request apigen.MoveFaceRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	target := uuid.UUID(request.TargetClusterId)
@@ -858,7 +870,7 @@ func (s *server) PatchFaceBox(w http.ResponseWriter, r *http.Request, faceId ope
 	// coordinate and silently rewrite the box to nothing).
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	fields := make([]string, 0, 4)
@@ -868,17 +880,18 @@ func (s *server) PatchFaceBox(w http.ResponseWriter, r *http.Request, faceId ope
 		}
 	}
 	if len(fields) > 0 {
-		s.writeValidationError(w,
-			"the box must carry four in-frame normalized values with extents of at least 0.01", fields)
+		s.writeValidationIssues(w,
+			"the box must carry four in-frame normalized values with extents of at least 0.01",
+			issuesOn(fields, apigen.Required, "the box must carry four in-frame normalized values with extents of at least 0.01")...)
 		return
 	}
 	var request apigen.FaceBoxPatchRequest
 	for name, raw := range body {
 		var value float64
 		if err := json.Unmarshal(raw, &value); err != nil {
-			s.writeValidationError(w,
+			s.writeValidationIssues(w,
 				"the box must carry four in-frame normalized values with extents of at least 0.01",
-				[]string{name})
+				issueInvalidValue(name, "the box must carry four in-frame normalized values with extents of at least 0.01"))
 			return
 		}
 		switch name {
@@ -893,9 +906,9 @@ func (s *server) PatchFaceBox(w http.ResponseWriter, r *http.Request, faceId ope
 		}
 	}
 	if !normalizedBoxInFrame(request) {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			"the box must carry four in-frame normalized values with extents of at least 0.01",
-			[]string{"bbox"})
+			issueInvalidValue("bbox", "the box must carry four in-frame normalized values with extents of at least 0.01"))
 		return
 	}
 
@@ -1108,13 +1121,13 @@ func (s *server) CreateFace(w http.ResponseWriter, r *http.Request) {
 
 	var request apigen.FaceCreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if !bboxInBounds(request.Bbox) {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			"the drawn box must carry four in-bounds per-mille halves and a positive width and height",
-			[]string{"bbox"})
+			issueInvalidValue("bbox", "the drawn box must carry four in-bounds per-mille halves and a positive width and height"))
 		return
 	}
 

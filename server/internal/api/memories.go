@@ -44,7 +44,7 @@ func (s *server) CreateMemory(w http.ResponseWriter, r *http.Request) {
 
 	var request apigen.MemoryCreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	title, ok := s.albumTitle(w, request.Title)
@@ -52,7 +52,8 @@ func (s *server) CreateMemory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if request.Audience != nil && len(*request.Audience) > albumAudienceMaxIds {
-		s.writeValidationError(w, "audience exceeds the limit of 200", []string{"audience"})
+		s.writeValidationIssues(w, "audience exceeds the limit of 200",
+			issueTooMany("audience", albumAudienceMaxIds, "audience exceeds the limit of 200"))
 		return
 	}
 	var audience []uuid.UUID

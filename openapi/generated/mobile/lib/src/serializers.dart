@@ -183,6 +183,7 @@ import 'package:lumemor_api/src/model/user_self_patch.dart';
 import 'package:lumemor_api/src/model/user_self_response.dart';
 import 'package:lumemor_api/src/model/user_summary.dart';
 import 'package:lumemor_api/src/model/user_theme.dart';
+import 'package:lumemor_api/src/model/validation_issue.dart';
 import 'package:lumemor_api/src/model/verify_originals_response.dart';
 import 'package:lumemor_api/src/model/year_facet_count.dart';
 
@@ -358,6 +359,7 @@ part 'serializers.g.dart';
   UserSelfResponse,
   UserSummary,
   UserTheme,
+  ValidationIssue,
   VerifyOriginalsResponse,
   YearFacetCount,
 ])

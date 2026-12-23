@@ -1028,44 +1028,41 @@ func (s *server) internalError(w http.ResponseWriter, r *http.Request, op string
 // parameter instead of the generated default plain-text 400.
 func (s *server) binderError(w http.ResponseWriter, r *http.Request, err error) {
 	s.logger.Debug("request binder rejected input", "error", err, "method", r.Method, "path", r.URL.Path)
-	var details *map[string]interface{}
-	if param, ok := binderParamName(err); ok {
-		details = &map[string]interface{}{"fields": []interface{}{param}}
-	}
-	s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-		"invalid request parameter", details)
+	s.writeValidationIssues(w, "invalid request parameter", binderIssue(err))
 }
 
-// binderParamName extracts the parameter a generated binder rejected.
+// binderIssue extracts the parameter a generated binder rejected and
+// the issue code its error type implies.
 // Every binder error type of the generated wrapper carries a ParamName
 // field; this lists them once so new ones surface here on the next
 // regen.
-func binderParamName(err error) (string, bool) {
+func binderIssue(err error) apigen.ValidationIssue {
+	message := "invalid request parameter"
 	var invalidFormat *apigen.InvalidParamFormatError
 	if errors.As(err, &invalidFormat) {
-		return invalidFormat.ParamName, true
+		return issueOn(invalidFormat.ParamName, apigen.InvalidFormat, message)
 	}
 	var tooMany *apigen.TooManyValuesForParamError
 	if errors.As(err, &tooMany) {
-		return tooMany.ParamName, true
+		return issueInvalidValue(tooMany.ParamName, message)
 	}
 	var requiredHeader *apigen.RequiredHeaderError
 	if errors.As(err, &requiredHeader) {
-		return requiredHeader.ParamName, true
+		return issueRequired(requiredHeader.ParamName, message)
 	}
 	var requiredParam *apigen.RequiredParamError
 	if errors.As(err, &requiredParam) {
-		return requiredParam.ParamName, true
+		return issueRequired(requiredParam.ParamName, message)
 	}
 	var unmarshaling *apigen.UnmarshalingParamError
 	if errors.As(err, &unmarshaling) {
-		return unmarshaling.ParamName, true
+		return issueInvalidValue(unmarshaling.ParamName, message)
 	}
 	var unescapedCookie *apigen.UnescapedCookieParamError
 	if errors.As(err, &unescapedCookie) {
-		return unescapedCookie.ParamName, true
+		return issueInvalidValue(unescapedCookie.ParamName, message)
 	}
-	return "", false
+	return issueOn("request", apigen.InvalidValue, message)
 }
 
 // handleSetupPage serves GET /setup: the embedded first-run wizard. It

@@ -12,8 +12,9 @@
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import Card from '$lib/components/Card.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import type { ValidationIssue } from '$lib/auth/api';
 	import { login } from '$lib/auth/session.svelte';
-	import { resolveErrorText } from '$lib/i18n/errors';
+	import { resolveErrorText, resolveIssueText } from '$lib/i18n/errors';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -22,6 +23,8 @@
 	let password = $state('');
 	let submitting = $state(false);
 	let errorKey = $state('');
+	/** The envelope's structured issues; the first one's sentence outranks the code's message. */
+	let issues = $state<ValidationIssue[]>([]);
 	let retryAfterSeconds = $state<number | null>(null);
 	let countdownRemaining = $state(0);
 
@@ -66,6 +69,12 @@
 		return resolveErrorText($_, key);
 	}
 
+	/** The failure line: the first issue's sentence when the server sent issues, the code's message otherwise. */
+	function failureText(): string {
+		const issue = issues[0];
+		return issue === undefined ? errorText(errorKey) : resolveIssueText($_, issue);
+	}
+
 	async function handleSubmit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (submitting) {
@@ -73,6 +82,7 @@
 		}
 		submitting = true;
 		errorKey = '';
+		issues = [];
 		retryAfterSeconds = null;
 		const outcome = await login(email, password);
 		submitting = false;
@@ -81,6 +91,7 @@
 			return;
 		}
 		errorKey = outcome.errorKey;
+		issues = outcome.issues;
 		retryAfterSeconds = outcome.retryAfterSeconds;
 	}
 </script>
@@ -139,7 +150,7 @@
 						class="login__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
 						role="alert"
 					>
-						{errorText(errorKey)}
+						{failureText()}
 					</p>
 				{/if}
 				{#if retryAfterSeconds !== null && countdownRemaining > 0}

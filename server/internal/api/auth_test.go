@@ -362,18 +362,32 @@ func TestLogin(t *testing.T) {
 
 	t.Run("RejectsInvalidPayloads", func(t *testing.T) {
 		cases := []struct {
-			name   string
-			body   string
-			fields []string
+			name       string
+			body       string
+			fields     []string
+			wantCode   apigen.ValidationIssueCode
+			wantFormat apigen.ValidationIssueFormat
 		}{
-			{name: "BodyNotJSON", body: `not json at all`, fields: nil},
-			{name: "EmailInvalid", body: `{"email":"not-an-email","password":"x"}`, fields: []string{"email"}},
-			{name: "EmailMissing", body: `{"password":"x"}`, fields: []string{"email"}},
-			{name: "PasswordMissing", body: `{"email":"ada@example.com"}`, fields: []string{"password"}},
+			{name: "BodyNotJSON", body: `not json at all`, wantCode: apigen.MalformedBody},
 			{
-				name:   "BodyTooLarge",
-				body:   `{"email":"ada@example.com","password":"` + strings.Repeat("a", 1<<20) + `"}`,
-				fields: []string{"body"},
+				name:       "EmailInvalid",
+				body:       `{"email":"not-an-email","password":"x"}`,
+				fields:     []string{"email"},
+				wantCode:   apigen.InvalidFormat,
+				wantFormat: apigen.ValidationIssueFormatEmail,
+			},
+			{name: "EmailMissing", body: `{"password":"x"}`, fields: []string{"email"}, wantCode: apigen.Required},
+			{
+				name:     "PasswordMissing",
+				body:     `{"email":"ada@example.com"}`,
+				fields:   []string{"password"},
+				wantCode: apigen.Required,
+			},
+			{
+				name:     "BodyTooLarge",
+				body:     `{"email":"ada@example.com","password":"` + strings.Repeat("a", 1<<20) + `"}`,
+				fields:   []string{"body"},
+				wantCode: apigen.BodyTooLarge,
 			},
 		}
 		for _, testCase := range cases {
@@ -391,6 +405,19 @@ func TestLogin(t *testing.T) {
 					if !contains(fields, want) {
 						t.Errorf("details.fields = %v, want it to contain %q", fields, want)
 					}
+				}
+				issues := decodeIssues(t, rec)
+				if len(issues) == 0 {
+					t.Fatalf("details.issues absent, want one %q issue", testCase.wantCode)
+				}
+				if issues[0].Code != testCase.wantCode {
+					t.Errorf("details.issues[0].code = %q, want %q", issues[0].Code, testCase.wantCode)
+				}
+				switch {
+				case testCase.wantFormat != "" && (issues[0].Format == nil || *issues[0].Format != testCase.wantFormat):
+					t.Errorf("details.issues[0].format = %v, want %q", issues[0].Format, testCase.wantFormat)
+				case testCase.wantFormat == "" && issues[0].Format != nil:
+					t.Errorf("details.issues[0].format = %q, want absent", *issues[0].Format)
 				}
 			})
 		}

@@ -86,12 +86,20 @@ func requirePatchValidation(t *testing.T, rec *httptest.ResponseRecorder, field 
 	if !ok {
 		t.Fatalf("patch error fields %v are not a list, want it to contain %q", raw, field)
 	}
+	named := false
 	for _, entry := range fields {
 		if name, ok := entry.(string); ok && name == field {
-			return
+			named = true
 		}
 	}
-	t.Errorf("patch error fields = %v, want it to contain %q", fields, field)
+	if !named {
+		t.Errorf("patch error fields = %v, want it to contain %q", fields, field)
+	}
+	// The structured half rides beside the legacy mirror: the same
+	// field must be the leading path segment of an issue.
+	if issueOnPath(decodeIssues(t, rec), field) == nil {
+		t.Errorf("patch error details.issues carry no issue on %q", field)
+	}
 }
 
 // requireAssetUpdatedEvents asserts the bus carries exactly count
@@ -287,15 +295,18 @@ func TestPatchAssetValidation(t *testing.T) {
 		requirePatchValidation(t, rec, "body")
 	}
 
-	// Bodies that do not decode: malformed JSON, a non-string
-	// description, a non-boolean isArchived.
-	for _, body := range []string{
-		`{`,
-		`{"description": 5}`,
-		`{"isArchived": "yes"}`,
+	// Bodies that do not decode: malformed JSON names the body, while
+	// a field of the wrong type names that field.
+	for _, tc := range []struct {
+		body  string
+		field string
+	}{
+		{`{`, "body"},
+		{`{"description": 5}`, "description"},
+		{`{"isArchived": "yes"}`, "isArchived"},
 	} {
-		rec := env.patchAssetRaw(t, env.cookie, id, []byte(body))
-		requirePatchValidation(t, rec, "body")
+		rec := env.patchAssetRaw(t, env.cookie, id, []byte(tc.body))
+		requirePatchValidation(t, rec, tc.field)
 	}
 
 	// The description bound: exactly 10,000 runes of a multi-byte

@@ -19,6 +19,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -93,27 +94,12 @@ func (s *server) UpdateUserSelf(w http.ResponseWriter, r *http.Request) {
 	}
 	var req apigen.UserSelfPatch
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		switch {
-		case errors.As(err, &maxBytesErr):
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		case errors.Is(err, oapitypes.ErrValidationEmail):
-			message = "email must be a valid address"
-			fields = []interface{}{"email"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
-	params, invalid := normalizeUserSelfPatch(req)
-	if len(invalid) > 0 {
-		s.writeValidationError(w, "invalid profile payload", invalid)
+	params, issues := normalizeUserSelfPatch(req)
+	if len(issues) > 0 {
+		s.writeValidationIssues(w, "invalid profile payload", issues...)
 		return
 	}
 	params.ID = pgUUID(requester.userID)
@@ -148,30 +134,21 @@ func (s *server) ChangeUserPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	var req apigen.PasswordChangeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 	if req.Current == "" {
-		invalid = append(invalid, "current")
+		invalid = append(invalid, issueRequired("current", "current password is required"))
 	}
 	nextRunes := utf8.RuneCountInString(req.Next)
-	if nextRunes < minPasswordRunes || nextRunes > maxPasswordRunes {
-		invalid = append(invalid, "next")
+	if nextRunes < minPasswordRunes {
+		invalid = append(invalid, issueTooShort("next", minPasswordRunes, fmt.Sprintf("password must span %d-%d characters", minPasswordRunes, maxPasswordRunes)))
+	} else if nextRunes > maxPasswordRunes {
+		invalid = append(invalid, issueTooLong("next", maxPasswordRunes, fmt.Sprintf("password must span %d-%d characters", minPasswordRunes, maxPasswordRunes)))
 	}
 	if len(invalid) > 0 {
-		s.writeValidationError(w, "invalid password change payload", invalid)
+		s.writeValidationIssues(w, "invalid password change payload", invalid...)
 		return
 	}
 
@@ -191,7 +168,8 @@ func (s *server) ChangeUserPassword(w http.ResponseWriter, r *http.Request) {
 	// client's shared interceptor) sign the caller out of the very
 	// session they are changing the password from.
 	if !auth.Verify(row.PasswordHash, req.Current) {
-		s.writeValidationError(w, "current password does not match", []string{"current"})
+		s.writeValidationIssues(w, "current password does not match",
+			issueInvalidValue("current", "current password does not match"))
 		return
 	}
 
@@ -290,7 +268,8 @@ func (s *server) RevokeUserDevice(w http.ResponseWriter, r *http.Request, id oap
 		return
 	}
 	if id == requester.sessionID {
-		s.writeValidationError(w, "the current session is signed out through the sign-out flow", []string{"id"})
+		s.writeValidationIssues(w, "the current session is signed out through the sign-out flow",
+			issueInvalidValue("id", "the current session is signed out through the sign-out flow"))
 		return
 	}
 	kind, err := s.queries.RevokeSession(r.Context(), dbgen.RevokeSessionParams{
@@ -312,9 +291,9 @@ func (s *server) RevokeUserDevice(w http.ResponseWriter, r *http.Request, id oap
 // keeps the stored value (the COALESCE), a value replaces it. The
 // offending field names come back for the 400's details; the email
 // follows the creation paths' normalization (parsed, lower-cased).
-func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParams, []string) {
+func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParams, []apigen.ValidationIssue) {
 	var params dbgen.UpdateUserSelfParams
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 
 	// The contract's minProperties: 1. An empty body -- or one of pure
 	// nulls, which the decoder turns into absent fields -- is a client
@@ -323,13 +302,15 @@ func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParam
 	if req.Name == nil && req.Email == nil && req.Theme == nil && req.Locale == nil &&
 		req.DownloadFormat == nil && req.DownloadIncludeVideos == nil &&
 		req.DownloadIncludeSidecars == nil && req.DownloadIncludeEmbeddedVideos == nil {
-		return params, []string{"body"}
+		return params, []apigen.ValidationIssue{issueRequired("body", "the patch must carry a field")}
 	}
 
 	if req.Name != nil {
 		name := strings.TrimSpace(*req.Name)
-		if name == "" || utf8.RuneCountInString(name) > maxNameRunes {
-			invalid = append(invalid, "name")
+		if name == "" {
+			invalid = append(invalid, issueRequired("name", "name is required"))
+		} else if utf8.RuneCountInString(name) > maxNameRunes {
+			invalid = append(invalid, issueTooLong("name", maxNameRunes, "name is too long"))
 		} else {
 			params.Name = pgtype.Text{String: name, Valid: true}
 		}
@@ -337,7 +318,7 @@ func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParam
 	if req.Email != nil {
 		email := strings.TrimSpace(string(*req.Email))
 		if addr, err := mail.ParseAddress(email); err != nil {
-			invalid = append(invalid, "email")
+			invalid = append(invalid, issueInvalidFormat("email", apigen.ValidationIssueFormatEmail, "email must be a valid address"))
 		} else {
 			params.Email = pgtype.Text{String: strings.ToLower(addr.Address), Valid: true}
 		}
@@ -347,7 +328,7 @@ func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParam
 		case apigen.UserThemeAuto, apigen.UserThemeLight, apigen.UserThemeDark:
 			params.Theme = pgtype.Text{String: string(*req.Theme), Valid: true}
 		default:
-			invalid = append(invalid, "theme")
+			invalid = append(invalid, issueInvalidChoice("theme", "theme must be auto, light or dark"))
 		}
 	}
 	if req.Locale != nil {
@@ -355,7 +336,7 @@ func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParam
 		case apigen.UserLocaleEn, apigen.UserLocaleZhHans:
 			params.Locale = pgtype.Text{String: string(*req.Locale), Valid: true}
 		default:
-			invalid = append(invalid, "locale")
+			invalid = append(invalid, issueInvalidChoice("locale", "locale must be one of: en, zh-Hans"))
 		}
 	}
 	if req.DownloadFormat != nil {
@@ -363,7 +344,7 @@ func normalizeUserSelfPatch(req apigen.UserSelfPatch) (dbgen.UpdateUserSelfParam
 		case apigen.Zip, apigen.Tar:
 			params.DownloadFormat = pgtype.Text{String: string(*req.DownloadFormat), Valid: true}
 		default:
-			invalid = append(invalid, "downloadFormat")
+			invalid = append(invalid, issueInvalidChoice("downloadFormat", "downloadFormat must be zip or tar"))
 		}
 	}
 	if req.DownloadIncludeVideos != nil {

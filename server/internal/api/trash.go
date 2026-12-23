@@ -368,19 +368,22 @@ func (s *server) BatchTrash(w http.ResponseWriter, r *http.Request) {
 	// the same reading the assets batch answers.
 	var request apigen.TrashBatchRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if !request.Action.Valid() {
-		s.writeValidationError(w, "unknown trash batch action", []string{"action"})
+		s.writeValidationIssues(w, "unknown trash batch action",
+			issueInvalidChoice("action", "unknown trash batch action"))
 		return
 	}
 	if len(request.Ids) == 0 {
-		s.writeValidationError(w, "ids must carry at least one asset id", []string{"ids"})
+		s.writeValidationIssues(w, "ids must carry at least one asset id",
+			issueTooFew("ids", 1, "ids must carry at least one asset id"))
 		return
 	}
 	if len(request.Ids) > batchIDLimit {
-		s.writeValidationError(w, fmt.Sprintf("ids exceed the batch limit of %d", batchIDLimit), []string{"ids"})
+		s.writeValidationIssues(w, fmt.Sprintf("ids exceed the batch limit of %d", batchIDLimit),
+			issueTooMany("ids", batchIDLimit, fmt.Sprintf("ids exceed the batch limit of %d", batchIDLimit)))
 		return
 	}
 

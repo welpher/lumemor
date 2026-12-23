@@ -60,7 +60,8 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 	locale := apigen.PatchAssetParamsLocaleEn
 	if params.Locale != nil {
 		if !params.Locale.Valid() {
-			s.writeValidationError(w, "locale must be one of: en, zh-Hans", []string{"locale"})
+			s.writeValidationIssues(w, "locale must be one of: en, zh-Hans",
+				issueInvalidChoice("locale", "locale must be one of: en, zh-Hans"))
 			return
 		}
 		locale = *params.Locale
@@ -76,36 +77,50 @@ func (s *server) PatchAsset(w http.ResponseWriter, r *http.Request, id openapi_t
 	// which is exactly the ambiguity the contract refuses.
 	var request apigen.AssetPatch
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if request.Description == nil && request.IsArchived == nil && request.TakenAt == nil &&
 		request.Latitude == nil && request.Longitude == nil {
-		s.writeValidationError(w,
-			"the patch must carry description, takenAt, latitude/longitude or isArchived", []string{"body"})
+		s.writeValidationIssues(w,
+			"the patch must carry description, takenAt, latitude/longitude or isArchived",
+			issueRequired("body", "the patch must carry description, takenAt, latitude/longitude or isArchived"))
 		return
 	}
 	if request.Description != nil && utf8.RuneCountInString(*request.Description) > descriptionLimit {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			fmt.Sprintf("description exceeds the limit of %d characters", descriptionLimit),
-			[]string{"description"})
+			issueTooLong("description", descriptionLimit, fmt.Sprintf("description exceeds the limit of %d characters", descriptionLimit)))
 		return
 	}
 	// The location edit rides as the pair: one half alone is half a
 	// coordinate, no location.
 	if (request.Latitude == nil) != (request.Longitude == nil) {
-		s.writeValidationError(w, "the location edit must carry latitude and longitude together", []string{"latitude"})
+		s.writeValidationIssues(w, "the location edit must carry latitude and longitude together",
+			issueRequired("latitude", "the location edit must carry latitude and longitude together"))
 		return
 	}
 	// The range the schema's CHECK enforces: without this door the
 	// out-of-range pair would reach the statement and answer 500 for
 	// what is a client bug (the contract declares the bounds).
 	if request.Latitude != nil && (*request.Latitude < -90 || *request.Latitude > 90) {
-		s.writeValidationError(w, "latitude must be between -90 and 90", []string{"latitude"})
+		if *request.Latitude < -90 {
+			s.writeValidationIssues(w, "latitude must be between -90 and 90",
+				issueTooSmall("latitude", -90, "latitude must be between -90 and 90"))
+		} else {
+			s.writeValidationIssues(w, "latitude must be between -90 and 90",
+				issueTooBig("latitude", 90, "latitude must be between -90 and 90"))
+		}
 		return
 	}
 	if request.Longitude != nil && (*request.Longitude < -180 || *request.Longitude > 180) {
-		s.writeValidationError(w, "longitude must be between -180 and 180", []string{"longitude"})
+		if *request.Longitude < -180 {
+			s.writeValidationIssues(w, "longitude must be between -180 and 180",
+				issueTooSmall("longitude", -180, "longitude must be between -180 and 180"))
+		} else {
+			s.writeValidationIssues(w, "longitude must be between -180 and 180",
+				issueTooBig("longitude", 180, "longitude must be between -180 and 180"))
+		}
 		return
 	}
 

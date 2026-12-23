@@ -14,9 +14,17 @@
 // failures) never triggers the interceptor.
 
 import { forceLogout, sessionStatus } from './session.svelte';
+import type { components } from '../../../../openapi/generated/web/api';
 
-/** The API error envelope: a stable code clients map to i18n keys, plus the field names a validation failure names. */
-export type ApiErrorEnvelope = { code: string; fields: string[] };
+/** One machine-readable reason a VALIDATION_FAILED envelope carries (the contract's ValidationIssue). */
+export type ValidationIssue = components['schemas']['ValidationIssue'];
+
+/**
+ * The API error envelope: a stable code clients map to i18n keys, the
+ * structured validation issues the server names, and the legacy
+ * field-name mirror kept for older clients.
+ */
+export type ApiErrorEnvelope = { code: string; fields: string[]; issues: ValidationIssue[] };
 
 /**
  * Fetch an API path through the 401 interceptor. Callers keep the
@@ -42,16 +50,21 @@ export async function apiFetch(
  * Parse a response's error envelope; null when the body is not one
  * (a proxy answered, the connection broke mid-body). The code maps
  * to the i18n key by lowercasing (the repo-wide convention); a
- * VALIDATION_FAILED envelope's `details.fields` names the request
- * fields the server rejected, which the form surfaces place their
- * error text under.
+ * VALIDATION_FAILED envelope's `details.issues` carries the
+ * machine-readable reasons the client localizes (see
+ * $lib/i18n/errors), and `details.fields` mirrors their dotted paths
+ * for the pre-issues clients.
  */
 export async function errorEnvelope(response: Response): Promise<ApiErrorEnvelope | null> {
 	try {
 		const body: unknown = await response.json();
 		if (body !== null && typeof body === 'object' && typeof (body as ApiErrorEnvelope).code === 'string') {
 			const envelope = body as { code: string; details?: unknown };
-			return { code: envelope.code, fields: fieldsOf(envelope.details) };
+			return {
+				code: envelope.code,
+				fields: fieldsOf(envelope.details),
+				issues: issuesOf(envelope.details)
+			};
 		}
 	} catch {
 		// Not JSON: the caller falls back to the generic message.
@@ -69,6 +82,59 @@ export function fieldsOf(details: unknown): string[] {
 		return [];
 	}
 	return fields.filter((field): field is string => typeof field === 'string');
+}
+
+/** The structured validation issues an error envelope's details carry ([] when none are named). */
+export function issuesOf(details: unknown): ValidationIssue[] {
+	if (details === null || typeof details !== 'object') {
+		return [];
+	}
+	const issues = (details as { issues?: unknown }).issues;
+	if (!Array.isArray(issues)) {
+		return [];
+	}
+	return issues.filter(isValidationIssue);
+}
+
+/**
+ * Structural guard for one issue. It checks the shape only, not the
+ * code's membership: a code a newer server knows and this client
+ * does not still reaches the renderer, whose unknown-code fallback
+ * renders the generic message.
+ */
+function isValidationIssue(value: unknown): value is ValidationIssue {
+	if (value === null || typeof value !== 'object') {
+		return false;
+	}
+	const candidate = value as Partial<ValidationIssue>;
+	if (!Array.isArray(candidate.path) || candidate.path.length === 0) {
+		return false;
+	}
+	if (!candidate.path.every((segment) => typeof segment === 'string')) {
+		return false;
+	}
+	if (typeof candidate.code !== 'string' || typeof candidate.message !== 'string') {
+		return false;
+	}
+	if (candidate.format !== undefined && typeof candidate.format !== 'string') {
+		return false;
+	}
+	if (candidate.unit !== undefined && typeof candidate.unit !== 'string') {
+		return false;
+	}
+	if (candidate.minimum !== undefined && typeof candidate.minimum !== 'number') {
+		return false;
+	}
+	if (candidate.maximum !== undefined && typeof candidate.maximum !== 'number') {
+		return false;
+	}
+	if (candidate.inclusive !== undefined && typeof candidate.inclusive !== 'boolean') {
+		return false;
+	}
+	if (candidate.exact !== undefined && typeof candidate.exact !== 'number') {
+		return false;
+	}
+	return true;
 }
 
 /**

@@ -269,18 +269,40 @@ func TestUserSelfPatchRejectsInvalidFields(t *testing.T) {
 	env := newUserSettingsEnv(t)
 
 	cases := []struct {
-		name   string
-		body   string
-		fields []string
+		name    string
+		body    string
+		fields  []string
+		code    apigen.ValidationIssueCode
+		format  apigen.ValidationIssueFormat
+		unit    apigen.ValidationIssueUnit
+		maximum float64
 	}{
-		{"EmptyBody", `{}`, []string{"body"}},
-		{"AllNulls", `{"name":null,"theme":null}`, []string{"body"}},
-		{"EmptyName", `{"name":"   "}`, []string{"name"}},
-		{"NameTooLong", `{"name":"` + strings.Repeat("A", 101) + `"}`, []string{"name"}},
-		{"MalformedEmail", `{"email":"not-an-email"}`, []string{"email"}},
-		{"UnknownTheme", `{"theme":"sepia"}`, []string{"theme"}},
-		{"UnknownLocale", `{"locale":"klingon"}`, []string{"locale"}},
-		{"UnknownDownloadFormat", `{"downloadFormat":"rar"}`, []string{"downloadFormat"}},
+		{name: "EmptyBody", body: `{}`, fields: []string{"body"}, code: apigen.Required},
+		{name: "AllNulls", body: `{"name":null,"theme":null}`, fields: []string{"body"}, code: apigen.Required},
+		{name: "EmptyName", body: `{"name":"   "}`, fields: []string{"name"}, code: apigen.Required},
+		{
+			name:    "NameTooLong",
+			body:    `{"name":"` + strings.Repeat("A", 101) + `"}`,
+			fields:  []string{"name"},
+			code:    apigen.TooLong,
+			unit:    apigen.Characters,
+			maximum: 100,
+		},
+		{
+			name:   "MalformedEmail",
+			body:   `{"email":"not-an-email"}`,
+			fields: []string{"email"},
+			code:   apigen.InvalidFormat,
+			format: apigen.ValidationIssueFormatEmail,
+		},
+		{name: "UnknownTheme", body: `{"theme":"sepia"}`, fields: []string{"theme"}, code: apigen.InvalidChoice},
+		{name: "UnknownLocale", body: `{"locale":"klingon"}`, fields: []string{"locale"}, code: apigen.InvalidChoice},
+		{
+			name:   "UnknownDownloadFormat",
+			body:   `{"downloadFormat":"rar"}`,
+			fields: []string{"downloadFormat"},
+			code:   apigen.InvalidChoice,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -296,6 +318,22 @@ func TestUserSelfPatchRejectsInvalidFields(t *testing.T) {
 				if !containsField(fields, want) {
 					t.Errorf("details.fields = %v, want it to contain %q", fields, want)
 				}
+			}
+			issue := issueOnPath(decodeIssues(t, rec), testCase.fields[0])
+			if issue == nil {
+				t.Fatalf("details.issues = %+v, want an issue on %q", decodeIssues(t, rec), testCase.fields[0])
+			}
+			if issue.Code != testCase.code {
+				t.Errorf("issue on %q code = %q, want %q", testCase.fields[0], issue.Code, testCase.code)
+			}
+			if testCase.format != "" && (issue.Format == nil || *issue.Format != testCase.format) {
+				t.Errorf("issue on %q format = %v, want %q", testCase.fields[0], issue.Format, testCase.format)
+			}
+			if testCase.unit != "" && (issue.Unit == nil || *issue.Unit != testCase.unit) {
+				t.Errorf("issue on %q unit = %v, want %q", testCase.fields[0], issue.Unit, testCase.unit)
+			}
+			if testCase.maximum != 0 && (issue.Maximum == nil || *issue.Maximum != testCase.maximum) {
+				t.Errorf("issue on %q maximum = %v, want %v", testCase.fields[0], issue.Maximum, testCase.maximum)
 			}
 		})
 	}

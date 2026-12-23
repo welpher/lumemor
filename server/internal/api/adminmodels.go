@@ -488,7 +488,8 @@ func (s *server) ListJobs(w http.ResponseWriter, r *http.Request, params apigen.
 	limit := jobsDefaultLimit
 	if params.Limit != nil {
 		if *params.Limit < 1 {
-			s.writeValidationError(w, "limit must be at least 1", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at least 1",
+				issueTooSmall("limit", 1, "limit must be at least 1"))
 			return
 		}
 		if *params.Limit > jobsMaxLimit {

@@ -130,32 +130,13 @@ func (s *server) publishPairingTokenCreated(userID uuid.UUID) {
 func (s *server) ConsumePairingToken(w http.ResponseWriter, r *http.Request) {
 	var req apigen.PairingConsumeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		// The capped reader reports its own limit violation; a body
-		// that is not JSON at all has no field to name.
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 
-	in, invalid := normalizePairingConsume(req)
-	if len(invalid) > 0 {
-		fields := make([]interface{}, len(invalid))
-		for i, field := range invalid {
-			fields[i] = field
-		}
-		details := map[string]interface{}{"fields": fields}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-			"invalid pairing payload", &details)
+	in, issues := normalizePairingConsume(req)
+	if len(issues) > 0 {
+		s.writeValidationIssues(w, "invalid pairing payload", issues...)
 		return
 	}
 
@@ -256,23 +237,27 @@ type pairingConsumeInput struct {
 // trimming, and the device name and id are bounded. The token is only
 // checked for presence -- its shape is the server's secret, and a
 // wrong token fails the burn exactly like an unknown one.
-func normalizePairingConsume(req apigen.PairingConsumeRequest) (pairingConsumeInput, []string) {
+func normalizePairingConsume(req apigen.PairingConsumeRequest) (pairingConsumeInput, []apigen.ValidationIssue) {
 	var in pairingConsumeInput
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 
 	in.token = strings.TrimSpace(req.Token)
 	if in.token == "" {
-		invalid = append(invalid, "token")
+		invalid = append(invalid, issueRequired("token", "token is required"))
 	}
 
 	in.deviceName = strings.TrimSpace(req.DeviceName)
-	if in.deviceName == "" || utf8.RuneCountInString(in.deviceName) > maxDeviceNameRunes {
-		invalid = append(invalid, "deviceName")
+	if in.deviceName == "" {
+		invalid = append(invalid, issueRequired("deviceName", "deviceName is required"))
+	} else if utf8.RuneCountInString(in.deviceName) > maxDeviceNameRunes {
+		invalid = append(invalid, issueTooLong("deviceName", maxDeviceNameRunes, "deviceName is too long"))
 	}
 
 	in.deviceId = strings.TrimSpace(req.DeviceId)
-	if in.deviceId == "" || utf8.RuneCountInString(in.deviceId) > maxDeviceIDRunes {
-		invalid = append(invalid, "deviceId")
+	if in.deviceId == "" {
+		invalid = append(invalid, issueRequired("deviceId", "deviceId is required"))
+	} else if utf8.RuneCountInString(in.deviceId) > maxDeviceIDRunes {
+		invalid = append(invalid, issueTooLong("deviceId", maxDeviceIDRunes, "deviceId is too long"))
 	}
 
 	return in, invalid

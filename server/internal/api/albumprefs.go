@@ -80,8 +80,13 @@ func (s *server) SetAlbumTimelinePreference(w http.ResponseWriter, r *http.Reque
 	// cannot enforce the field's presence itself, so the manual nil
 	// check follows the share grant's userId precedent.
 	var request apigen.AlbumTimelinePreferenceRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.InTimeline == nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		s.writeBodyDecodeError(w, err)
+		return
+	}
+	if request.InTimeline == nil {
+		s.writeValidationIssues(w, "inTimeline is required",
+			issueRequired("inTimeline", "inTimeline is required"))
 		return
 	}
 

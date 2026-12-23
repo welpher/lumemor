@@ -372,6 +372,7 @@ Class | Method | HTTP request | Description
  - [UserSelfResponse](doc/UserSelfResponse.md)
  - [UserSummary](doc/UserSummary.md)
  - [UserTheme](doc/UserTheme.md)
+ - [ValidationIssue](doc/ValidationIssue.md)
  - [VerifyOriginalsResponse](doc/VerifyOriginalsResponse.md)
  - [YearFacetCount](doc/YearFacetCount.md)
 

@@ -57,11 +57,13 @@ func (s *server) albumPageParams(w http.ResponseWriter, limit *int, cursor *stri
 	pageLimit := albumDefaultLimit
 	if limit != nil {
 		if *limit < 1 {
-			s.writeValidationError(w, "limit must be at least 1", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at least 1",
+				issueTooSmall("limit", 1, "limit must be at least 1"))
 			return 0, timelineCursor{}, false
 		}
 		if *limit > albumMaxLimit {
-			s.writeValidationError(w, "limit must be at most 200", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at most 200",
+				issueTooBig("limit", albumMaxLimit, "limit must be at most 200"))
 			return 0, timelineCursor{}, false
 		}
 		pageLimit = *limit
@@ -71,7 +73,8 @@ func (s *server) albumPageParams(w http.ResponseWriter, limit *int, cursor *stri
 	if cursor != nil && *cursor != "" {
 		decoded, err := decodeTimelineCursor(*cursor)
 		if err != nil {
-			s.writeValidationError(w, "invalid album cursor", []string{"cursor"})
+			s.writeValidationIssues(w, "invalid album cursor",
+				issueInvalidFormat("cursor", apigen.ValidationIssueFormatCursor, "invalid album cursor"))
 			return 0, timelineCursor{}, false
 		}
 		pageCursor = decoded

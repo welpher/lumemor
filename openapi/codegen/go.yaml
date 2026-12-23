@@ -12,3 +12,9 @@ generate:
   models: true
   strict-server: false
   client: false
+# Every component schema gets its Go type, even when no operation
+# $refs it directly: `ValidationIssue` is reached through the
+# `Error.details` bag, and the server must build the contract's own
+# type rather than hand-duplicate the shape.
+output-options:
+  skip-prune: true

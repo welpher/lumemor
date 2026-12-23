@@ -113,21 +113,25 @@ func (s *server) GetTimeline(w http.ResponseWriter, r *http.Request, params apig
 		presentNarrows = append(presentNarrows, "placeIds")
 	}
 	if len(presentNarrows) > 1 {
-		s.writeValidationError(w, "albumId, clusterId and placeIds are mutually exclusive", presentNarrows)
+		s.writeValidationIssues(w, "albumId, clusterId and placeIds are mutually exclusive",
+			issuesOn(presentNarrows, apigen.InvalidValue, "albumId, clusterId and placeIds are mutually exclusive")...)
 		return
 	}
 	if params.PlaceIds != nil {
 		if len(*params.PlaceIds) == 0 {
-			s.writeValidationError(w, "placeIds must carry at least one place id", []string{"placeIds"})
+			s.writeValidationIssues(w, "placeIds must carry at least one place id",
+				issueTooFew("placeIds", 1, "placeIds must carry at least one place id"))
 			return
 		}
 		if len(*params.PlaceIds) > timelineMaxPlaceIDs {
-			s.writeValidationError(w, "placeIds is too long", []string{"placeIds"})
+			s.writeValidationIssues(w, "placeIds is too long",
+				issueTooMany("placeIds", timelineMaxPlaceIDs, "placeIds is too long"))
 			return
 		}
 		for _, id := range *params.PlaceIds {
 			if id < 1 {
-				s.writeValidationError(w, "placeIds must carry positive place ids", []string{"placeIds"})
+				s.writeValidationIssues(w, "placeIds must carry positive place ids",
+					issueTooSmall("placeIds", 1, "placeIds must carry positive place ids"))
 				return
 			}
 		}
@@ -277,7 +281,8 @@ func (s *server) timelinePageParams(w http.ResponseWriter, limit *int, cursor *s
 	pageLimit := timelineDefaultLimit
 	if limit != nil {
 		if *limit < 1 {
-			s.writeValidationError(w, "limit must be at least 1", []string{"limit"})
+			s.writeValidationIssues(w, "limit must be at least 1",
+				issueTooSmall("limit", 1, "limit must be at least 1"))
 			return 0, timelineCursor{}, false
 		}
 		if *limit > timelineMaxLimit {
@@ -291,7 +296,8 @@ func (s *server) timelinePageParams(w http.ResponseWriter, limit *int, cursor *s
 	if cursor != nil && *cursor != "" {
 		decoded, err := decodeTimelineCursor(*cursor)
 		if err != nil {
-			s.writeValidationError(w, "invalid timeline cursor", []string{"cursor"})
+			s.writeValidationIssues(w, "invalid timeline cursor",
+				issueInvalidFormat("cursor", apigen.ValidationIssueFormatCursor, "invalid timeline cursor"))
 			return 0, timelineCursor{}, false
 		}
 		pageCursor = decoded

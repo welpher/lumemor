@@ -49,18 +49,20 @@ func (s *server) UpdateLanDiscoverySettings(w http.ResponseWriter, r *http.Reque
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.LanDiscoverySettings
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	var presence map[string]json.RawMessage
 	_ = json.Unmarshal(body, &presence)
 	if missing := missingFields(presence, "enabled"); len(missing) > 0 {
-		s.writeValidationError(w, fmt.Sprintf("required fields missing: %s", strings.Join(missing, ", ")), missing)
+		s.writeValidationIssues(w, fmt.Sprintf("required fields missing: %s", strings.Join(missing, ", ")),
+			issuesOn(missing, apigen.Required, "required field missing")...)
 		return
 	}
 	if err := db.SetLanDiscovery(r.Context(), s.queries, req.Enabled); err != nil {

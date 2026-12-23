@@ -25,10 +25,11 @@
 		revokeUserDevice,
 		updateUserSelf,
 		type DeviceSession,
+		type UserSettingsFailure,
 		type UserSelf
 	} from '$lib/api/userSettings';
 	import { APP_LOCALES, localeLanguageName, setLocale, type AppLocale } from '$lib/i18n';
-	import { resolveErrorText } from '$lib/i18n/errors';
+	import { resolveErrorText, resolveIssueText } from '$lib/i18n/errors';
 	import { setThemePreference, themePreferenceOf, type ThemePreference } from '$lib/theme/theme.svelte';
 	import User from '@lucide/svelte/icons/user';
 	import Lock from '@lucide/svelte/icons/lock';
@@ -59,8 +60,8 @@
 	let formName = $state('');
 	let formEmail = $state('');
 	let savingProfile = $state(false);
-	/** The last failed profile save: its text, and the fields the server named. */
-	let profileError = $state<{ errorKey: string; fields: string[] } | null>(null);
+	/** The last failed profile save: its code, the fields and the structured issues. */
+	let profileError = $state<UserSettingsFailure | null>(null);
 
 	// The password form. The confirm field is the client's own
 	// guard; the server owns the real bounds.
@@ -68,15 +69,15 @@
 	let newPassword = $state('');
 	let confirmPassword = $state('');
 	let changingPassword = $state(false);
-	/** The last failed password change: its text, and the fields the server named. */
-	let passwordError = $state<{ errorKey: string; fields: string[] } | null>(null);
+	/** The last failed password change: its code, the fields and the structured issues. */
+	let passwordError = $state<UserSettingsFailure | null>(null);
 	let passwordMismatch = $state(false);
 
 	// The appearance and download sections' own error lines: the
 	// immediate-apply patches are small and their failures stay
 	// beside the control that fired them.
-	let appearanceErrorKey = $state('');
-	let downloadErrorKey = $state('');
+	let appearanceError = $state<UserSettingsFailure | null>(null);
+	let downloadError = $state<UserSettingsFailure | null>(null);
 
 	// The devices section.
 	let devices = $state<DeviceSession[]>([]);
@@ -84,7 +85,7 @@
 	let devicesErrorKey = $state('');
 	let devicesRetryTick = $state(0);
 	let revoking = $state<string | null>(null);
-	let revokeErrorKey = $state('');
+	let revokeError = $state<UserSettingsFailure | null>(null);
 
 	// The account read, keyed on the retry tick. A superseded run --
 	// the retry fired again, or the route left -- never applies.
@@ -147,8 +148,8 @@
 		profileError = null;
 		passwordError = null;
 		passwordMismatch = false;
-		appearanceErrorKey = '';
-		downloadErrorKey = '';
+		appearanceError = null;
+		downloadError = null;
 	}
 
 	function retry(): void {
@@ -166,28 +167,50 @@
 	}
 
 	/**
-	 * The save failures' placement rule: a failure the server pinned
-	 * to a field renders under that field's input; one that named no
-	 * field renders as the section's own line. The email address is
-	 * the account identity, so the taken-address refusal (a 409 that
-	 * names nothing) belongs under the address input too.
+	 * The save failures' placement rule: the issue whose path starts
+	 * with the field's name renders under that field's input, in the
+	 * issue's own localized sentence. A legacy envelope (fields only,
+	 * no issues) still places the code's message under the named
+	 * field. The email address is the account identity, so the
+	 * taken-address refusal (a 409 that names nothing) belongs under
+	 * the address input too.
 	 */
-	function fieldError(error: { errorKey: string; fields: string[] } | null, field: string): string {
+	function fieldError(error: UserSettingsFailure | null, field: string): string {
 		if (error === null) {
 			return '';
+		}
+		const issue = error.issues.find((candidate) => candidate.path[0] === field);
+		if (issue !== undefined) {
+			return resolveIssueText($_, issue);
 		}
 		const namesField = error.fields.includes(field);
 		const onIdentity = field === 'email' && error.errorKey === 'user_email_taken';
 		return namesField || onIdentity ? errorText(error.errorKey) : '';
 	}
 
-	/** The section-level line of a failure that named no field. */
-	function generalError(error: { errorKey: string; fields: string[] } | null): string {
-		if (error === null || error.fields.length > 0) {
+	/**
+	 * The section-level line: a failure that placed none of its issues
+	 * under a rendered field renders here -- the first issue's sentence
+	 * when the server sent issues, the code's message otherwise.
+	 */
+	function generalError(error: UserSettingsFailure | null, fields: string[]): string {
+		if (error === null) {
 			return '';
 		}
 		// The taken-address refusal sits under the address, not here.
-		return error.errorKey === 'user_email_taken' ? '' : errorText(error.errorKey);
+		if (error.errorKey === 'user_email_taken') {
+			return '';
+		}
+		if (error.issues.length > 0) {
+			const placed = error.issues.some((issue) => fields.includes(issue.path[0] ?? ''));
+			return placed ? '' : resolveIssueText($_, error.issues[0]);
+		}
+		return fields.some((field) => error.fields.includes(field)) ? '' : errorText(error.errorKey);
+	}
+
+	/** The text of a section-level failure (an immediate-apply patch or a revoke). */
+	function failureText(error: UserSettingsFailure): string {
+		return error.issues.length > 0 ? resolveIssueText($_, error.issues[0]) : errorText(error.errorKey);
 	}
 
 	// THE APPEARANCE PAIR'S IMMEDIATE APPLY: the theme's pick maps
@@ -224,10 +247,10 @@
 			return;
 		}
 		self = { ...self, theme };
-		appearanceErrorKey = '';
+		appearanceError = null;
 		const outcome = await updateUserSelf({ theme });
 		if (!outcome.ok) {
-			appearanceErrorKey = outcome.errorKey;
+			appearanceError = outcome;
 			return;
 		}
 		adoptSelf(outcome.self);
@@ -240,10 +263,10 @@
 		}
 		self = { ...self, locale: next };
 		setLocale(next);
-		appearanceErrorKey = '';
+		appearanceError = null;
 		const outcome = await updateUserSelf({ locale: next });
 		if (!outcome.ok) {
-			appearanceErrorKey = outcome.errorKey;
+			appearanceError = outcome;
 			return;
 		}
 		adoptSelf(outcome.self);
@@ -266,10 +289,10 @@
 			return;
 		}
 		self = { ...self, downloadFormat: format };
-		downloadErrorKey = '';
+		downloadError = null;
 		const outcome = await updateUserSelf({ downloadFormat: format });
 		if (!outcome.ok) {
-			downloadErrorKey = outcome.errorKey;
+			downloadError = outcome;
 			return;
 		}
 		adoptSelf(outcome.self);
@@ -281,10 +304,10 @@
 		if (self === null) {
 			return;
 		}
-		downloadErrorKey = '';
+		downloadError = null;
 		const outcome = await updateUserSelf({ [flag]: self[flag] });
 		if (!outcome.ok) {
-			downloadErrorKey = outcome.errorKey;
+			downloadError = outcome;
 			return;
 		}
 		adoptSelf(outcome.self);
@@ -303,7 +326,7 @@
 		});
 		savingProfile = false;
 		if (!outcome.ok) {
-			profileError = { errorKey: outcome.errorKey, fields: outcome.fields };
+			profileError = outcome;
 			return;
 		}
 		adoptSelf(outcome.self);
@@ -331,7 +354,7 @@
 		const outcome = await changeUserPassword(currentPassword, newPassword);
 		changingPassword = false;
 		if (!outcome.ok) {
-			passwordError = { errorKey: outcome.errorKey, fields: outcome.fields };
+			passwordError = outcome;
 			return;
 		}
 		// The contract's revocation note: the other devices were
@@ -352,11 +375,11 @@
 			return;
 		}
 		revoking = device.id;
-		revokeErrorKey = '';
+		revokeError = null;
 		const outcome = await revokeUserDevice(device.id);
 		revoking = null;
 		if (!outcome.ok) {
-			revokeErrorKey = outcome.errorKey;
+			revokeError = outcome;
 			return;
 		}
 		const list = await listUserDevices();
@@ -491,12 +514,12 @@
 						bind:value={formEmail}
 						error={fieldError(profileError, 'email')}
 					/>
-					{#if generalError(profileError) !== ''}
+					{#if generalError(profileError, ['name', 'email']) !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
 							role="alert"
 						>
-							{generalError(profileError)}
+							{generalError(profileError, ['name', 'email'])}
 						</p>
 					{/if}
 					<div class="settings__actions flex justify-end">
@@ -557,12 +580,12 @@
 						bind:value={confirmPassword}
 						error={passwordMismatch ? $_('settings_password_mismatch') : ''}
 					/>
-					{#if generalError(passwordError) !== ''}
+					{#if generalError(passwordError, ['current', 'next']) !== ''}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
 							role="alert"
 						>
-							{generalError(passwordError)}
+							{generalError(passwordError, ['current', 'next'])}
 						</p>
 					{/if}
 					<div class="settings__actions flex justify-end">
@@ -635,12 +658,12 @@
 							{$_('settings_appearance_note')}
 						</p>
 					</div>
-					{#if appearanceErrorKey !== ''}
+					{#if appearanceError !== null}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
 							role="alert"
 						>
-							{errorText(appearanceErrorKey)}
+							{failureText(appearanceError)}
 						</p>
 					{/if}
 				</div>
@@ -738,12 +761,12 @@
 							{$_('settings_download_note')}
 						</p>
 					</div>
-					{#if downloadErrorKey !== ''}
+					{#if downloadError !== null}
 						<p
 							class="settings__error font-body font-medium text-[14px] leading-[1.4] text-danger-text"
 							role="alert"
 						>
-							{errorText(downloadErrorKey)}
+							{failureText(downloadError)}
 						</p>
 					{/if}
 				</div>
@@ -825,12 +848,12 @@
 							</li>
 						{/each}
 					</ul>
-					{#if revokeErrorKey !== ''}
+					{#if revokeError !== null}
 						<p
 							class="settings__error mt-3 font-body font-medium text-[14px] leading-[1.4] text-danger-text"
 							role="alert"
 						>
-							{errorText(revokeErrorKey)}
+							{failureText(revokeError)}
 						</p>
 					{/if}
 					<p class="settings__note mt-3 font-body font-normal text-[12px] leading-[1.5] text-text-faint">

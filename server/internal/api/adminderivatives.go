@@ -82,16 +82,18 @@ func (s *server) RebuildDerivatives(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.RebuildDerivativesRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if req.Scope != apigen.RebuildDerivativesRequestScopeMissing && req.Scope != apigen.RebuildDerivativesRequestScopeAll {
-		s.writeValidationError(w, "scope must be one of missing, all", []string{"scope"})
+		s.writeValidationIssues(w, "scope must be one of missing, all",
+			issueInvalidChoice("scope", "scope must be one of missing, all"))
 		return
 	}
 

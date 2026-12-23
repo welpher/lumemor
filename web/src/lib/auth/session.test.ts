@@ -206,7 +206,12 @@ test('login 401 maps to the auth_invalid_credentials i18n key', async () => {
 
 	const outcome = await login('ada@example.test', 'wrong');
 
-	expect(outcome).toEqual({ ok: false, errorKey: 'auth_invalid_credentials', retryAfterSeconds: null });
+	expect(outcome).toEqual({
+		ok: false,
+		errorKey: 'auth_invalid_credentials',
+		issues: [],
+		retryAfterSeconds: null
+	});
 	expect(sessionStatus()).toBe('unauthenticated');
 });
 
@@ -220,7 +225,7 @@ test('login 429 maps to auth_rate_limited and carries the Retry-After seconds', 
 
 	const outcome = await login('ada@example.test', 'again');
 
-	expect(outcome).toEqual({ ok: false, errorKey: 'auth_rate_limited', retryAfterSeconds: 30 });
+	expect(outcome).toEqual({ ok: false, errorKey: 'auth_rate_limited', issues: [], retryAfterSeconds: 30 });
 });
 
 test('login 429 without a usable Retry-After carries no countdown', async () => {
@@ -231,7 +236,7 @@ test('login 429 without a usable Retry-After carries no countdown', async () => 
 
 	const outcome = await login('ada@example.test', 'again');
 
-	expect(outcome).toEqual({ ok: false, errorKey: 'auth_rate_limited', retryAfterSeconds: null });
+	expect(outcome).toEqual({ ok: false, errorKey: 'auth_rate_limited', issues: [], retryAfterSeconds: null });
 });
 
 test('login 400 maps to the validation_failed i18n key', async () => {
@@ -242,7 +247,35 @@ test('login 400 maps to the validation_failed i18n key', async () => {
 
 	const outcome = await login('', '');
 
-	expect(outcome).toEqual({ ok: false, errorKey: 'validation_failed', retryAfterSeconds: null });
+	expect(outcome).toEqual({ ok: false, errorKey: 'validation_failed', issues: [], retryAfterSeconds: null });
+});
+
+test('login 400 carries the structured validation issues beside the legacy fields', async () => {
+	const issue = {
+		path: ['email'],
+		code: 'invalid_format',
+		message: 'email must be a valid address',
+		format: 'email'
+	};
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () =>
+			jsonResponse(400, {
+				code: 'VALIDATION_FAILED',
+				message: 'invalid login payload',
+				details: { issues: [issue], fields: ['email'] }
+			})
+		)
+	);
+
+	const outcome = await login('not-an-address', 'x');
+
+	expect(outcome).toEqual({
+		ok: false,
+		errorKey: 'validation_failed',
+		issues: [issue],
+		retryAfterSeconds: null
+	});
 });
 
 test('login with a bodyless proxy answer maps to the internal key', async () => {
@@ -253,7 +286,7 @@ test('login with a bodyless proxy answer maps to the internal key', async () => 
 
 	const outcome = await login('ada@example.test', 'x');
 
-	expect(outcome).toEqual({ ok: false, errorKey: 'internal', retryAfterSeconds: null });
+	expect(outcome).toEqual({ ok: false, errorKey: 'internal', issues: [], retryAfterSeconds: null });
 });
 
 test('login on a network failure maps to the internal key', async () => {
@@ -264,7 +297,7 @@ test('login on a network failure maps to the internal key', async () => {
 
 	const outcome = await login('ada@example.test', 'x');
 
-	expect(outcome).toEqual({ ok: false, errorKey: 'internal', retryAfterSeconds: null });
+	expect(outcome).toEqual({ ok: false, errorKey: 'internal', issues: [], retryAfterSeconds: null });
 });
 
 test('logout posts the revoke and clears the store', async () => {
@@ -302,7 +335,8 @@ test('logout clears the store even when the revoke call fails', async () => {
 test('errorEnvelope reads the code, tolerates non-envelope bodies', async () => {
 	expect(await errorEnvelope(jsonResponse(401, { code: 'AUTH_INVALID_CREDENTIALS' }))).toEqual({
 		code: 'AUTH_INVALID_CREDENTIALS',
-		fields: []
+		fields: [],
+		issues: []
 	});
 	expect(await errorEnvelope(jsonResponse(502, { nothing: 'here' }))).toBeNull();
 	expect(await errorEnvelope(new Response('not json', { status: 500 }))).toBeNull();
@@ -317,11 +351,33 @@ test('errorEnvelope carries the field names a validation failure rejects', async
 				details: { fields: ['current'] }
 			})
 		)
-	).toEqual({ code: 'VALIDATION_FAILED', fields: ['current'] });
+	).toEqual({ code: 'VALIDATION_FAILED', fields: ['current'], issues: [] });
 	// A details object of another shape names nothing (no guessing).
 	expect(await errorEnvelope(jsonResponse(400, { code: 'VALIDATION_FAILED', details: { fields: 'email' } }))).toEqual(
-		{ code: 'VALIDATION_FAILED', fields: [] }
+		{ code: 'VALIDATION_FAILED', fields: [], issues: [] }
 	);
+});
+
+test('errorEnvelope reads the structured issues and drops malformed entries', async () => {
+	const issue = { path: ['email'], code: 'required', message: 'email is required' };
+	const envelope = await errorEnvelope(
+		jsonResponse(400, {
+			code: 'VALIDATION_FAILED',
+			details: {
+				issues: [
+					issue,
+					// No path: a malformed entry is dropped, not rendered.
+					{ code: 'required', message: 'no path' },
+					// A non-string path segment.
+					{ path: ['email', 4], code: 'required', message: 'bad path' },
+					// A missing message.
+					{ path: ['email'], code: 'required' }
+				],
+				fields: ['email']
+			}
+		})
+	);
+	expect(envelope).toEqual({ code: 'VALIDATION_FAILED', fields: ['email'], issues: [issue] });
 });
 
 test('parseRetryAfter reads whole seconds, rejects junk', () => {

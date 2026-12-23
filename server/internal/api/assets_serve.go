@@ -68,7 +68,8 @@ func (s *server) GetAsset(w http.ResponseWriter, r *http.Request, id openapi_typ
 	locale := apigen.GetAssetParamsLocaleEn
 	if params.Locale != nil {
 		if !params.Locale.Valid() {
-			s.writeValidationError(w, "locale must be one of: en, zh-Hans", []string{"locale"})
+			s.writeValidationIssues(w, "locale must be one of: en, zh-Hans",
+				issueInvalidChoice("locale", "locale must be one of: en, zh-Hans"))
 			return
 		}
 		locale = *params.Locale
@@ -139,7 +140,8 @@ func (s *server) GetAssetThumbnail(w http.ResponseWriter, r *http.Request, id op
 	// without checking membership, so the membership check lives here:
 	// one of the three serving sizes or the 400 of the contract.
 	if !params.Size.Valid() {
-		s.writeValidationError(w, "invalid thumbnail size", []string{"size"})
+		s.writeValidationIssues(w, "invalid thumbnail size",
+			issueInvalidChoice("size", "invalid thumbnail size"))
 		return
 	}
 

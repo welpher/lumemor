@@ -64,12 +64,13 @@ func (s *server) UpdateImageSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.ImageSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	var presence map[string]json.RawMessage
@@ -81,19 +82,23 @@ func (s *server) UpdateImageSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(missing) > 0 {
-		s.writeValidationError(w, "required fields missing: "+strings.Join(missing, ", "), missing)
+		s.writeValidationIssues(w, "required fields missing: "+strings.Join(missing, ", "),
+			issuesOn(missing, apigen.Required, "required field missing")...)
 		return
 	}
 	if !db.ValidImageTileSize(int(req.TileSize)) {
-		s.writeValidationError(w, "tileSize must be one of 250, 320", []string{"tileSize"})
+		s.writeValidationIssues(w, "tileSize must be one of 250, 320",
+			issueInvalidChoice("tileSize", "tileSize must be one of 250, 320"))
 		return
 	}
 	if !db.ValidImagePreviewSize(int(req.PreviewSize)) {
-		s.writeValidationError(w, "previewSize must be one of 1080, 1440, 2048", []string{"previewSize"})
+		s.writeValidationIssues(w, "previewSize must be one of 1080, 1440, 2048",
+			issueInvalidChoice("previewSize", "previewSize must be one of 1080, 1440, 2048"))
 		return
 	}
 	if req.Format != apigen.Avif && req.Format != apigen.Webp {
-		s.writeValidationError(w, "format must be one of avif, webp", []string{"format"})
+		s.writeValidationIssues(w, "format must be one of avif, webp",
+			issueInvalidChoice("format", "format must be one of avif, webp"))
 		return
 	}
 	settings := db.ImageSettings{

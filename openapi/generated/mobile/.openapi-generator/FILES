@@ -182,6 +182,7 @@ doc/UserSelfResponse.md
 doc/UserSummary.md
 doc/UserTheme.md
 doc/UsersApi.md
+doc/ValidationIssue.md
 doc/VerifyOriginalsResponse.md
 doc/YearFacetCount.md
 lib/lumemor_api.dart
@@ -374,6 +375,7 @@ lib/src/model/user_self_patch.dart
 lib/src/model/user_self_response.dart
 lib/src/model/user_summary.dart
 lib/src/model/user_theme.dart
+lib/src/model/validation_issue.dart
 lib/src/model/verify_originals_response.dart
 lib/src/model/year_facet_count.dart
 lib/src/serializers.dart
@@ -558,5 +560,6 @@ test/user_summary_test.dart
 test/user_test.dart
 test/user_theme_test.dart
 test/users_api_test.dart
+test/validation_issue_test.dart
 test/verify_originals_response_test.dart
 test/year_facet_count_test.dart

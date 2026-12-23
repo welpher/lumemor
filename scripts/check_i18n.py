@@ -1150,6 +1150,37 @@ NON_ERROR_KEYS = {
     "mobile_search_recent",
     "mobile_search_by_meaning",
     "mobile_map_tiles_unavailable",
+    # The structured validation-issue sentences (details.issues[].code ->
+    # validation_<code>, narrowed by format/unit); VALIDATION_FAILED
+    # itself stays an error-code key above and is not in this set.
+    "validation_required",
+    "validation_invalid_format",
+    "validation_invalid_format_email",
+    "validation_invalid_format_url",
+    "validation_invalid_format_uuid",
+    "validation_invalid_format_date",
+    "validation_invalid_format_time",
+    "validation_invalid_format_hex",
+    "validation_invalid_format_hex_exact",
+    "validation_invalid_format_path",
+    "validation_invalid_format_cursor",
+    "validation_too_short",
+    "validation_too_short_characters",
+    "validation_too_short_items",
+    "validation_too_short_bytes",
+    "validation_too_long",
+    "validation_too_long_characters",
+    "validation_too_long_items",
+    "validation_too_long_bytes",
+    "validation_too_few",
+    "validation_too_many",
+    "validation_too_small",
+    "validation_too_big",
+    "validation_invalid_choice",
+    "validation_invalid_value",
+    "validation_malformed_body",
+    "validation_body_too_large",
+    "validation_file_rejected",
 }
 
 KEY_PATTERN = re.compile(r"^[a-z0-9_]+$")

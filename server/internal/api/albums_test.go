@@ -1222,17 +1222,45 @@ func TestAlbumDetailViewer(t *testing.T) {
 	})
 
 	t.Run("RejectsInvalidPageParams", func(t *testing.T) {
-		for _, raw := range []string{
-			"limit=0", "limit=201", "limit=abc", "cursor=not-a-cursor",
+		for _, testCase := range []struct {
+			raw    string
+			code   apigen.ValidationIssueCode
+			format apigen.ValidationIssueFormat
+			bound  float64 // the inclusive bound behind too_small / too_big
+		}{
+			{raw: "limit=0", code: apigen.TooSmall, bound: 1},
+			{raw: "limit=201", code: apigen.TooBig, bound: 200},
+			{raw: "limit=abc", code: apigen.InvalidFormat},
+			{raw: "cursor=not-a-cursor", code: apigen.InvalidFormat, format: apigen.ValidationIssueFormatCursor},
 		} {
-			rec := env.getAlbumsRaw(t, env.cookie, "/api/v1/albums/"+shared.String()+"?"+raw)
+			rec := env.getAlbumsRaw(t, env.cookie, "/api/v1/albums/"+shared.String()+"?"+testCase.raw)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("GET ?%s status = %d, want %d (body %q)",
-					raw, rec.Code, http.StatusBadRequest, rec.Body.String())
+					testCase.raw, rec.Code, http.StatusBadRequest, rec.Body.String())
 			}
 			apiErr, _ := decodeError(t, rec)
 			if apiErr.Code != apigen.VALIDATIONFAILED {
-				t.Errorf("GET ?%s code = %q, want %q", raw, apiErr.Code, apigen.VALIDATIONFAILED)
+				t.Errorf("GET ?%s code = %q, want %q", testCase.raw, apiErr.Code, apigen.VALIDATIONFAILED)
+			}
+			issues := decodeIssues(t, rec)
+			if len(issues) != 1 {
+				t.Fatalf("GET ?%s details.issues = %+v, want one issue", testCase.raw, issues)
+			}
+			issue := issues[0]
+			if issue.Code != testCase.code {
+				t.Errorf("GET ?%s issue code = %q, want %q", testCase.raw, issue.Code, testCase.code)
+			}
+			if testCase.format != "" && (issue.Format == nil || *issue.Format != testCase.format) {
+				t.Errorf("GET ?%s issue format = %v, want %q", testCase.raw, issue.Format, testCase.format)
+			}
+			if testCase.bound != 0 {
+				got := issue.Minimum
+				if testCase.code == apigen.TooBig {
+					got = issue.Maximum
+				}
+				if got == nil || *got != testCase.bound {
+					t.Errorf("GET ?%s issue bound = %v, want %v", testCase.raw, got, testCase.bound)
+				}
 			}
 		}
 

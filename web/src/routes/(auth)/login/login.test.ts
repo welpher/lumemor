@@ -463,3 +463,37 @@ test('the zh-Hans locale renders the form through the shared table', async () =>
 	flushSync();
 	setLocale('en');
 });
+
+test('a client-side format refusal renders the issue sentence, not the generic line', async () => {
+	const page = mountLogin();
+	flushSync();
+
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () =>
+			jsonResponse(400, {
+				code: 'VALIDATION_FAILED',
+				message: 'invalid login payload',
+				details: {
+					issues: [
+						{
+							path: ['email'],
+							code: 'invalid_format',
+							format: 'email',
+							message: 'email must be a valid address'
+						}
+					],
+					fields: ['email']
+				}
+			})
+		)
+	);
+	fillField('#login-email', 'not-an-address');
+	fillField('#login-password', 'x');
+	submitForm();
+	await settle();
+
+	expect(document.body.querySelector('.login__error')?.textContent).toContain('Enter a valid email address.');
+	unmount(page);
+	flushSync();
+});

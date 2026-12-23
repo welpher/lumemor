@@ -119,8 +119,15 @@ func (s *server) publishAlbumMembershipEvents(ctx context.Context, requester uui
 // ok=false once it has written the 400.
 func (s *server) albumTitle(w http.ResponseWriter, title string) (string, bool) {
 	trimmed := strings.TrimSpace(title)
-	if runes := utf8.RuneCountInString(trimmed); runes < albumTitleMinRunes || runes > albumTitleMaxRunes {
-		s.writeValidationError(w, "title must span 1-64 characters", []string{"title"})
+	runes := utf8.RuneCountInString(trimmed)
+	if runes < albumTitleMinRunes {
+		s.writeValidationIssues(w, "title must span 1-64 characters",
+			issueTooShort("title", albumTitleMinRunes, "title must span 1-64 characters"))
+		return "", false
+	}
+	if runes > albumTitleMaxRunes {
+		s.writeValidationIssues(w, "title must span 1-64 characters",
+			issueTooLong("title", albumTitleMaxRunes, "title must span 1-64 characters"))
 		return "", false
 	}
 	return trimmed, true
@@ -224,13 +231,14 @@ func (s *server) albumSummaryCardForID(w http.ResponseWriter, r *http.Request, c
 // it has written the 400.
 func (s *server) albumItemsIDs(w http.ResponseWriter, assetIds []openapi_types.UUID) ([]uuid.UUID, bool) {
 	if len(assetIds) == 0 {
-		s.writeValidationError(w, "assetIds must carry at least one asset id", []string{"assetIds"})
+		s.writeValidationIssues(w, "assetIds must carry at least one asset id",
+			issueTooFew("assetIds", 1, "assetIds must carry at least one asset id"))
 		return nil, false
 	}
 	if len(assetIds) > albumItemsMaxIds {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			fmt.Sprintf("assetIds exceed the limit of %d", albumItemsMaxIds),
-			[]string{"assetIds"})
+			issueTooMany("assetIds", albumItemsMaxIds, fmt.Sprintf("assetIds exceed the limit of %d", albumItemsMaxIds)))
 		return nil, false
 	}
 	ids := make([]uuid.UUID, 0, len(assetIds))
@@ -300,7 +308,7 @@ func (s *server) CreateAlbum(w http.ResponseWriter, r *http.Request) {
 	// is a client bug.
 	var request apigen.AlbumCreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	title, ok := s.albumTitle(w, request.Title)
@@ -312,19 +320,23 @@ func (s *server) CreateAlbum(w http.ResponseWriter, r *http.Request) {
 	// path bound. The matrix's filesystem branches run after these,
 	// in the domain function.
 	if request.RootPath == "" {
-		s.writeValidationError(w, "rootPath is required", []string{"rootPath"})
+		s.writeValidationIssues(w, "rootPath is required",
+			issueRequired("rootPath", "rootPath is required"))
 		return
 	}
 	if !filepath.IsAbs(request.RootPath) {
-		s.writeValidationError(w, "rootPath must be an absolute path", []string{"rootPath"})
+		s.writeValidationIssues(w, "rootPath must be an absolute path",
+			issueInvalidFormat("rootPath", apigen.ValidationIssueFormatPath, "rootPath must be an absolute path"))
 		return
 	}
 	if len(request.RootPath) > albumPathMaxBytes {
-		s.writeValidationError(w, "rootPath exceeds the limit of 4096 bytes", []string{"rootPath"})
+		s.writeValidationIssues(w, "rootPath exceeds the limit of 4096 bytes",
+			issueTooLongBytes("rootPath", albumPathMaxBytes, "rootPath exceeds the limit of 4096 bytes"))
 		return
 	}
 	if request.Audience != nil && len(*request.Audience) > albumAudienceMaxIds {
-		s.writeValidationError(w, "audience exceeds the limit of 200", []string{"audience"})
+		s.writeValidationIssues(w, "audience exceeds the limit of 200",
+			issueTooMany("audience", albumAudienceMaxIds, "audience exceeds the limit of 200"))
 		return
 	}
 	var audience []openapi_types.UUID
@@ -344,7 +356,8 @@ func (s *server) CreateAlbum(w http.ResponseWriter, r *http.Request) {
 	}
 	if failure != "" {
 		if failure == apigen.VALIDATIONFAILED {
-			s.writeValidationError(w, "rootPath is invalid", []string{"rootPath"})
+			s.writeValidationIssues(w, "rootPath is invalid",
+				issueInvalidFormat("rootPath", apigen.ValidationIssueFormatPath, "rootPath is invalid"))
 		} else {
 			s.writeAlbumPathError(w, failure)
 		}
@@ -493,12 +506,13 @@ func (s *server) UpdateAlbum(w http.ResponseWriter, r *http.Request, albumId ope
 
 	var request apigen.AlbumPatch
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if request.Title == nil &&
 		request.CoverAssetIds == nil && request.AllowAppWrites == nil {
-		s.writeValidationError(w, "the patch must carry a field", []string{"body"})
+		s.writeValidationIssues(w, "the patch must carry a field",
+			issueRequired("body", "the patch must carry a field"))
 		return
 	}
 
@@ -531,9 +545,9 @@ func (s *server) UpdateAlbum(w http.ResponseWriter, r *http.Request, albumId ope
 			coverPicks = append(coverPicks, uuid.UUID(raw))
 		}
 		if len(coverPicks) != 0 && len(coverPicks) != frames {
-			s.writeValidationError(w,
+			s.writeValidationIssues(w,
 				fmt.Sprintf("coverAssetIds must carry 0 or %d asset ids", frames),
-				[]string{"coverAssetIds"})
+				issueInvalidValue("coverAssetIds", fmt.Sprintf("coverAssetIds must carry 0 or %d asset ids", frames)))
 			return
 		}
 		seen := make(map[uuid.UUID]bool, len(coverPicks))
@@ -542,9 +556,9 @@ func (s *server) UpdateAlbum(w http.ResponseWriter, r *http.Request, albumId ope
 				// A cover is a set: the same frame twice is a client
 				// bug, and the stored positions could not tell the two
 				// apart.
-				s.writeValidationError(w,
+				s.writeValidationIssues(w,
 					"coverAssetIds must not repeat an asset id",
-					[]string{"coverAssetIds"})
+					issueInvalidValue("coverAssetIds", "coverAssetIds must not repeat an asset id"))
 				return
 			}
 			seen[id] = true
@@ -734,7 +748,7 @@ func (s *server) AddAlbumItems(w http.ResponseWriter, r *http.Request, albumId o
 
 	var request apigen.AlbumItemsRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	ids, ok := s.albumItemsIDs(w, request.AssetIds)
@@ -786,7 +800,7 @@ func (s *server) RemoveAlbumItems(w http.ResponseWriter, r *http.Request, albumI
 
 	var request apigen.AlbumItemsRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	ids, ok := s.albumItemsIDs(w, request.AssetIds)

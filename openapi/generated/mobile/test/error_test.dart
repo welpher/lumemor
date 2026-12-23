@@ -19,7 +19,7 @@ void main() {
       // TODO
     });
 
-    // Optional structured context, for example the offending field names of a `VALIDATION_FAILED` request. Its shape is code-specific. 
+    // Optional structured context, shaped by `code`. A `VALIDATION_FAILED` envelope carries `issues` -- the list of `ValidationIssue` entries the client localizes -- together with the legacy `fields` list (each issue's dotted path, kept for older clients) and, on the album write faces, the `key` / `count` message-key exception. Its shape is code-specific. 
     // BuiltMap<String, JsonObject> details
     test('to test the property `details`', () async {
       // TODO

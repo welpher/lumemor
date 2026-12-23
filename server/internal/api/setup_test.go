@@ -91,6 +91,43 @@ func decodeError(t *testing.T, rec *httptest.ResponseRecorder) (apigen.Error, []
 	return apiErr, fields
 }
 
+// decodeIssues unmarshals the shared error envelope's details.issues
+// list (nil when the envelope carries no issues).
+func decodeIssues(t *testing.T, rec *httptest.ResponseRecorder) []apigen.ValidationIssue {
+	t.Helper()
+	var apiErr apigen.Error
+	if err := json.Unmarshal(rec.Body.Bytes(), &apiErr); err != nil {
+		t.Fatalf("decode error body %q: %v", rec.Body.String(), err)
+	}
+	if apiErr.Details == nil {
+		return nil
+	}
+	raw, ok := (*apiErr.Details)["issues"]
+	if !ok {
+		return nil
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatalf("re-encode details.issues: %v", err)
+	}
+	var issues []apigen.ValidationIssue
+	if err := json.Unmarshal(encoded, &issues); err != nil {
+		t.Fatalf("details.issues = %#v, want ValidationIssue entries: %v", raw, err)
+	}
+	return issues
+}
+
+// issueOnPath returns the first issue whose leading path segment is
+// field, or nil when none is.
+func issueOnPath(issues []apigen.ValidationIssue, field string) *apigen.ValidationIssue {
+	for i := range issues {
+		if len(issues[i].Path) > 0 && issues[i].Path[0] == field {
+			return &issues[i]
+		}
+	}
+	return nil
+}
+
 // TestCreateAdmin walks the first-run wizard against a throwaway
 // database: rejected payloads before setup, capability discovery, the
 // successful creation, and the refusal of a second admin from a

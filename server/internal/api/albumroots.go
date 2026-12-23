@@ -340,7 +340,8 @@ func (s *server) CompleteAlbumPath(w http.ResponseWriter, r *http.Request, param
 	if params.Prefix != nil {
 		prefix = *params.Prefix
 		if len(prefix) > albumPathMaxBytes {
-			s.writeValidationError(w, "prefix exceeds the limit of 4096 bytes", []string{"prefix"})
+			s.writeValidationIssues(w, "prefix exceeds the limit of 4096 bytes",
+				issueTooLongBytes("prefix", albumPathMaxBytes, "prefix exceeds the limit of 4096 bytes"))
 			return
 		}
 	}

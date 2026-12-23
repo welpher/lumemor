@@ -115,29 +115,36 @@ func (s *server) UpdateUpdateCheckSettings(w http.ResponseWriter, r *http.Reques
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.UpdateCheckSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	var presence map[string]json.RawMessage
 	_ = json.Unmarshal(body, &presence)
 	if missing := missingFields(presence, "enabled", "endpoint", "intervalHours"); len(missing) > 0 {
-		s.writeValidationError(w, fmt.Sprintf("required fields missing: %s", strings.Join(missing, ", ")), missing)
+		s.writeValidationIssues(w, fmt.Sprintf("required fields missing: %s", strings.Join(missing, ", ")),
+			issuesOn(missing, apigen.Required, "required field missing")...)
 		return
 	}
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 	if !validWebURL(req.Endpoint) {
-		invalid = append(invalid, "endpoint")
+		invalid = append(invalid, issueInvalidFormat("endpoint", apigen.ValidationIssueFormatUrl,
+			"endpoint must be an absolute http or https URL"))
 	}
-	if req.IntervalHours < db.UpdateCheckIntervalMin || req.IntervalHours > db.UpdateCheckIntervalMax {
-		invalid = append(invalid, "intervalHours")
+	if req.IntervalHours < db.UpdateCheckIntervalMin {
+		invalid = append(invalid, issueTooSmall("intervalHours", float64(db.UpdateCheckIntervalMin),
+			fmt.Sprintf("intervalHours must be between %d and %d", db.UpdateCheckIntervalMin, db.UpdateCheckIntervalMax)))
+	} else if req.IntervalHours > db.UpdateCheckIntervalMax {
+		invalid = append(invalid, issueTooBig("intervalHours", float64(db.UpdateCheckIntervalMax),
+			fmt.Sprintf("intervalHours must be between %d and %d", db.UpdateCheckIntervalMin, db.UpdateCheckIntervalMax)))
 	}
 	if len(invalid) > 0 {
-		s.writeValidationError(w, "invalid release check settings", invalid)
+		s.writeValidationIssues(w, "invalid release check settings", invalid...)
 		return
 	}
 	settings := db.UpdateCheckSettings{
@@ -194,22 +201,25 @@ func (s *server) UpdateTilesSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.TilesSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	var presence map[string]json.RawMessage
 	_ = json.Unmarshal(body, &presence)
 	if _, ok := presence["tilejsonUrl"]; !ok {
-		s.writeValidationError(w, "required fields missing: tilejsonUrl", []string{"tilejsonUrl"})
+		s.writeValidationIssues(w, "required fields missing: tilejsonUrl",
+			issueRequired("tilejsonUrl", "tilejsonUrl is required"))
 		return
 	}
 	if req.TilejsonUrl != "" && !validWebURL(req.TilejsonUrl) {
-		s.writeValidationError(w, "tilejsonUrl must be an absolute http or https URL", []string{"tilejsonUrl"})
+		s.writeValidationIssues(w, "tilejsonUrl must be an absolute http or https URL",
+			issueInvalidFormat("tilejsonUrl", apigen.ValidationIssueFormatUrl, "tilejsonUrl must be an absolute http or https URL"))
 		return
 	}
 	// The dark style is optional on the wire (the schema does not
@@ -220,7 +230,8 @@ func (s *server) UpdateTilesSettings(w http.ResponseWriter, r *http.Request) {
 		darkTilejsonURL = *req.DarkTilejsonUrl
 	}
 	if darkTilejsonURL != "" && !validWebURL(darkTilejsonURL) {
-		s.writeValidationError(w, "darkTilejsonUrl must be an absolute http or https URL", []string{"darkTilejsonUrl"})
+		s.writeValidationIssues(w, "darkTilejsonUrl must be an absolute http or https URL",
+			issueInvalidFormat("darkTilejsonUrl", apigen.ValidationIssueFormatUrl, "darkTilejsonUrl must be an absolute http or https URL"))
 		return
 	}
 	settings := db.TileSettings{
@@ -290,12 +301,13 @@ func (s *server) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.ModelSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	var presence map[string]json.RawMessage
@@ -307,7 +319,8 @@ func (s *server) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(missing) > 0 {
-		s.writeValidationError(w, "required fields missing: "+strings.Join(missing, ", "), missing)
+		s.writeValidationIssues(w, "required fields missing: "+strings.Join(missing, ", "),
+			issuesOn(missing, apigen.Required, "required field missing")...)
 		return
 	}
 	// The params' sub-fields are contract-required too: the nested
@@ -323,7 +336,8 @@ func (s *server) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(paramMissing) > 0 {
-		s.writeValidationError(w, "required fields missing: "+strings.Join(paramMissing, ", "), paramMissing)
+		s.writeValidationIssues(w, "required fields missing: "+strings.Join(paramMissing, ", "),
+			issuesOn(paramMissing, apigen.Required, "required param missing")...)
 		return
 	}
 	// The closed 0-1 domain: out of bounds answers 400 naming the
@@ -334,24 +348,25 @@ func (s *server) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
 		FaceDetectMinScore:     float64(req.Params.FaceDetectMinScore),
 		FaceRecognizeThreshold: float64(req.Params.FaceRecognizeThreshold),
 	}
-	invalid := make([]string, 0, 2)
+	invalid := make([]apigen.ValidationIssue, 0, 2)
 	if params.FaceDetectMinScore < 0 || params.FaceDetectMinScore > 1 {
-		invalid = append(invalid, "params.faceDetectMinScore")
+		invalid = append(invalid, rangedIssue("params.faceDetectMinScore", params.FaceDetectMinScore, 0, 1, "params must sit in the closed 0-1 domain"))
 	}
 	if params.FaceRecognizeThreshold < 0 || params.FaceRecognizeThreshold > 1 {
-		invalid = append(invalid, "params.faceRecognizeThreshold")
+		invalid = append(invalid, rangedIssue("params.faceRecognizeThreshold", params.FaceRecognizeThreshold, 0, 1, "params must sit in the closed 0-1 domain"))
 	}
 	if len(invalid) > 0 {
-		s.writeValidationError(w, "params must sit in the closed 0-1 domain", invalid)
+		s.writeValidationIssues(w, "params must sit in the closed 0-1 domain", invalid...)
 		return
 	}
 	hosts := make([]string, 0, len(req.AllowedHosts))
 	for _, host := range req.AllowedHosts {
 		normalized, err := normalizeAllowedHost(host)
 		if err != nil {
-			s.writeValidationError(w,
+			s.writeValidationIssues(w,
 				"allowedHosts must be hostnames, with an optional leading *. wildcard and an optional port",
-				[]string{"allowedHosts"})
+				issueInvalidValue("allowedHosts",
+					"allowedHosts must be hostnames, with an optional leading *. wildcard and an optional port"))
 			return
 		}
 		hosts = append(hosts, normalized)
@@ -360,9 +375,10 @@ func (s *server) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
 	if mirror != "" {
 		normalized, err := normalizeMirrorBase(mirror)
 		if err != nil {
-			s.writeValidationError(w,
+			s.writeValidationIssues(w,
 				"mirrorBaseUrl must be a host, or an absolute http(s) URL whose host is kept",
-				[]string{"mirrorBaseUrl"})
+				issueInvalidValue("mirrorBaseUrl",
+					"mirrorBaseUrl must be a host, or an absolute http(s) URL whose host is kept"))
 			return
 		}
 		mirror = normalized

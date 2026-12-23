@@ -342,6 +342,98 @@ test('a validation failure naming a field stays under that field', async () => {
 	expect(toasts()).toHaveLength(0);
 });
 
+test('structured issues render their own sentences under each field', async () => {
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			defaultReads({
+				'/api/v1/users/me': (init?: RequestInit) =>
+					init?.method === 'PATCH'
+						? jsonResponse(400, {
+								code: 'VALIDATION_FAILED',
+								message: 'invalid profile payload',
+								details: {
+									issues: [
+										{
+											path: ['email'],
+											code: 'invalid_format',
+											format: 'email',
+											message: 'email must be a valid address'
+										},
+										{
+											path: ['name'],
+											code: 'too_long',
+											unit: 'characters',
+											maximum: 100,
+											message: 'name is too long'
+										}
+									],
+									fields: ['email', 'name']
+								}
+							})
+						: jsonResponse(200, selfBody())
+			})
+		)
+	);
+	mountPage();
+	await settle();
+
+	fillField('settings-name', 'Ada');
+	fillField('settings-email', 'not-an-address');
+	submitSectionForm('settings-profile');
+	await settle();
+
+	// Each field renders its own issue's sentence -- not the generic
+	// "please check your entries".
+	expect(document.body.querySelector('#settings-email-error')?.textContent).toContain('Enter a valid email address.');
+	expect(document.body.querySelector('#settings-name-error')?.textContent).toContain(
+		'Must be at most 100 characters.'
+	);
+	// Every issue was placed under a field: no section-level line.
+	expect(sectionOf('settings-profile').querySelector('.settings__error')).toBeNull();
+});
+
+test('an issue on the body itself renders as the section-level line', async () => {
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			defaultReads({
+				'/api/v1/users/me': (init?: RequestInit) =>
+					init?.method === 'PATCH'
+						? jsonResponse(400, {
+								code: 'VALIDATION_FAILED',
+								message: 'request body must be valid JSON',
+								details: {
+									issues: [
+										{
+											path: ['body'],
+											code: 'malformed_body',
+											message: 'request body must be valid JSON'
+										}
+									],
+									fields: ['body']
+								}
+							})
+						: jsonResponse(200, selfBody())
+			})
+		)
+	);
+	mountPage();
+	await settle();
+
+	fillField('settings-name', 'Ada King');
+	submitSectionForm('settings-profile');
+	await settle();
+
+	// The body issue names no rendered field: its sentence sits in the
+	// section instead of silently vanishing behind a field placement.
+	expect(sectionOf('settings-profile').querySelector('.settings__error')?.textContent).toContain(
+		'The request could not be read. Please try again.'
+	);
+	expect(document.body.querySelector('#settings-name-error')).toBeNull();
+	expect(document.body.querySelector('#settings-email-error')).toBeNull();
+});
+
 test('an unnamed failure keeps its line in the section it belongs to', async () => {
 	vi.stubGlobal(
 		'fetch',
@@ -508,6 +600,40 @@ test('a rejected password change maps the validation error, staying signed in', 
 	expect(document.body.querySelector('#settings-password-new-error')).toBeNull();
 	expect(document.body.querySelector('#settings-password-confirm-error')).toBeNull();
 	expect(toasts()).toHaveLength(0);
+});
+
+test('a password issue renders its own sentence under the field it names', async () => {
+	vi.stubGlobal(
+		'fetch',
+		stubFetch(
+			defaultReads({
+				'/api/v1/users/me/password': () =>
+					jsonResponse(400, {
+						code: 'VALIDATION_FAILED',
+						message: 'current password does not match',
+						details: {
+							issues: [
+								{ path: ['current'], code: 'invalid_value', message: 'current password does not match' }
+							],
+							fields: ['current']
+						}
+					})
+			})
+		)
+	);
+	mountPage();
+	await settle();
+
+	fillField('settings-password-current', 'wrong current password');
+	fillField('settings-password-new', 'another fine passphrase here');
+	fillField('settings-password-confirm', 'another fine passphrase here');
+	submitSectionForm('settings-password');
+	await settle();
+
+	expect(document.body.querySelector('#settings-password-current-error')?.textContent).toContain(
+		'This value is not valid here.'
+	);
+	expect(document.body.querySelector('#settings-password-new-error')).toBeNull();
 });
 
 test('a rejected new password stays under the new field', async () => {

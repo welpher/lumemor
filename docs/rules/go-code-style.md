@@ -33,9 +33,14 @@ noise; a comment that pins a decision is the point.
 
 ## Errors and reports
 
-- Validation failures use the established helpers (`writeValidationError`
-  with field names); distinct failure causes get distinct contract error
-  codes with both locales in `i18n/`.
+- Validation failures use the issue helpers in `internal/api/validation.go`
+  (`issueRequired`, `issueInvalidFormat`, `issueTooLong`, …) collected
+  through `writeValidationIssues`: each issue names its `path` + `code` +
+  English `message`, and the helper mirrors `details.fields` from each
+  issue's dotted path for older clients. The client localizes by
+  `code + format + bounds`, so add a contract `code` (not free prose) when
+  a failure cause is new; distinct failure causes get distinct contract
+  error codes with both locales in `i18n/`.
 - Set-semantics writes answer honest reports (`{affected, missing}` style
   partitions), never silent partial success.
 

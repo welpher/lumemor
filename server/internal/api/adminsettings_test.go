@@ -405,18 +405,37 @@ func TestTrashSettingsPutSavesBounds(t *testing.T) {
 		env.requireTrashRow(t, days)
 	}
 
-	for _, body := range []string{`{"retentionDays":-1}`, `{"retentionDays":366}`, `{"retentionDays":30.5}`, `not json`} {
-		rec := env.putSetting(t, "trash", body, env.cookie)
+	refused := []struct {
+		body  string
+		field string
+		code  apigen.ValidationIssueCode
+	}{
+		{body: `{"retentionDays":-1}`, field: "retentionDays", code: apigen.TooSmall},
+		{body: `{"retentionDays":366}`, field: "retentionDays", code: apigen.TooBig},
+		{body: `{"retentionDays":30.5}`, field: "retentionDays", code: apigen.InvalidValue},
+		{body: `not json`, field: "body", code: apigen.MalformedBody},
+	}
+	for _, testCase := range refused {
+		rec := env.putSetting(t, "trash", testCase.body, env.cookie)
 		if rec.Code != http.StatusBadRequest {
-			t.Errorf("PUT trash %q status = %d, want %d (body %q)", body, rec.Code, http.StatusBadRequest, rec.Body.String())
+			t.Errorf("PUT trash %q status = %d, want %d (body %q)", testCase.body, rec.Code, http.StatusBadRequest, rec.Body.String())
 			continue
 		}
 		apiErr, fields := decodeError(t, rec)
 		if apiErr.Code != apigen.VALIDATIONFAILED {
-			t.Errorf("PUT trash %q code = %q, want VALIDATION_FAILED", body, apiErr.Code)
+			t.Errorf("PUT trash %q code = %q, want VALIDATION_FAILED", testCase.body, apiErr.Code)
 		}
-		if body != "not json" && len(fields) > 0 && fields[0] != "retentionDays" {
-			t.Errorf("PUT trash %q fields = %v, want [retentionDays]", body, fields)
+		if !contains(fields, testCase.field) {
+			t.Errorf("PUT trash %q fields = %v, want it to contain %q", testCase.body, fields, testCase.field)
+		}
+		issue := issueOnPath(decodeIssues(t, rec), testCase.field)
+		if issue == nil {
+			t.Fatalf("PUT trash %q issues = %+v, want an issue on %q",
+				testCase.body, decodeIssues(t, rec), testCase.field)
+		}
+		if issue.Code != testCase.code {
+			t.Errorf("PUT trash %q issue on %q = %q, want %q",
+				testCase.body, testCase.field, issue.Code, testCase.code)
 		}
 	}
 	// The last successful save's value survived the refused ones.

@@ -72,12 +72,13 @@ func (s *server) UpdateRunBudgetSettings(w http.ResponseWriter, r *http.Request)
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.RunBudgetSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	var presence map[string]json.RawMessage
@@ -89,25 +90,31 @@ func (s *server) UpdateRunBudgetSettings(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if len(missing) > 0 {
-		s.writeValidationError(w, "required fields missing: "+strings.Join(missing, ", "), missing)
+		message := "required fields missing: " + strings.Join(missing, ", ")
+		s.writeValidationIssues(w, message, issuesOn(missing, apigen.Required, message)...)
 		return
 	}
 	if req.ConcurrencyPreset != apigen.ConcurrencyPresetLight &&
 		req.ConcurrencyPreset != apigen.ConcurrencyPresetStandard &&
 		req.ConcurrencyPreset != apigen.ConcurrencyPresetFull {
-		s.writeValidationError(w, "concurrencyPreset must be one of light, standard, full", []string{"concurrencyPreset"})
+		s.writeValidationIssues(w, "concurrencyPreset must be one of light, standard, full",
+			issueInvalidChoice("concurrencyPreset", "concurrencyPreset must be one of light, standard, full"))
 		return
 	}
 	if !db.ValidWindowTime(req.NightlyStart) {
-		s.writeValidationError(w, "nightlyStart must be a HH:MM time", []string{"nightlyStart"})
+		s.writeValidationIssues(w, "nightlyStart must be a HH:MM time",
+			issueInvalidFormat("nightlyStart", apigen.ValidationIssueFormatTime, "nightlyStart must be a HH:MM time"))
 		return
 	}
 	if !db.ValidWindowTime(req.NightlyEnd) {
-		s.writeValidationError(w, "nightlyEnd must be a HH:MM time", []string{"nightlyEnd"})
+		s.writeValidationIssues(w, "nightlyEnd must be a HH:MM time",
+			issueInvalidFormat("nightlyEnd", apigen.ValidationIssueFormatTime, "nightlyEnd must be a HH:MM time"))
 		return
 	}
 	if req.NightlyStart == req.NightlyEnd {
-		s.writeValidationError(w, "nightlyStart and nightlyEnd must differ", []string{"nightlyStart", "nightlyEnd"})
+		message := "nightlyStart and nightlyEnd must differ"
+		s.writeValidationIssues(w, message,
+			issuesOn([]string{"nightlyStart", "nightlyEnd"}, apigen.InvalidValue, message)...)
 		return
 	}
 	var pausedPresence map[string]json.RawMessage
@@ -119,7 +126,8 @@ func (s *server) UpdateRunBudgetSettings(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if len(missingPaused) > 0 {
-		s.writeValidationError(w, "pausedJobs required fields missing: "+strings.Join(missingPaused, ", "), missingPaused)
+		message := "pausedJobs required fields missing: " + strings.Join(missingPaused, ", ")
+		s.writeValidationIssues(w, message, issuesOn(missingPaused, apigen.Required, message)...)
 		return
 	}
 	budget := db.RunBudget{

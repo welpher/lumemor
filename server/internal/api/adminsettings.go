@@ -11,7 +11,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -94,22 +93,12 @@ func (s *server) GetStorageSettings(w http.ResponseWriter, r *http.Request) {
 func (s *server) UpdateStorageSettings(w http.ResponseWriter, r *http.Request) {
 	var req apigen.StorageSettingsUpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	if req.Template == "" {
-		s.writeValidationError(w, "template is required", []string{"template"})
+		s.writeValidationIssues(w, "template is required",
+			issueRequired("template", "template is required"))
 		return
 	}
 
@@ -119,7 +108,8 @@ func (s *server) UpdateStorageSettings(w http.ResponseWriter, r *http.Request) {
 	// post-pass owns the structural refusals (traversal, depth,
 	// length, the empty render).
 	if err := validateStorageTemplate(req.Template); err != nil {
-		s.writeValidationError(w, err.Error(), []string{"template"})
+		s.writeValidationIssues(w, err.Error(),
+			issueInvalidValue("template", err.Error()))
 		return
 	}
 
@@ -208,23 +198,13 @@ func (s *server) GetTrashSettings(w http.ResponseWriter, r *http.Request) {
 func (s *server) UpdateTrashSettings(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.TrashSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	// The field is contract-required: an omitted retentionDays decodes
@@ -233,11 +213,14 @@ func (s *server) UpdateTrashSettings(w http.ResponseWriter, r *http.Request) {
 	var presence map[string]json.RawMessage
 	_ = json.Unmarshal(body, &presence)
 	if _, ok := presence["retentionDays"]; !ok {
-		s.writeValidationError(w, "retentionDays is required", []string{"retentionDays"})
+		s.writeValidationIssues(w, "retentionDays is required",
+			issueRequired("retentionDays", "retentionDays is required"))
 		return
 	}
 	if req.RetentionDays < 0 || req.RetentionDays > db.TrashRetentionMax {
-		s.writeValidationError(w, "retentionDays must be between 0 and 365", []string{"retentionDays"})
+		s.writeValidationIssues(w, "retentionDays must be between 0 and 365",
+			rangedIssue("retentionDays", float64(req.RetentionDays), 0, float64(db.TrashRetentionMax),
+				"retentionDays must be between 0 and 365"))
 		return
 	}
 	if err := db.SaveTrashRetentionDays(r.Context(), s.queries, req.RetentionDays); err != nil {
@@ -268,23 +251,13 @@ func (s *server) GetTranscodingSettings(w http.ResponseWriter, r *http.Request) 
 func (s *server) UpdateTranscodingSettings(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.TranscodingSettingsUpdateRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	// All four fields are contract-required: the generated types use
@@ -300,18 +273,19 @@ func (s *server) UpdateTranscodingSettings(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	if len(missing) > 0 {
-		s.writeValidationError(w, fmt.Sprintf("required fields missing: %s", strings.Join(missing, ", ")), missing)
+		s.writeValidationIssues(w, fmt.Sprintf("required fields missing: %s", strings.Join(missing, ", ")),
+			issuesOn(missing, apigen.Required, "required field missing")...)
 		return
 	}
-	var invalid []string
+	var invalid []apigen.ValidationIssue
 	if !db.ValidTranscodingPreset(string(req.Preset)) {
-		invalid = append(invalid, "preset")
+		invalid = append(invalid, issueInvalidChoice("preset", "preset must be a known transcoding preset"))
 	}
 	if !db.ValidTranscodingConcurrency(int(req.Concurrency)) {
-		invalid = append(invalid, "concurrency")
+		invalid = append(invalid, issueInvalidChoice("concurrency", "concurrency must be a known enum value"))
 	}
 	if len(invalid) > 0 {
-		s.writeValidationError(w, "invalid transcoding settings", invalid)
+		s.writeValidationIssues(w, "invalid transcoding settings", invalid...)
 		return
 	}
 	profile := db.TranscodingProfile{

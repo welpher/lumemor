@@ -211,6 +211,10 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(UserSelfResponse.serializer)
       ..add(UserSummary.serializer)
       ..add(UserTheme.serializer)
+      ..add(ValidationIssue.serializer)
+      ..add(ValidationIssueCodeEnum.serializer)
+      ..add(ValidationIssueFormatEnum.serializer)
+      ..add(ValidationIssueUnitEnum.serializer)
       ..add(VerifyOriginalsResponse.serializer)
       ..add(YearFacetCount.serializer)
       ..addBuilderFactory(
@@ -298,6 +302,9 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(TagFacetCount)]),
           () => ListBuilder<TagFacetCount>())
+      ..addBuilderFactory(
+          const FullType(BuiltList, const [const FullType(String)]),
+          () => ListBuilder<String>())
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(String)]),
           () => ListBuilder<String>())

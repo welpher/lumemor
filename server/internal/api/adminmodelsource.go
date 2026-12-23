@@ -116,51 +116,58 @@ func (s *server) ProbeModelSource(w http.ResponseWriter, r *http.Request, slot a
 		return
 	}
 	if !sourceSlots[slotVal] {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			"this slot takes the official list only; custom imports are the semantic arm's",
-			[]string{"slot"})
+			issueInvalidChoice("slot", "this slot takes the official list only"))
 		return
 	}
 
 	// The multipart discipline mirrors the upload endpoint's: text
 	// fields first, then the file part, streamed -- never buffered.
 	if err := r.ParseMultipartForm(probeMaxHeaderBytes); err != nil {
-		s.writeValidationError(w, "request body must be multipart/form-data", []string{"body"})
+		s.writeValidationIssues(w, "request body must be multipart/form-data",
+			issueMalformedBody("request body must be multipart/form-data"))
 		return
 	}
 	pinnedSHA := strings.TrimSpace(r.FormValue("sha256"))
 	if pinnedSHA != "" && !isSHA256(pinnedSHA) {
-		s.writeValidationError(w, "sha256 must be 64 hex chars", []string{"sha256"})
+		s.writeValidationIssues(w, "sha256 must be 64 hex chars",
+			issueExactFormat("sha256", apigen.ValidationIssueFormatHex, 64, "sha256 must be 64 hex chars"))
 		return
 	}
 	switch strings.TrimSpace(r.FormValue("kind")) {
 	case "url":
 		rawURL := strings.TrimSpace(r.FormValue("url"))
 		if rawURL == "" {
-			s.writeValidationError(w, "url is required for kind url", []string{"url"})
+			s.writeValidationIssues(w, "url is required for kind url",
+				issueRequired("url", "url is required for kind url"))
 			return
 		}
 		probeID, err := s.probes.Start(ml.Slot(slotVal), rawURL, pinnedSHA)
 		if err != nil {
-			s.writeValidationError(w, err.Error(), []string{"url"})
+			s.writeValidationIssues(w, err.Error(),
+				issueInvalidValue("url", err.Error()))
 			return
 		}
 		s.writeJSON(w, http.StatusAccepted, apigen.ModelProbeAcceptedResponse{ProbeId: probeID})
 	case "file":
 		file, _, err := r.FormFile("file")
 		if err != nil {
-			s.writeValidationError(w, "file is required for kind file", []string{"file"})
+			s.writeValidationIssues(w, "file is required for kind file",
+				issueRequired("file", "file is required for kind file"))
 			return
 		}
 		defer func() { _ = file.Close() }()
 		probeID, err := s.probes.StartFile(ml.Slot(slotVal), file, pinnedSHA)
 		if err != nil {
-			s.writeValidationError(w, err.Error(), []string{"file"})
+			s.writeValidationIssues(w, err.Error(),
+				issueInvalidValue("file", err.Error()))
 			return
 		}
 		s.writeJSON(w, http.StatusAccepted, apigen.ModelProbeAcceptedResponse{ProbeId: probeID})
 	default:
-		s.writeValidationError(w, "kind must be url or file", []string{"kind"})
+		s.writeValidationIssues(w, "kind must be url or file",
+			issueInvalidChoice("kind", "kind must be url or file"))
 	}
 }
 
@@ -250,12 +257,13 @@ func (s *server) SwitchModelSource(w http.ResponseWriter, r *http.Request, slot 
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeValidationError(w, "request body could not be read", []string{"body"})
+		s.writeValidationIssues(w, "request body could not be read",
+			issueMalformedBody("request body could not be read"))
 		return
 	}
 	var req apigen.ModelSourceSwitchRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 
@@ -273,7 +281,8 @@ func (s *server) SwitchModelSource(w http.ResponseWriter, r *http.Request, slot 
 	case "url", "file":
 		s.switchCustom(w, r, slotVal, req)
 	default:
-		s.writeValidationError(w, "kind must be builtin, url or file", []string{"kind"})
+		s.writeValidationIssues(w, "kind must be builtin, url or file",
+			issueInvalidChoice("kind", "kind must be builtin, url or file"))
 	}
 }
 
@@ -284,7 +293,8 @@ func (s *server) SwitchModelSource(w http.ResponseWriter, r *http.Request, slot 
 // demand is enqueued.
 func (s *server) switchBuiltin(w http.ResponseWriter, r *http.Request, slotVal apigen.ModelSlot, req apigen.ModelSourceSwitchRequest) {
 	if req.ModelId == nil || *req.ModelId == "" {
-		s.writeValidationError(w, "modelId is required for kind builtin", []string{"modelId"})
+		s.writeValidationIssues(w, "modelId is required for kind builtin",
+			issueRequired("modelId", "modelId is required for kind builtin"))
 		return
 	}
 	// The catalog validates the id: an unknown or non-matching entry
@@ -333,9 +343,9 @@ func (s *server) switchBuiltin(w http.ResponseWriter, r *http.Request, slotVal a
 // and the recalc the slot's semantics demand is enqueued.
 func (s *server) switchCustom(w http.ResponseWriter, r *http.Request, slotVal apigen.ModelSlot, req apigen.ModelSourceSwitchRequest) {
 	if !sourceSlots[slotVal] {
-		s.writeValidationError(w,
+		s.writeValidationIssues(w,
 			"this slot takes the official list only; custom imports are the semantic arm's",
-			[]string{"slot"})
+			issueInvalidChoice("slot", "this slot takes the official list only"))
 		return
 	}
 	if req.ProbeId == nil || *req.ProbeId == "" {

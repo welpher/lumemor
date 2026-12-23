@@ -178,7 +178,7 @@ func (s *server) UpdateAlbumAudience(w http.ResponseWriter, r *http.Request, alb
 	// is a client bug.
 	var request apigen.AlbumAudienceRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		s.writeValidationError(w, "request body must be valid JSON", []string{"body"})
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 	// The field must ride the body even when empty: an explicit
@@ -186,11 +186,13 @@ func (s *server) UpdateAlbumAudience(w http.ResponseWriter, r *http.Request, alb
 	// would silently read as the same thing -- the destructive-
 	// silent-default guard of the settings writes.
 	if request.Audience == nil {
-		s.writeValidationError(w, "audience is required", []string{"audience"})
+		s.writeValidationIssues(w, "audience is required",
+			issueRequired("audience", "audience is required"))
 		return
 	}
 	if len(request.Audience) > albumAudienceMaxIds {
-		s.writeValidationError(w, "audience exceeds the limit of 200", []string{"audience"})
+		s.writeValidationIssues(w, "audience exceeds the limit of 200",
+			issueTooMany("audience", albumAudienceMaxIds, "audience exceeds the limit of 200"))
 		return
 	}
 	requested := distinctUserIDs(request.Audience)

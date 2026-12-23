@@ -1211,6 +1211,114 @@ func (e UserTheme) Valid() bool {
 	}
 }
 
+// Defines values for ValidationIssueCode.
+const (
+	BodyTooLarge  ValidationIssueCode = "body_too_large"
+	FileRejected  ValidationIssueCode = "file_rejected"
+	InvalidChoice ValidationIssueCode = "invalid_choice"
+	InvalidFormat ValidationIssueCode = "invalid_format"
+	InvalidValue  ValidationIssueCode = "invalid_value"
+	MalformedBody ValidationIssueCode = "malformed_body"
+	Required      ValidationIssueCode = "required"
+	TooBig        ValidationIssueCode = "too_big"
+	TooFew        ValidationIssueCode = "too_few"
+	TooLong       ValidationIssueCode = "too_long"
+	TooMany       ValidationIssueCode = "too_many"
+	TooShort      ValidationIssueCode = "too_short"
+	TooSmall      ValidationIssueCode = "too_small"
+)
+
+// Valid indicates whether the value is a known member of the ValidationIssueCode enum.
+func (e ValidationIssueCode) Valid() bool {
+	switch e {
+	case BodyTooLarge:
+		return true
+	case FileRejected:
+		return true
+	case InvalidChoice:
+		return true
+	case InvalidFormat:
+		return true
+	case InvalidValue:
+		return true
+	case MalformedBody:
+		return true
+	case Required:
+		return true
+	case TooBig:
+		return true
+	case TooFew:
+		return true
+	case TooLong:
+		return true
+	case TooMany:
+		return true
+	case TooShort:
+		return true
+	case TooSmall:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidationIssueFormat.
+const (
+	ValidationIssueFormatCursor ValidationIssueFormat = "cursor"
+	ValidationIssueFormatDate   ValidationIssueFormat = "date"
+	ValidationIssueFormatEmail  ValidationIssueFormat = "email"
+	ValidationIssueFormatHex    ValidationIssueFormat = "hex"
+	ValidationIssueFormatPath   ValidationIssueFormat = "path"
+	ValidationIssueFormatTime   ValidationIssueFormat = "time"
+	ValidationIssueFormatUrl    ValidationIssueFormat = "url"
+	ValidationIssueFormatUuid   ValidationIssueFormat = "uuid"
+)
+
+// Valid indicates whether the value is a known member of the ValidationIssueFormat enum.
+func (e ValidationIssueFormat) Valid() bool {
+	switch e {
+	case ValidationIssueFormatCursor:
+		return true
+	case ValidationIssueFormatDate:
+		return true
+	case ValidationIssueFormatEmail:
+		return true
+	case ValidationIssueFormatHex:
+		return true
+	case ValidationIssueFormatPath:
+		return true
+	case ValidationIssueFormatTime:
+		return true
+	case ValidationIssueFormatUrl:
+		return true
+	case ValidationIssueFormatUuid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidationIssueUnit.
+const (
+	Bytes      ValidationIssueUnit = "bytes"
+	Characters ValidationIssueUnit = "characters"
+	Items      ValidationIssueUnit = "items"
+)
+
+// Valid indicates whether the value is a known member of the ValidationIssueUnit enum.
+func (e ValidationIssueUnit) Valid() bool {
+	switch e {
+	case Bytes:
+		return true
+	case Characters:
+		return true
+	case Items:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProbeModelSourceMultipartBodyKind.
 const (
 	ProbeModelSourceMultipartBodyKindFile ProbeModelSourceMultipartBodyKind = "file"
@@ -3104,12 +3212,16 @@ type Error struct {
 	// form of this value.
 	Code ErrorCode `json:"code"`
 
-	// Details Optional structured context, for example the offending field
-	// names of a `VALIDATION_FAILED` request. Its shape is
+	// Details Optional structured context, shaped by `code`. A
+	// `VALIDATION_FAILED` envelope carries `issues` -- the list of
+	// `ValidationIssue` entries the client localizes -- together
+	// with the legacy `fields` list (each issue's dotted path,
+	// kept for older clients) and, on the album write faces,
+	// the `key` / `count` message-key exception. Its shape is
 	// code-specific.
 	//
 	//
-	// Examples: {"fields":["email"]}
+	// Examples: {"fields":["email"],"issues":[{"code":"invalid_format","format":"email","message":"email must be a valid address","path":["email"]}]}
 	Details *map[string]interface{} `json:"details,omitempty"`
 
 	// Message English technical description for debugging.
@@ -5862,6 +5974,55 @@ type UserSummary struct {
 // at sign-in, and the client performing the change applies it
 // immediately.
 type UserTheme string
+
+// ValidationIssue One machine-readable reason a `VALIDATION_FAILED` request was
+// refused. `path` names the request field, `code` is the finite
+// vocabulary the clients localize, and the optional bounds carry
+// the rule's numbers. `message` is the English technical
+// description kept for debugging only -- clients must not parse
+// it.
+type ValidationIssue struct {
+	// Code The reason's stable code. The client localizes it as the
+	// `validation_<code>` i18n key, narrowed by `format` or `unit`
+	// where the code carries one.
+	Code ValidationIssueCode `json:"code"`
+
+	// Exact The exact length the value must have.
+	Exact *int `json:"exact,omitempty"`
+
+	// Format The expected shape of an `invalid_format` value.
+	Format *ValidationIssueFormat `json:"format,omitempty"`
+
+	// Inclusive Whether the `minimum` / `maximum` bound includes its endpoint.
+	Inclusive *bool `json:"inclusive,omitempty"`
+
+	// Maximum The largest allowed value (or length).
+	Maximum *float64 `json:"maximum,omitempty"`
+
+	// Message English technical description for debugging.
+	Message string `json:"message"`
+
+	// Minimum The smallest allowed value (or length).
+	Minimum *float64 `json:"minimum,omitempty"`
+
+	// Path The offending field's JSON path from the request root
+	// (`["body"]` for the request body itself).
+	Path []string `json:"path"`
+
+	// Unit The unit a length bound counts.
+	Unit *ValidationIssueUnit `json:"unit,omitempty"`
+}
+
+// ValidationIssueCode The reason's stable code. The client localizes it as the
+// `validation_<code>` i18n key, narrowed by `format` or `unit`
+// where the code carries one.
+type ValidationIssueCode string
+
+// ValidationIssueFormat The expected shape of an `invalid_format` value.
+type ValidationIssueFormat string
+
+// ValidationIssueUnit The unit a length bound counts.
+type ValidationIssueUnit string
 
 // VerifyOriginalsResponse The identifier of one originals verification run: the single
 // `job_runs` row the walk drives and the `job.*` events

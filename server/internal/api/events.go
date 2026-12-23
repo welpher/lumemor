@@ -43,10 +43,8 @@ func (s *server) GetEvents(w http.ResponseWriter, r *http.Request, params apigen
 		// hand-rolled client; refuse it instead of guessing a replay
 		// position.
 		if err != nil || id < 0 {
-			fields := []interface{}{"Last-Event-ID"}
-			details := map[string]interface{}{"fields": fields}
-			s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-				"Last-Event-ID must be a non-negative integer", &details)
+			s.writeValidationIssues(w, "Last-Event-ID must be a non-negative integer",
+				issueInvalidValue("Last-Event-ID", "Last-Event-ID must be a non-negative integer"))
 			return
 		}
 		afterID = id

@@ -124,18 +124,7 @@ func (s *server) DeleteUser(w http.ResponseWriter, r *http.Request, id oapitypes
 
 	var request apigen.AdminUserDeleteRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		message := "request body must be valid JSON"
-		var fields []interface{}
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			message = "request body exceeds the size limit"
-			fields = []interface{}{"body"}
-		}
-		var details *map[string]interface{}
-		if fields != nil {
-			details = &map[string]interface{}{"fields": fields}
-		}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED, message, details)
+		s.writeBodyDecodeError(w, err)
 		return
 	}
 
@@ -171,14 +160,12 @@ func (s *server) DeleteUser(w http.ResponseWriter, r *http.Request, id oapitypes
 		// last-administrator guard, so the instance's only
 		// administrator gets that refusal instead (the narrower truth:
 		// the instance, not the caller, is what blocks it).
-		details := map[string]interface{}{"fields": []interface{}{"id"}}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-			"an administrator cannot delete their own account", &details)
+		s.writeValidationIssues(w, "an administrator cannot delete their own account",
+			issueInvalidValue("id", "an administrator cannot delete their own account"))
 		return
 	case errors.Is(err, errRemovalUnknownTarget):
-		details := map[string]interface{}{"fields": []interface{}{"transferTo"}}
-		s.writeError(w, http.StatusBadRequest, apigen.VALIDATIONFAILED,
-			"transferTo must name another account", &details)
+		s.writeValidationIssues(w, "transferTo must name another account",
+			issueInvalidValue("transferTo", "transferTo must name another account"))
 		return
 	case err != nil:
 		s.internalError(w, r, "remove user", err)
@@ -217,20 +204,21 @@ func (s *server) DeleteUser(w http.ResponseWriter, r *http.Request, id oapitypes
 func (s *server) userDisposal(w http.ResponseWriter, request apigen.AdminUserDeleteRequest) (userDisposal, bool) {
 	switch {
 	case request.TransferTo != nil && request.Dispose != nil:
-		s.writeValidationError(w, "exactly one of transferTo and dispose is required",
-			[]string{"transferTo", "dispose"})
+		s.writeValidationIssues(w, "exactly one of transferTo and dispose is required",
+			issuesOn([]string{"transferTo", "dispose"}, apigen.InvalidValue, "exactly one of transferTo and dispose is required")...)
 		return userDisposal{}, false
 	case request.TransferTo != nil:
 		return userDisposal{transferTo: uuid.UUID(*request.TransferTo)}, true
 	case request.Dispose != nil:
 		if !request.Dispose.Valid() {
-			s.writeValidationError(w, "dispose must be \"trash\"", []string{"dispose"})
+			s.writeValidationIssues(w, "dispose must be \"trash\"",
+				issueInvalidChoice("dispose", "dispose must be \"trash\""))
 			return userDisposal{}, false
 		}
 		return userDisposal{trash: true}, true
 	default:
-		s.writeValidationError(w, "exactly one of transferTo and dispose is required",
-			[]string{"transferTo", "dispose"})
+		s.writeValidationIssues(w, "exactly one of transferTo and dispose is required",
+			issuesOn([]string{"transferTo", "dispose"}, apigen.Required, "exactly one of transferTo and dispose is required")...)
 		return userDisposal{}, false
 	}
 }

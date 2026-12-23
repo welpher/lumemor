@@ -18,7 +18,7 @@
 // modules read it through sessionStatus(), components react to it
 // through SessionGuard.svelte.
 
-import { apiFetch, errorEnvelope, parseRetryAfter } from './api';
+import { apiFetch, errorEnvelope, parseRetryAfter, type ValidationIssue } from './api';
 
 export type SessionStatus = 'unknown' | 'authenticated' | 'unauthenticated';
 
@@ -156,8 +156,9 @@ export async function probeSession(fetcher: typeof fetch = globalThis.fetch): Pr
 	markUnauthenticated();
 }
 
-/** The client outcome of a login attempt: success or the failure's i18n key. */
-export type LoginOutcome = { ok: true } | { ok: false; errorKey: string; retryAfterSeconds: number | null };
+/** The client outcome of a login attempt: success, or the failure's i18n key and structured issues. */
+export type LoginOutcome =
+	{ ok: true } | { ok: false; errorKey: string; issues: ValidationIssue[]; retryAfterSeconds: number | null };
 
 /**
  * POST /api/v1/auth/login with the form's credentials. Success (the
@@ -166,8 +167,8 @@ export type LoginOutcome = { ok: true } | { ok: false; errorKey: string; retryAf
  * whose `userId` and `role` establish the caller's identity with it.
  * Failure carries the error code's i18n key (the lowercase
  * convention; a body without an envelope answers with the generic
- * `internal` key) and, for a 429, the Retry-After seconds behind the
- * countdown hint.
+ * `internal` key), the envelope's structured validation issues, and,
+ * for a 429, the Retry-After seconds behind the countdown hint.
  */
 export async function login(email: string, password: string): Promise<LoginOutcome> {
 	let response: Response;
@@ -179,7 +180,7 @@ export async function login(email: string, password: string): Promise<LoginOutco
 		});
 	} catch {
 		// The network failed: no envelope, no code; the generic message.
-		return { ok: false, errorKey: 'internal', retryAfterSeconds: null };
+		return { ok: false, errorKey: 'internal', issues: [], retryAfterSeconds: null };
 	}
 	if (response.ok) {
 		expired = false;
@@ -198,6 +199,7 @@ export async function login(email: string, password: string): Promise<LoginOutco
 	return {
 		ok: false,
 		errorKey: envelope !== null ? envelope.code.toLowerCase() : 'internal',
+		issues: envelope !== null ? envelope.issues : [],
 		retryAfterSeconds: response.status === 429 ? parseRetryAfter(response) : null
 	};
 }
