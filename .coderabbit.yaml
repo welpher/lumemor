@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+early_access: false
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "server/**"
+    - "web/**"
+    - "mobile/**"
+    - "openapi/lumemor.yaml"
+    - "openapi/codegen/**"
+    - "i18n/**"
+    - "scripts/**"
+    - "tools/**"
+    - "docs/**"
+    - ".github/**"
+    - "docker/**"
+    - "docker-compose.yml"
+    - "Makefile"
+    - "!server/internal/api/gen/**"
+    - "!openapi/generated/**"
+    - "!web/build/**"
+    - "!server/internal/web/dist/**"
+    - "!mobile/build/**"
+    - "!mobile/lib/core/i18n_catalog.g.dart"
+    - "!web/e2e/.auth/**"
+    - "!**/node_modules/**"
+    - "!**/*.lock"
+    - "!go.sum"
+    - "!**/*.min.*"
+    - "!**/*.png"
+    - "!**/*.svg"
+  path_instructions:
+    - path: "server/**"
+      instructions: >
+        Go backend: HTTP handlers, sqlc queries, migrations, tests.
+        Enforce the AGENTS.md iron rules on added lines: all-English (no CJK
+        outside the zh-Hans locale) and no comparisons to other photo projects.
+        VALIDATION_FAILED responses must go through the shared issue
+        constructors in server/internal/api/validation.go (details.issues plus
+        the legacy details.fields mirror) rather than hand-rolled envelopes.
+        Handlers must match openapi/lumemor.yaml; a contract change lands with
+        its regenerated artifacts. Migrations come as up+down pairs.
+        Watch for missing auth, role or ownership gates, SQL built by string
+        concatenation, unbounded queries, context not propagated, and errors
+        that leak internals.
+    - path: "web/**"
+      instructions: >
+        SvelteKit + Svelte 5 + Tailwind v4 web app.
+        Every user-visible string must exist in both i18n/en.json and
+        i18n/zh-Hans.json (key parity, no hardcoded copy). Validation errors
+        localize from the API issue code, format, unit and bounds -- never
+        parse the English message. Interactive controls need a keyboard path
+        and visible focus; respect reduced motion. Reuse the existing page
+        structure instead of inventing a new layout.
+    - path: "mobile/**"
+      instructions: >
+        Flutter/Dart client. Generated files (path dependency under
+        openapi/generated/mobile, plus i18n_catalog.g.dart) are excluded from
+        review; review the hand-written Dart. New locale keys must exist in
+        both i18n/en.json and i18n/zh-Hans.json.
+    - path: "openapi/lumemor.yaml"
+      instructions: >
+        Hand-edited contract. Do not edit generated artifacts under
+        openapi/generated/** or server/internal/api/gen/**. A contract change
+        must land with its regenerated artifacts and matching handlers so
+        `make api-check` stays clean.
+    - path: "i18n/**"
+      instructions: >
+        The zh-Hans values are Chinese by definition; every other value stays
+        English. New keys must exist in both en.json and zh-Hans.json.
+    - path: "docs/**"
+      instructions: >
+        Prose is English. Rule documents in docs/rules/ are the repo's own
+        conventions -- review code against them, not against outside practice.
